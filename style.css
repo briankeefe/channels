@@ -71,10 +71,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .screen[data-split] #workspace{grid-area:2/2;--measure:calc(100% - 32px);border-inline-start:1px solid var(--divider)}
 .screen[data-split] .work{display:flex;overflow:hidden;padding:14px 0 6px}
 .screen[data-split] .work-inner{display:flex;flex-direction:column;min-height:0}
-.screen[data-split] #find{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'label label' 'keyword keyword' 'scope submit';align-items:end}
-.screen[data-split] .search-detail{display:none}
-.screen[data-split] #workspace[data-page=search] #work-content{display:contents}
-.screen[data-split] #workspace[data-page=search] #results,.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block:8px}
+.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block:8px}
 .screen[data-split] #work-content button:focus-visible{outline-offset:-2px}
 #feed:focus-visible{outline-offset:-2px}
 .stream{width:min(740px,calc(100% - 48px));padding:20px 0 32px}
@@ -124,14 +121,9 @@ body:has(dialog[open]) #typing-indicator{visibility:hidden}
 #controls div{padding-block:3px}
 .control-copy{display:block}
 .work{position:relative;padding:22px 0 30px} /* Contain offscreen status text in the workspace scroller. */
-#find{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 8px;grid-template-areas:'label scope .' 'keyword scope submit';align-items:stretch}
-#find label[for=keyword]{grid-area:label;margin:0}
-#keyword{grid-area:keyword}
-#find button{grid-area:submit}
-#find label,dialog label{display:block;margin:10px 0 4px;color:var(--muted);font-size:14px}
-#find .scope{grid-area:scope;display:grid;grid-template-rows:auto minmax(44px,1fr);row-gap:4px;margin:0}
-#keyword,select,#instructions,#agent-name{min-height:44px;background:var(--field);border:1px solid var(--control-border);border-radius:4px;padding:8px 10px;color:var(--heading)}
-#keyword,#instructions,#agent-name{width:100%;min-width:0;font:400 18px/28px var(--sans)}
+dialog label{display:block;margin:10px 0 4px;color:var(--muted);font-size:14px}
+select,#instructions,#agent-name{min-height:44px;background:var(--field);border:1px solid var(--control-border);border-radius:4px;padding:8px 10px;color:var(--heading)}
+#instructions,#agent-name{width:100%;min-width:0;font:400 18px/28px var(--sans)}
 select{max-width:100%}
 .primary{display:inline-flex;align-items:center;justify-content:center;padding:0 14px;border-radius:4px;font-weight:650}
 .section-label{margin:18px 0 8px}
@@ -246,12 +238,6 @@ dialog form[action="/logout"]{border-top:1px solid var(--divider);margin-top:12p
   .compose-box{box-shadow:inset 0 0 0 1px var(--divider)}
   .run-info{padding-inline:8px}
   .work{padding:15px 0 24px}
-}
-@media(max-width:559px){
-  #find{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'label label' 'keyword keyword' 'scope submit';align-items:end;row-gap:4px}
-  .search-detail{display:none}
-  #find .scope{margin-top:8px}
-  #scope{width:100%;min-width:0}
 }
 @media(max-width:350px){
   .screen{--measure:calc(100% - 26px)}

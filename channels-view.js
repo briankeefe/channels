@@ -127,7 +127,7 @@ function restorePosition() {
   }
 }
 function layoutWorkspace() {
-  const full = Boolean(page) && !wide.matches;
+  const full = page === 'search' || (page === 'files' && !wide.matches);
   if (full && !conversation.hidden) {
     saveScroll();
     restoreScroll = true;
@@ -137,7 +137,7 @@ function layoutWorkspace() {
   restorePosition();
 }
 wide.addEventListener('change', () => {
-  const disappearing = page && !wide.matches && conversation.contains(document.activeElement);
+  const disappearing = page === 'files' && !wide.matches && conversation.contains(document.activeElement);
   layoutWorkspace();
   if (disappearing) $('#work-title').focus({preventScroll: true});
 });
@@ -168,7 +168,7 @@ function clearMatch() {
 function jump(id) {
   const row = rows.get(id)?.element;
   if (!row) return;
-  if (!wide.matches) setWorkspace(null);
+  if (page === 'search' || !wide.matches) setWorkspace(null);
   clearMatch();
   match = row;
   row.classList.add('matched');
@@ -232,24 +232,24 @@ function renderSearch() {
     const end = hit.index + hit[0].length;
     const result = button('result', '', () => jump(id));
     const excerpt = node('span', 'item-copy');
-    excerpt.append(node('span', 'meta', `Jump to message · ${message.role === 'user' ? 'You' : 'Hermes'}`),
+    excerpt.append(node('span', 'meta', message.role === 'user' ? 'You' : 'Hermes'),
       message.text.slice(Math.max(0, hit.index - 45), hit.index), node('mark', '', hit[0]), message.text.slice(end, end + 65));
     result.append(excerpt);
     found.push(result);
   }
   const count = found.length;
-  const label = `${count} ${count === 1 ? 'result' : 'results'} for “${query}”`;
+  const label = `${count} ${count === 1 ? 'match' : 'matches'}`;
   results.replaceChildren(...(count ? [node('p', 'section-label', label), ...found] : [node('p', 'empty', 'No matching messages.')]));
   say(label);
 }
 export function setWorkspaceTopicName(name) {
-  if (page) $('#work-context').textContent = page === 'search' ? `Search · # ${name}` : `# ${name}`;
+  if (page) $('#work-context').textContent = page === 'search' ? name : `# ${name}`;
 }
 export function openWorkspace(next, topicName, trigger) {
   opener = trigger;
   setWorkspace(next);
   setWorkspaceTopicName(topicName);
-  $('#work-title').textContent = next === 'search' ? 'Find a message' : 'Channel files';
+  $('#work-title').textContent = next === 'search' ? 'Search' : 'Channel files';
   if (next === 'files') renderFiles();
   else renderSearch();
   (page === 'search' ? keyword : $('#work-title')).focus({preventScroll: true});
@@ -262,6 +262,12 @@ document.addEventListener('keydown', event => {
   }
 });
 keyword.oninput = () => { if (query) { query = ''; renderSearch(); } };
+$('#clear-search').onclick = () => {
+  keyword.value = '';
+  query = '';
+  renderSearch();
+  keyword.focus();
+};
 find.onsubmit = event => {
   event.preventDefault();
   query = keyword.value.trim();

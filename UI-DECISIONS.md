@@ -7,6 +7,10 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Use full-width, square-edged rows with inset content. Keep the New topic button in the header beside settings, and leave the navigation heading available to screen readers only.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
 
+## Search
+
+- Search uses a dedicated view scoped to the open topic. Show the topic name once, a compact search field, the match count, and highlighted excerpts. Selecting a result returns to the conversation and focuses the matching message.
+
 ## Timeline
 
 - Matrix-derived topics are ordinary editable Channels conversations. Keep their names, pins and bookmarks, but show only native Channels messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Channels does not delete Telegram history or contact Telegram.

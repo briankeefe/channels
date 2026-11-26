@@ -80,13 +80,13 @@
     <section id="workspace" aria-labelledby="work-title" hidden>
       <header class="head work-head">
         <div><div id="work-context" class="kicker"></div><h1 id="work-title" tabindex="-1"></h1></div>
-        <button id="dismiss" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back to chat</button>
+        <button id="dismiss" type="button" aria-label="Back to chat"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg><span>Back to chat</span></button>
       </header>
       <div class="work"><div class="work-inner">
         <form id="find" role="search" hidden>
-          <label for="keyword">Keyword in this channel</label>
-          <input type="search" required maxlength="200" id="keyword" placeholder="Words or phrase" enterkeyhint="search">
-          <button type="submit" class="primary" aria-label="Find messages">Find<span class="search-detail">&nbsp;messages</span></button>
+          <button type="submit" aria-label="Find messages"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+          <input type="search" required maxlength="200" id="keyword" aria-label="Search messages in this topic" placeholder="Words or phrase" enterkeyhint="search">
+          <button id="clear-search" type="button" aria-label="Clear search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </form>
         <div id="work-content"><div id="results"></div></div>
         <div id="work-status" class="sr" role="status"></div>
