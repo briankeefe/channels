@@ -200,8 +200,6 @@ function renderTopics() {
   }
   if (focus !== document.activeElement && focus?.isConnected && topicRows.contains(focus)) focus.focus({preventScroll: true});
   updateCurrentRow();
-  text($('#active-total'), String(topics.size));
-  $('.topics-meta').hidden = !topics.size;
   controls();
 }
 function setTitle(name) {

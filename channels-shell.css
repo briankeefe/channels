@@ -12,7 +12,8 @@
 #topics-status:empty{display:none}
 .name-source:not([hidden]){display:block;color:var(--muted);font:500 .75rem/1.35 var(--sans)}
 #notice:not(:empty){font-size:.875rem}
-.pin-mark:not([hidden]){display:block;width:fit-content;color:var(--link);font:650 .6875rem/1.4 var(--sans)}
+.pin-mark{display:flex;color:var(--muted)}
+.pin-mark>.icon{width:15px;height:15px}
 .context-separator{display:flex;align-items:center;gap:.8rem;margin:1.5rem 0;color:var(--muted);font:650 .8125rem/1.4 var(--sans)}
 .context-separator::before,.context-separator::after{content:'';flex:1;border-top:1px solid var(--divider)}
 #action-note{font-size:.875rem;color:var(--muted)}

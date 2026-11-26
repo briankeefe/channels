@@ -135,20 +135,15 @@
 @media(min-width:741px) and (min-height:601px), (min-width:741px) and (orientation:portrait){
   #app{--workspace-rail:220px}
   #app:not([data-page=topics]){grid-template-columns:var(--workspace-rail) minmax(0,1fr)}
-  /* Topics spans the rail as well; match the trailing slot of the centered Chat measure. */
-  #app :is(.identity,.chat-head){
-    --centered-bar-gutter:max(32px,calc((100% - var(--navigation-rail-offset,0px) - var(--workspace-measure))/2));
+  #app .chat-head{
+    --centered-bar-gutter:max(32px,calc((100% - var(--workspace-measure))/2));
     --navigation-end-space:var(--centered-bar-gutter);
   }
-  #app[data-page=topics]>.identity{
-    --navigation-rail-offset:calc(var(--workspace-rail) + var(--screen-divider));
-    --navigation-start-space:16px;
-  }
-  #app:not([data-page=topics]) .identity{justify-content:space-between;padding:15px 13px 15px 20px;min-height:94px}
-  #app:not([data-page=topics]) #topics-title{font:700 .6875rem/1.5 var(--sans);letter-spacing:.14em;text-transform:uppercase}
+  #app:not([data-page=topics]) .identity{gap:4px;padding:15px 8px 15px 12px;min-height:94px}
+  #app:not([data-page=topics]) .identity .wing{width:24px}
+  #app:not([data-page=topics]) .identity .brand-name{font-size:1.5rem}
   #app:not([data-page=topics]) .channel-item{min-height:44px;margin-block:0 3px}
   #app:not([data-page=topics]) .channel-item[aria-current=true]{box-shadow:inset 2px 0 var(--accent)}
-  #app:not([data-page=topics]) :is(.current-mark,.channel-item:not([aria-current=true])>.icon){display:none}
   #app:not([data-page=topics]) .channel-item[aria-current=true]>.icon{display:block;width:14px;color:var(--accent)}
   #app:not([data-page=topics]) .topic-copy{font-size:.875rem}
   #app .channel-heading{

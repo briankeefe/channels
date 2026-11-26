@@ -33,20 +33,17 @@
   </div>
   <header class="identity">
     <div class="brand"><svg class="wing" aria-hidden="true"><use href="#wing"/></svg><div><span class="brand-name">Hermes</span><span class="brand-caption" aria-hidden="true">CHANNELS</span></div></div>
+    <button id="new-topic" class="channel-action" type="button" aria-label="New topic" title="New topic" aria-haspopup="dialog" aria-controls="topic-task" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></button>
     <button type="button" class="settings-gear" id="app-gear" title="App settings" aria-label="App settings" aria-haspopup="dialog" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
   </header>
   <nav id="topics" aria-labelledby="topics-title">
-    <div class="topics-heading">
-      <h2 id="topics-title" tabindex="-1">Topics</h2>
-      <button id="new-topic" type="button" aria-haspopup="dialog" aria-controls="topic-task" disabled><span aria-hidden="true">+</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg> New topic</button>
-    </div>
+    <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
     <p id="topics-status" role="status">Connecting to Hermes…</p>
     <button id="topics-resume" class="connection-action" type="button" hidden>Reconnect</button>
     <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
-    <div class="topics-meta" aria-hidden="true" hidden><span>Active topics</span><span id="active-total"></span></div>
     <div id="topic-rows"></div>
     <template id="topic-row"><div class="topic-row">
-      <button class="channel-item" type="button"><span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span><span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span><span class="pin-mark" hidden>Pinned</span><span class="current-mark">Current topic</span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button class="channel-item" type="button"><span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span><span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span></span><span class="pin-mark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span class="sr">Pinned</span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
     </div></template>
     <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
   </nav>
