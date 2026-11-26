@@ -106,6 +106,7 @@ body:has(dialog[open]) #typing-indicator{visibility:hidden}
 #send:disabled{background:var(--hover);color:var(--muted);opacity:1}
 #send span{padding:0 7px;font-weight:650}
 .run-info{overflow:auto;max-height:30dvh}
+#chat-status:not(.sr){display:block;padding-block:4px;color:var(--muted);font-size:.875rem}
 .pending,.dialog-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .pending{font-size:14px}
 .pending img{width:44px;height:40px;object-fit:contain;flex:none;border:1px solid var(--border);border-radius:4px}

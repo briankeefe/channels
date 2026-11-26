@@ -15,7 +15,8 @@ const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
-let phase = 'disconnected', connectionNote = '', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
+let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
+let retryTimer, retryDelay = 1000;
 let actionView;
 let pickerOwner;
 
@@ -140,16 +141,19 @@ function controls() {
     nameField.disabled || !nameField.value.trim() || (kind === 'rename' && rename.disabled);
   if (kind !== 'create' && taskDialog.open) text(taskError, taskSubmit.disabled ? actionNote : '');
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
-  $('#topics-resume').hidden = phase !== 'disconnected' && !(ready && topicsNote);
-  text($('#topics-resume'), ready ? 'Refresh topics' : 'Reconnect');
-  resume.hidden = phase !== 'disconnected' && !topic?.readFailed;
-  text($('#topics-status'), starting ? 'Connecting to Hermes…' : [connectionNote, topicsNote].filter(Boolean).join(' '));
-  const label = starting ? 'Connecting…' : !ready ? 'Disconnected' : topic?.readFailed ? 'History unavailable' :
+  $('#topics-skeleton').hidden = registryKnown;
+  $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
+  $('#topics-resume').hidden = !ready || !topicsNote;
+  resume.hidden = !ready || !topic?.readFailed;
+  const recovery = !navigator.onLine ? 'Offline. Reconnecting when back online…' : 'Reconnecting…';
+  text($('#topics-status'), ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
+  const label = !ready ? recovery : topic?.readFailed ? 'History unavailable' :
     op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
     op ? 'Updating topic…' :
     !topic?.fresh ? (topic?.snapshot ? 'Checking history…' : 'Loading thread…') :
     pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
   text($('#chat-status'), label);
+  $('#chat-status').classList.toggle('sr', ready);
   $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' || pendingStop;
   $('#feed').setAttribute('aria-busy', String(Boolean(topic && ready && !topic.fresh && !topic.readFailed)));
   const deliveryNotice = missingAccepted
@@ -157,7 +161,7 @@ function controls() {
     : unresolved && !delivery.admitted
       ? 'Delivery wasn’t confirmed. Check the message history before resuming. Nothing will be resent.' : '';
   text($('#notice'), [
-    !ready ? connectionNote : topic?.readFailed ? 'Reconnect to check this conversation.' : key && notices.get(key),
+    ready && (topic?.readFailed ? 'Could not load this conversation. Try again.' : key && notices.get(key)),
     deliveryNotice,
     ready && topicsNote,
     staleDraft ? 'This draft was written in an earlier context. Review the conversation before using it here.' : '',
@@ -375,12 +379,20 @@ function closeConnection() {
   owner?.auth.abort();
   owner?.client?.disconnect();
 }
-function disconnected(note) {
+function disconnected() {
+  if (!navigator.onLine) {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
   closeConnection();
   phase = 'disconnected';
-  connectionNote = note;
-  if (taskDialog.open) text(taskError, 'Close this dialog and reconnect to check the topic list.');
   controls();
+  if (suspended || !navigator.onLine || retryTimer !== undefined) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    void connect();
+  }, retryDelay);
+  retryDelay = Math.min(30000, retryDelay * 2);
 }
 function clearAccount() {
   menu.hidePopover();
@@ -410,15 +422,17 @@ function clearAccount() {
   renderTopics();
 }
 async function connect() {
-  if (suspended || phase === 'connecting') return;
+  if (suspended || phase === 'connecting' || !navigator.onLine) return;
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
   closeConnection();
   const owner = {auth: new AbortController(), client: null, reading: false, created: new Map()};
   connection = owner;
   phase = 'connecting';
-  connectionNote = '';
   controls();
   try {
-    const response = await fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal: owner.auth.signal});
+    const signal = AbortSignal.any([owner.auth.signal, AbortSignal.timeout(10000)]);
+    const response = await fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal});
     if (connection !== owner) return;
     if (response.status === 401 || response.status === 403) {
       clearAccount();
@@ -442,7 +456,7 @@ async function connect() {
           refreshTopics();
         },
         onDisconnect() {
-          if (connection?.client === active) disconnected('Connection lost. Reconnect to check history.');
+          if (connection?.client === active) disconnected();
         },
       });
       client = active;
@@ -458,26 +472,37 @@ async function connect() {
     registryKnown = true;
     topicsNote = '';
     phase = 'ready';
+    retryDelay = 1000;
     const previous = current;
     renderTopics();
     applyLocation();
     if (current && current === previous) refreshCurrent();
   } catch {
-    if (connection === owner) disconnected('Could not connect to Hermes.');
+    if (connection === owner) disconnected();
   }
 }
-resume.onclick = () => void connect();
-$('#topics-resume').onclick = () => phase === 'ready' ? refreshTopics() : connect();
+resume.onclick = refreshCurrent;
+$('#topics-resume').onclick = refreshTopics;
 window.addEventListener('focus', () => {
+  if (phase === 'disconnected') void connect();
   refreshTopics();
   refreshCurrent();
 });
-window.addEventListener('online', () => { if (phase === 'disconnected') void connect(); });
+function reconnectIfNeeded() {
+  if (phase === 'disconnected') void connect();
+}
+window.addEventListener('online', reconnectIfNeeded);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) reconnectIfNeeded();
+});
+window.addEventListener('offline', disconnected);
 window.addEventListener('pagehide', () => {
   suspended = true;
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  retryDelay = 1000;
   closeConnection();
   phase = 'disconnected';
-  connectionNote = '';
   clearAccount();
 });
 window.addEventListener('pageshow', event => {
@@ -557,10 +582,9 @@ $('#topic-form').onsubmit = async event => {
     refreshTopics();
   } catch {
     if (suspended || account !== start.account) return;
-    topicsNote = 'Topic creation wasn’t confirmed. Reconnect to check Topics before trying again.';
-    if (taskDialog.open) text(taskError, topicsNote);
-    // An unconfirmed create is never retried in the same dialog.
-    if (connection === start.owner) disconnected('Reconnect to check the topic list.');
+    if (taskDialog.open && taskDialog.dataset.kind === 'create') taskDialog.close();
+    topicsNote = 'Topic creation wasn’t confirmed. Check Topics before trying again.';
+    if (connection === start.owner) disconnected();
   } finally {
     creation = null;
     controls();
@@ -739,4 +763,5 @@ files.onclick = () => {
 };
 $('#app-gear').onclick = () => settings.showModal();
 $('#app-back').onclick = () => settings.close();
-void connect();
+if (navigator.onLine) void connect();
+else controls();

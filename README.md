@@ -55,7 +55,7 @@ The registry owns each topic’s name and pin, even before its first session exi
 Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
 The Shared Seam HC mark appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.
 
-Three dots above the input indicate a reply in progress. Routine composer status is announced to screen readers; reconnect and draft recovery appear separately when needed. To interrupt an active reply, open **Topic actions → Stop**.
+Three dots above the input indicate a reply in progress. On connection loss, Channels keeps loaded topics, history and drafts in view, retries automatically with capped backoff, and refreshes history before re-enabling Send. Automatic recovery never resends. To interrupt an active reply, open **Topic actions → Stop**.
 
 **Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Channels instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as Channels admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.
 
@@ -76,6 +76,8 @@ done
 ```
 
 The runner supplies local Chromium and Playwright, uses stock password sign-in, seeds only synthetic records, and removes each fixture profile. Each run prints the receipt path.
+
+Run `node reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`; optionally set `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The test creates synthetic topics and verifies both cold-start and in-conversation recovery on phone and desktop.
 
 For image or attachment-control changes, run `../proof/paperclip_measure.py . phone` and `../proof/paperclip_measure.py . desktop` with the same stock venv and clean environment. The fixture measures the paperclip’s painted bounds and keyboard target; it also checks the actual model image parts, stock tool output, exact inline bytes and reload, upload refusal and draft recovery.
 
