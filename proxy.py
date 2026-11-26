@@ -25,6 +25,7 @@ ASSETS = {
     'index.html', 'ui.js', 'channels-view.js', 'hermes-client.js', 'appearance.js',
     'style.css', 'appearance.css', 'channel-drawer.css', 'dialogs.css', 'margin-notes.css', 'channels-shell.css',
     'margin-newsreader.woff2', 'margin-commissioner.woff2', 'channels-icon.svg',
+    'manifest.webmanifest', 'channels-icon-192.png', 'channels-icon-512.png', 'channels-icon-maskable.png',
 }
 # No wildcard prefix, launch links, native token exchange, settings or filesystem API.
 AUTH = {
