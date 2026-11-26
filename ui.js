@@ -568,8 +568,9 @@ async function changeTopic(kind, {view, owner, fence, pinned}, name) {
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
     else await owner.client.freshTopic(id, fence);
-    if (account === actor) notices.set(key, kind === 'fresh' ? 'Fresh context started.' :
-      kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
+    if (account === actor && kind !== 'fresh') {
+      notices.set(key, kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
+    }
   } catch {
     if (account === actor) notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
   } finally {
