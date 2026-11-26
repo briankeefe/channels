@@ -97,7 +97,7 @@ class Push:
             self.db.execute('DELETE FROM push_devices WHERE id=?', (device,))
             self.db.execute('DELETE FROM push_sent WHERE device=?', (device,))
 
-    def send(self, sub, topic):
+    def send(self, sub, topic, event=None):
         import requests
         from pywebpush import WebPushException
 
@@ -109,7 +109,8 @@ class Push:
         try:
             with NoRedirect() as session:
                 session.trust_env = False
-                response = self.webpush(sub, json.dumps({'topic': topic}), vapid_private_key=self.private,
+                payload = {'topic': topic, 'event': event} if event else {'topic': topic, 'test': True}
+                response = self.webpush(sub, json.dumps(payload), vapid_private_key=self.private,
                                         vapid_claims={'sub': self.subject}, ttl=300, timeout=8,
                                         content_encoding='aes128gcm', requests_session=session)
                 return response.status_code
@@ -136,7 +137,7 @@ class Push:
                     (SELECT 1 FROM push_sent s WHERE s.device=d.id AND s.event=?)''', (stamp, event)).fetchall():
                 if device in deferred or not self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone():
                     continue
-                code = await asyncio.to_thread(self.send, json.loads(data), row[0])
+                code = await asyncio.to_thread(self.send, json.loads(data), row[0], event)
                 if code in (404, 410):
                     self.remove(device)
                 elif 200 <= code < 300 or (400 <= code < 500 and code != 429):

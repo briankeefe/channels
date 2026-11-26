@@ -177,6 +177,16 @@ function jump(id) {
   row.focus({preventScroll: true});
   row.scrollIntoView({block: 'nearest'});
 }
+export function revealScheduled(messages, event) {
+  setWorkspace(null);
+  clearMatch();
+  if (document.activeElement === feed) feed.blur();
+  const message = event && messages.find(item => item.role === 'cron' && item.event === event);
+  const row = message && rows.get(String(message.id))?.element;
+  if (row) row.scrollIntoView({block: 'start'});
+  else feed.scrollTop = feed.scrollHeight;
+}
+
 function fileRow(id, file, url) {
   const item = node('div', 'attachment-item');
   const name = file.name || 'Attachment';

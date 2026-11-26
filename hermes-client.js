@@ -433,6 +433,7 @@ export class HermesClient {
         const role = row.role === 'user' && isCronNote(row) ? 'cron' : row.role;
         const text = role === 'assistant' ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd() : row.text;
         const message = {id: row.row_id, role, text, files: []};
+        if (role === 'cron') message.event = row.display_metadata?.completion_admission;
         if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;

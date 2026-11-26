@@ -1,5 +1,5 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES} from './hermes-client.js';
-import {clearView, openWorkspace, renderMessages, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
+import {clearView, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
@@ -246,16 +246,24 @@ function showRoute(id, focus = false) {
 function applyLocation(focus = false) {
   if (!registryKnown) return;
   let id = null;
+  let scheduled;
   if (location.hash.startsWith(chatHash)) {
-    try { id = decodeURIComponent(location.hash.slice(chatHash.length)); } catch {}
+    const route = location.hash.slice(chatHash.length);
+    const landing = /^([^/]+)\/scheduled(?:\/([a-f0-9]{32}))?$/.exec(route);
+    try { id = decodeURIComponent(landing?.[1] ?? route); } catch {}
+    if (landing && topics.has(id)) scheduled = landing[2] ?? '';
   } else if (!routeReady && !location.hash && !compact.matches) {
     id = topics.keys().next().value ?? null;
   }
   if (!topics.has(id)) id = null;
   const hash = id === null ? topicsHash : chatHash + encodeURIComponent(id);
-  if (location.hash !== hash) history.replaceState(null, '', hash);
+  if (location.hash !== hash) history.replaceState(history.state, '', hash);
   routeReady = true;
-  showRoute(id, focus);
+  showRoute(id, focus && scheduled === undefined);
+  if (scheduled !== undefined) {
+    current.scheduled = scheduled;
+    refreshCurrent();
+  }
 }
 function visit(id) {
   if (backPending || !topics.has(id) || current?.id === id) return;
@@ -336,6 +344,10 @@ async function readCurrent(owner) {
         if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
         if (target.fresh) reconcileDelivery(owner, target);
         renderMessages(snapshot.messages);
+        if (target.fresh && target.scheduled !== undefined) {
+          revealScheduled(snapshot.messages, target.scheduled);
+          delete target.scheduled;
+        }
       } catch {
         if (connection !== owner || current !== target) continue;
         target.fresh = false;

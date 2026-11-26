@@ -1,12 +1,13 @@
 const topicId = /^(?:topic-[a-f0-9]{32}|local-[a-f0-9]{64})$/;
+const eventId = /^[a-f0-9]{32}$/;
 
 self.addEventListener('push', event => {
   let item;
   try { item = event.data?.json(); } catch { return; }
   if (typeof item?.topic !== 'string' || !topicId.test(item.topic)) return;
   event.waitUntil(self.registration.showNotification('Channels', {
-    body: 'New scheduled result', icon: '/channels-icon-192.png',
-    tag: `scheduled:${item.topic}`, data: {topic: item.topic},
+    body: item.test === true ? 'Test notification' : 'New scheduled result', icon: '/channels-icon-192.png',
+    tag: `scheduled:${item.topic}`, data: {topic: item.topic, event: item.event},
   }));
 });
 
@@ -14,7 +15,9 @@ self.addEventListener('notificationclick', event => {
   event.notification.close();
   const topic = event.notification.data?.topic;
   if (typeof topic !== 'string' || !topicId.test(topic)) return;
-  const url = new URL(`/#/chat/${topic}`, self.location.origin);
+  const id = event.notification.data?.event;
+  const suffix = typeof id === 'string' && eventId.test(id) ? `/${id}` : '';
+  const url = new URL(`/#/chat/${topic}/scheduled${suffix}`, self.location.origin);
   event.waitUntil((async () => {
     const windows = await clients.matchAll({type: 'window', includeUncontrolled: true});
     const open = windows.find(window => {
