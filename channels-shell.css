@@ -1,5 +1,6 @@
 .compose-box{grid-template-columns:44px minmax(0,1fr) auto}
 #add-image,#draft-images button{min-width:44px;min-height:44px;color:var(--link)}
+#add-image{display:grid;place-items:center}
 #draft-images{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}
 .draft-image{display:flex;align-items:center;gap:6px;min-width:0;border:1px solid var(--divider);border-radius:6px;padding-inline-start:4px}
 .draft-image img{display:block;width:44px;height:44px;object-fit:contain}
@@ -12,12 +13,6 @@
 .name-source:not([hidden]){display:block;color:var(--muted);font:500 .75rem/1.35 var(--sans)}
 #notice:not(:empty){font-size:.875rem}
 .pin-mark:not([hidden]){display:block;width:fit-content;color:var(--link);font:650 .6875rem/1.4 var(--sans)}
-#timeline-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem;padding-block-start:8px}
-#timeline-tools button{color:var(--link);font-size:.875rem;text-decoration:underline}
-#timeline-status,#timeline-note,.message-context{color:var(--muted);font:500 .8125rem/1.4 var(--sans)}
-.message-context{display:block;margin-block-end:.2rem}
-.message-provenance{display:block;margin-block-start:.2rem;color:var(--muted);font:400 .6875rem/1.4 var(--sans)}
-.msg[data-source=telegram] p{unicode-bidi:plaintext}
 .context-separator{display:flex;align-items:center;gap:.8rem;margin:1.5rem 0;color:var(--muted);font:650 .8125rem/1.4 var(--sans)}
 .context-separator::before,.context-separator::after{content:'';flex:1;border-top:1px solid var(--divider)}
 #action-note{font-size:.875rem;color:var(--muted)}

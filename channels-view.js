@@ -67,7 +67,7 @@ preview.addEventListener('close', () => { if (!preview.open) imageContent.replac
 
 function sameMessage(a, b) {
   if (a.role === 'separator' || b.role === 'separator') return a.role === b.role && a.content === b.content;
-  return a.source === b.source && a.fresh === b.fresh && a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
+  return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
 function messageRow(message, id) {
@@ -80,23 +80,13 @@ function messageRow(message, id) {
     return boundary;
   }
   const user = message.role === 'user';
-  const recorded = message.source === 'telegram';
   const author = user ? 'User' : 'Assistant';
   const article = node('article', user ? 'msg yours' : 'msg');
   article.dataset.id = id;
   article.dataset.role = message.role;
-  article.setAttribute('aria-label', recorded ? `${author} from Telegram` : author);
+  article.setAttribute('aria-label', author);
   article.tabIndex = -1;
-  if (message.source) {
-    article.dataset.source = message.source;
-    if (message.fresh) article.append(node('span', 'message-context', 'First message in new Channels context'));
-  }
   if (message.text) article.append(node('p', '', message.text));
-  if (recorded) {
-    const provenance = node('span', 'message-provenance', 'Telegram');
-    provenance.setAttribute('aria-hidden', 'true');
-    article.append(provenance);
-  }
   for (const file of message.files) {
     const url = fileURL(file.url);
     if (!url) continue;
@@ -236,7 +226,7 @@ function renderSearch() {
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
   const found = [];
   for (const [id, {message}] of rows) {
-    if (message.role === 'separator' || message.source === 'telegram') continue;
+    if (message.role === 'separator') continue;
     const hit = pattern.exec(message.text);
     if (!hit) continue;
     const end = hit.index + hit[0].length;
@@ -295,24 +285,9 @@ export function clearView() {
   setViewedTopic(null);
   positions.clear();
 }
-// Both sources use stock messages.id. A context marker has no record order;
-// attach it to the next Channels message, not an intervening Telegram row.
-function unifiedMessages(native, recorded) {
-  const merged = [...recorded.values()];
-  let fresh = false;
-  for (const message of native) {
-    if (message.role === 'separator') fresh = true;
-    else {
-      merged.push({...message, source: 'channels', fresh});
-      fresh = false;
-    }
-  }
-  return merged.sort((a, b) => a.id - b.id);
-}
 
-export function renderMessages(native, recorded, followTail = true) {
-  const messages = recorded ? unifiedMessages(native, recorded) : native;
-  const follow = followTail && loaded && feed.clientHeight && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 36;
+export function renderMessages(messages) {
+  const follow = loaded && feed.clientHeight && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 36;
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(messages.map(message => [String(message.id), message]));
   const next = new Map();
@@ -337,8 +312,8 @@ export function renderMessages(native, recorded, followTail = true) {
   if (changed) {
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
-    const empty = recorded ? 'No messages shown.' : 'No Channels messages yet. Start the conversation below.';
-    placeChildren(thread, rows.size ? [...rows.values()].map(row => row.element) : [node('p', 'empty', empty)]);
+    placeChildren(thread, rows.size ? [...rows.values()].map(row => row.element) :
+      [node('p', 'empty', 'No Channels messages yet. Start the conversation below.')]);
     if (page === 'files') renderFiles();
   }
   loaded = true;

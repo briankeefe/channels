@@ -58,11 +58,6 @@
     </header>
     <section class="conversation" aria-labelledby="title">
       <div id="feed" tabindex="0" role="region" aria-label="Message history">
-        <div id="timeline-tools" class="measure" tabindex="-1" hidden>
-          <p id="timeline-status" role="status"></p>
-          <button type="button" id="timeline-older" aria-controls="thread" hidden>Load older Telegram messages</button>
-          <button type="button" id="timeline-retry" aria-controls="thread" hidden>Retry Telegram history</button>
-        </div>
         <div id="thread" class="measure stream"></div>
       </div>
       <form id="composer" class="composer">
@@ -73,13 +68,12 @@
             <button id="resume" type="button" hidden>Reconnect</button>
             <button id="resume-sending" class="connection-action" type="button" hidden>Resume sending</button>
             <button id="review-draft" class="connection-action" type="button" hidden>Use draft in this context</button>
-            <p id="timeline-note" hidden>Telegram is read-only. Sends stay private to Channels. Telegram history isn’t used in replies. <span id="timeline-context" hidden>No messages shown in the current Channels context.</span></p>
           </div>
           <div id="draft-images" hidden aria-label="Selected images"></div>
           <div class="compose-box">
             <span id="typing-indicator" aria-hidden="true" hidden><span></span><span></span><span></span></span>
             <input id="image-picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-            <button id="add-image" type="button" aria-label="Attach images" title="Attach images" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
+            <button id="add-image" type="button" aria-label="Attach images" title="Attach images" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
             <textarea id="draft" rows="1" aria-label="Message" placeholder="Message this channel…" enterkeyhint="send" disabled></textarea>
             <button id="send" class="square" type="submit" disabled><span>Send</span></button>
           </div>

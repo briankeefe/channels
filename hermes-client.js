@@ -196,13 +196,7 @@ export class HermesClient {
     const id = String(++link.id);
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
-        const error = new Error(`Hermes ${method} timed out.`);
-        // A slow read-only projection must not disconnect the native conversation,
-        // including one the user has navigated to while the read was pending.
-        if (method === 'topic.telegram_history') {
-          link.calls.delete(id);
-          reject(error);
-        } else this.#drop(link, error);
+        this.#drop(link, new Error(`Hermes ${method} timed out.`));
       }, TIMEOUT);
       link.calls.set(id, {resolve, reject, timeout});
       try {
@@ -267,9 +261,8 @@ export class HermesClient {
         const id = row.session_id;
         // The proxy lists verified native metadata and allowed local web roots, never messaging IDs.
         if (listedId(id) && !topics.has(id)) {
-          const imported = NATIVE_TOPIC.test(id);
-          topics.set(id, {id, imported, name: row.title || 'Untitled', pinned: row.pinned === true,
-            nameSource: imported ? row.name_source : undefined, recent: row.last_active_at ?? row.started_at ?? 0});
+          topics.set(id, {id, name: row.title || 'Untitled', pinned: row.pinned === true,
+            nameSource: NATIVE_TOPIC.test(id) ? row.name_source : undefined, recent: row.last_active_at ?? row.started_at ?? 0});
         }
       }
     };
@@ -420,19 +413,6 @@ export class HermesClient {
     }
   }
 
-  // This projection is independent of execution segments, mounts and replay.
-  async telegramHistory(id, cursor) {
-    if (!NATIVE_TOPIC.test(id)) throw new Error('Telegram history unavailable.');
-    const page = await this.#call(await this.#connected(), 'topic.telegram_history',
-      {session_id: id, ...(cursor && {cursor})});
-    if (!Array.isArray(page?.messages) || !page.messages.every(row =>
-      (row?.role === 'user' || row?.role === 'assistant') && typeof row.text === 'string') ||
-      (page.cursor !== null && (!present(page.cursor) || page.cursor === cursor))) {
-      throw new Error('Invalid Telegram history page.');
-    }
-    return page;
-  }
-
   async openTopic(id) {
     const link = await this.#connected();
     const {segments, target} = await this.#call(link, 'topic.history', {session_id: id});
@@ -560,12 +540,13 @@ export class HermesClient {
       }
       throw error;
     }
-    if (receipt.voice_stopped !== true) {
-      if (!present(receipt.admission_id) || receipt.ref?.session_id !== session_id ||
-          receipt.ref?.profile_id !== this.#profile) throw new Error('Hermes receipt destination mismatch.');
-      remember(topic, receipt.admission_id, submissionId);
+    if (receipt?.voice_stopped === true) return false;
+    if (typeof receipt?.admission_id !== 'string' || !ADMISSION_ID.test(receipt.admission_id) ||
+        receipt.ref?.session_id !== session_id || receipt.ref?.profile_id !== this.#profile) {
+      throw new Error('Hermes receipt destination mismatch.');
     }
-    this.#change(link, id);
+    remember(topic, receipt.admission_id, submissionId);
+    return true;
   }
 
   async stop(id, fence) {

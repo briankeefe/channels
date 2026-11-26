@@ -9,34 +9,38 @@ const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const rename = $('#topic-rename'), pin = $('#topic-pin'), fresh = $('#topic-fresh'), review = $('#review-draft');
-const tools = $('#timeline-tools'), thread = $('#thread'), telegramStatus = $('#timeline-status');
-const older = $('#timeline-older'), retry = $('#timeline-retry'), recorded = new Map();
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
-const deliveryMarkers = new Map(), accepted = new Set(), stopRequested = new Set(), notices = new Map();
+const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
+const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', connectionNote = '', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
 let actionView;
-let telegramRead, telegramCursor, oldestOrder = Infinity;
 let pickerOwner;
 
 function text(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 function operationKey(id) { return JSON.stringify([account, id]); }
-// Only the opaque receipt marker survives reload. No message content, cookies
-// or credentials are stored here, and the marker is never a replay input.
+// Only the submission ID and whether Hermes acknowledged it survive reload.
+// Neither is ever used to submit again.
 function marker(id) {
   if (!deliveryMarkers.has(id)) {
-    try { deliveryMarkers.set(id, sessionStorage.getItem(`channels.webapp.delivery:${id}`)); } catch {}
+    let delivery;
+    try {
+      const stored = sessionStorage.getItem(`channels.webapp.delivery:${id}`);
+      const match = /^(accepted:)?([a-f0-9]{32})$/.exec(stored ?? '');
+      if (match) delivery = {submissionId: match[2], admitted: Boolean(match[1]), checks: 0};
+    } catch {}
+    deliveryMarkers.set(id, delivery);
   }
   return deliveryMarkers.get(id);
 }
-function markDelivery(id, submissionId) {
-  deliveryMarkers.set(id, submissionId);
+function markDelivery(id, submissionId, admitted = false) {
+  deliveryMarkers.set(id, submissionId ? {submissionId, admitted, checks: 0} : undefined);
   try {
-    if (submissionId) sessionStorage.setItem(`channels.webapp.delivery:${id}`, submissionId);
+    if (submissionId) sessionStorage.setItem(`channels.webapp.delivery:${id}`, admitted ? `accepted:${submissionId}` : submissionId);
     else sessionStorage.removeItem(`channels.webapp.delivery:${id}`);
   } catch {} // The in-document guard still applies if tab storage is unavailable.
 }
@@ -76,6 +80,7 @@ function renderDraftImages() {
     remove.onclick = () => {
       if (current !== owner || draft.readOnly) return;
       composition.images.splice(composition.images.indexOf(item), 1);
+      delete composition.submissionId;
       URL.revokeObjectURL(item.url);
       if (!composition.value && !composition.images.length) drafts.delete(owner.id);
       notices.delete(operationKey(owner.id));
@@ -96,10 +101,13 @@ function controls() {
   const op = key && operations.get(key);
   const confirmed = ready && topic?.fresh && Boolean(topic.snapshot?.fence) && !op;
   const busy = topic?.snapshot?.busy;
-  const awaitingHistory = accepted.has(key);
+  const delivery = topic && marker(topic.id);
+  const awaitingHistory = delivery?.admitted && delivery.checks < historyChecks.length;
+  const deliveryPending = Boolean(delivery);
   const starting = phase === 'connecting';
   const pendingStop = stopRequested.has(key);
-  const unconfirmed = Boolean(topic && marker(topic.id));
+  const unresolved = deliveryPending && op !== 'send';
+  const missingAccepted = unresolved && delivery.admitted && !awaitingHistory && !busy && topic.fresh;
   const composition = topic && drafts.get(topic.id);
   const staleDraft = composition && topic.snapshot && composition.fence !== topic.snapshot.fence;
   draft.disabled = !topic?.snapshot;
@@ -107,7 +115,7 @@ function controls() {
   addImage.disabled = !topic?.snapshot || draft.readOnly;
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
   const images = composition?.images ?? [];
-  send.disabled = !confirmed || busy || unconfirmed || !composition || staleDraft ||
+  send.disabled = !confirmed || busy || deliveryPending || !composition || staleDraft ||
     images.some(item => item.invalid) || (!draft.value.trim() && !images.length);
   review.hidden = !confirmed || !staleDraft;
   stop.hidden = !busy;
@@ -118,10 +126,11 @@ function controls() {
     Boolean(topic.topic.pinned) !== actionView.pinned);
   rename.disabled = pin.disabled = !confirmed || !actionView || staleAction;
   stop.disabled = rename.disabled || !busy || pendingStop;
-  fresh.disabled = rename.disabled || busy || unconfirmed;
+  fresh.disabled = rename.disabled || busy || deliveryPending;
   const actionNote = staleAction ? 'This view has changed. Close and reopen Topic actions to review the current context.' :
     !confirmed ? 'Check the connection and wait for current history before changing this topic.' :
-    unconfirmed ? 'Check the unconfirmed message before starting fresh.' : busy ? 'Wait for the reply to finish before starting fresh.' : '';
+    awaitingHistory ? 'Wait for history before starting fresh.' :
+    deliveryPending ? 'Check the previous message before starting fresh.' : busy ? 'Wait for the reply to finish before starting fresh.' : '';
   text($('#action-note'), actionNote);
   const kind = taskDialog.dataset.kind;
   nameField.disabled = kind === 'fresh' || !ready || Boolean(creation);
@@ -140,19 +149,18 @@ function controls() {
     pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
   text($('#chat-status'), label);
   $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' || pendingStop;
-  $('#timeline-context').hidden = !topic?.topic.imported || topic.snapshot?.messages.at(-1)?.role !== 'separator';
   $('#feed').setAttribute('aria-busy', String(Boolean(topic && ready && !topic.fresh && !topic.readFailed)));
-  const unverified = unconfirmed && op !== 'send';
-  const deliveryNotice = !unverified ? '' : awaitingHistory
-    ? (busy ? '' : 'Hermes accepted the message, but it isn’t in history yet. Check the thread before resuming.')
-    : 'Delivery wasn’t confirmed. Check the message history before resuming. Nothing will be resent.';
+  const deliveryNotice = missingAccepted
+    ? 'Hermes accepted the message, but it isn’t in history. Check the thread before resuming. Nothing will be resent.'
+    : unresolved && !delivery.admitted
+      ? 'Delivery wasn’t confirmed. Check the message history before resuming. Nothing will be resent.' : '';
   text($('#notice'), [
     !ready ? connectionNote : topic?.readFailed ? 'Reconnect to check this conversation.' : key && notices.get(key),
     deliveryNotice,
     ready && topicsNote,
     staleDraft ? 'This draft was written in an earlier context. Review the conversation before using it here.' : '',
   ].filter(Boolean).join(' '));
-  $('#resume-sending').hidden = !unverified || !confirmed || busy;
+  $('#resume-sending').hidden = !confirmed || busy || !(missingAccepted || (unresolved && !delivery.admitted));
 }
 
 function updateCurrentRow() {
@@ -202,76 +210,6 @@ function setTitle(name) {
   setWorkspaceTopicName(name);
   document.title = `${name || 'Topics'} · Hermes Channels`;
 }
-// Only the visible route owns Telegram text and its continuation. Invalidating
-// the read also fences a late response after leaving and reopening the same topic.
-function clearTelegram(note = '', canRetry = false) {
-  telegramRead = telegramCursor = null;
-  recorded.clear();
-  oldestOrder = Infinity;
-  if (current?.topic.imported && (document.activeElement === older || document.activeElement === retry ||
-      document.activeElement?.closest('article[data-source="telegram"]'))) tools.focus({preventScroll: true});
-  thread.removeAttribute('aria-busy');
-  tools.hidden = $('#timeline-note').hidden = !current?.topic.imported;
-  if (tools.hidden) draft.removeAttribute('aria-describedby');
-  else draft.setAttribute('aria-describedby', 'timeline-note');
-  draft.placeholder = tools.hidden ? 'Message this channel…' : 'Message privately in Channels…';
-  older.hidden = true;
-  retry.hidden = tools.hidden || !canRetry;
-  retry.disabled = false;
-  text(telegramStatus, tools.hidden ? '' : note);
-  if (!tools.hidden && (current.snapshot || thread.childElementCount)) renderMessages(current.snapshot?.messages ?? [], recorded);
-}
-function openTelegram() {
-  clearTelegram('Reconnect to view Telegram history.');
-  if (!tools.hidden && phase === 'ready') void readTelegram();
-}
-function renderConversation(followTail = true) {
-  const messages = current.snapshot?.messages ?? [];
-  if (current.topic.imported && messages.some(row => recorded.has(row.id))) {
-    clearTelegram('Telegram history unavailable.', true);
-    return false;
-  }
-  renderMessages(messages, current.topic.imported ? recorded : null, followTail);
-  return true;
-}
-async function readTelegram(cursor) {
-  if (phase !== 'ready' || !current?.topic.imported || telegramRead) return;
-  const request = telegramRead = {};
-  const fromAction = document.activeElement === retry || document.activeElement === older;
-  if (fromAction) tools.focus({preventScroll: true});
-  older.disabled = retry.disabled = true;
-  thread.setAttribute('aria-busy', 'true');
-  text(telegramStatus, cursor ? 'Loading older messages…' : 'Loading Telegram history…');
-  try {
-    const page = await connection.client.telegramHistory(current.id, cursor);
-    if (telegramRead !== request) return;
-    for (let i = page.messages.length - 1; i >= 0; i--) {
-      const {order, role, text} = page.messages[i];
-      if (!Number.isSafeInteger(order) || order <= 0 || order >= oldestOrder) throw new Error('Invalid stock order');
-      recorded.set(order, {id: order, source: 'telegram', role, text, files: []});
-      oldestOrder = order;
-    }
-    if (!renderConversation(!cursor)) return;
-    telegramCursor = page.cursor;
-    older.hidden = telegramCursor === null;
-    older.disabled = false;
-    retry.hidden = true;
-    const count = recorded.size;
-    const summary = count ? `${count} recorded ${count === 1 ? 'message' : 'messages'} shown.` :
-      telegramCursor ? 'No displayable messages on this page.' : 'No displayable Telegram messages in this segment.';
-    text(telegramStatus, `${summary} Verified current Telegram segment only. Timeline in Hermes record order.`);
-    thread.setAttribute('aria-busy', 'false');
-    if (fromAction && document.activeElement === tools && !older.hidden) older.focus({preventScroll: true});
-    telegramRead = null;
-  } catch {
-    if (telegramRead === request) {
-      clearTelegram('Telegram history unavailable.', true);
-      if (fromAction && document.activeElement === tools) retry.focus({preventScroll: true});
-    }
-  }
-}
-older.onclick = () => { if (telegramCursor) void readTelegram(telegramCursor); };
-retry.onclick = () => { if (!retry.hidden) void readTelegram(); };
 
 function showRoute(id, focus = false) {
   const topic = topics.get(id);
@@ -285,6 +223,7 @@ function showRoute(id, focus = false) {
   if (taskDialog.open) taskDialog.close();
   if (menu.open) menu.close();
   const previous = current?.id;
+  clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
   setViewedTopic(current ? id : null);
   app.dataset.page = current ? 'chat' : 'topics';
@@ -292,7 +231,6 @@ function showRoute(id, focus = false) {
   draft.value = drafts.get(id)?.value ?? '';
   renderDraftImages();
   updateCurrentRow();
-  openTelegram();
   if (current) refreshCurrent();
   controls();
   if (focus) {
@@ -359,7 +297,6 @@ async function refreshTopics() {
   } catch {
     if (connection === owner) {
       topicsNote = 'Could not refresh Topics. The list may be out of date.';
-      clearTelegram('Telegram history unavailable.', true);
       controls();
     }
   } finally {
@@ -392,13 +329,12 @@ async function readCurrent(owner) {
         target.fresh = !target.dirty;
         target.readFailed = false;
         if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
-        if (target.fresh) reconcileAccepted(target.id, snapshot);
-        renderConversation();
-      } catch (error) {
+        if (target.fresh) reconcileDelivery(owner, target);
+        renderMessages(snapshot.messages);
+      } catch {
         if (connection !== owner || current !== target) continue;
         target.fresh = false;
         target.readFailed = !target.dirty;
-        if (error.reason === 'topic_not_listed') clearTelegram('Telegram history unavailable.', true);
       }
       controls();
     }
@@ -406,18 +342,36 @@ async function readCurrent(owner) {
     owner.reading = false;
   }
 }
-function reconcileAccepted(id, snapshot) {
-  const submissionId = marker(id);
-  if (!submissionId || !snapshot.messages.some(row => row.role === 'user' && row.submissionId === submissionId)) return;
-  accepted.delete(operationKey(id));
-  markDelivery(id, null);
-  if (drafts.get(id)?.submissionId === submissionId) clearDraft(id);
+function reconcileDelivery(owner, target) {
+  const {id, snapshot} = target;
+  const delivery = marker(id);
+  if (delivery && snapshot.messages.some(row => row.role === 'user' && row.submissionId === delivery.submissionId)) {
+    markDelivery(id, null);
+    if (drafts.get(id)?.submissionId === delivery.submissionId) clearDraft(id);
+  }
+  if (marker(id) !== delivery || snapshot.busy) {
+    clearTimeout(target.historyCheck);
+    target.historyCheck = undefined;
+    return;
+  }
+  if (!delivery?.admitted || delivery.checks >= historyChecks.length || target.historyCheck !== undefined) return;
+  // Admission can precede both the busy event and the transcript. Probe only
+  // the visible idle topic, without depending on another event arriving.
+  target.historyCheck = setTimeout(() => {
+    target.historyCheck = undefined;
+    if (connection !== owner || current !== target || !target.fresh || marker(id) !== delivery) return;
+    delivery.checks++;
+    refreshCurrent();
+  }, historyChecks[delivery.checks]);
 }
 function closeConnection() {
   const owner = connection;
   connection = null;
-  if (current) current.fresh = false;
-  clearTelegram('Reconnect to view Telegram history.');
+  if (current) {
+    clearTimeout(current.historyCheck);
+    current.historyCheck = undefined;
+    current.fresh = false;
+  }
   owner?.auth.abort();
   owner?.client?.disconnect();
 }
@@ -437,7 +391,6 @@ function clearAccount() {
   client = null;
   deliveryMarkers.clear();
   current = null;
-  clearTelegram();
   account = null;
   registryKnown = false;
   topics = new Map();
@@ -447,7 +400,6 @@ function clearAccount() {
   renderDraftImages();
   pickerOwner = undefined;
   picker.value = '';
-  accepted.clear();
   notices.clear();
   stopRequested.clear();
   clearView();
@@ -509,10 +461,7 @@ async function connect() {
     const previous = current;
     renderTopics();
     applyLocation();
-    if (current && current === previous) {
-      openTelegram();
-      refreshCurrent();
-    }
+    if (current && current === previous) refreshCurrent();
   } catch {
     if (connection === owner) disconnected('Could not connect to Hermes.');
   }
@@ -545,9 +494,7 @@ function openTask(kind) {
   const isFresh = kind === 'fresh', isRename = kind === 'rename';
   const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : 'New topic';
   text($('#topic-task-title'), title);
-  const note = isFresh && actionView.view.topic.imported ?
-    `Start a new private Channels context in “${actionView.name}”? Earlier messages stay visible. Recorded Telegram messages are never part of the Channels prompt.` :
-    isFresh ? (actionView.view.snapshot.messages.length
+  const note = isFresh ? (actionView.view.snapshot.messages.length
     ? `In “${actionView.name}”, Hermes won’t receive earlier messages as conversation history. You can still scroll back to them here. This can’t be undone.`
     : `Start a new context in “${actionView.name}”. There are no earlier messages here.`)
     : isRename ? 'Change the topic name everywhere. Its bookmark stays the same.' : 'Start a separate conversation in your workspace.';
@@ -647,10 +594,10 @@ async function chatAction(action) {
   try {
     if (submissionId) {
       composition.submissionId = submissionId;
-      await owner.client.send(id, composition.value.trim(), submissionId, composition.fence, composition.images,
-        () => markDelivery(id, submissionId));
+      const admitted = await owner.client.send(id, composition.value.trim(), submissionId, composition.fence, composition.images,
+        () => { if (account === actor) markDelivery(id, submissionId); });
       if (account === actor) {
-        if (marker(id) === submissionId) accepted.add(key);
+        if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
         if (drafts.get(id) === composition) clearDraft(id);
       }
     } else {
@@ -690,6 +637,7 @@ picker.onchange = () => {
   if (failure) notices.set(key, failure);
   else {
     for (const file of picked) composition.images.push({file, url: URL.createObjectURL(file)});
+    delete composition.submissionId;
     drafts.set(current.id, composition);
     notices.delete(key);
     renderDraftImages();
@@ -700,6 +648,7 @@ draft.oninput = () => {
   if (current) {
     const composition = drafts.get(current.id) ?? {fence: current.snapshot.fence, images: []};
     composition.value = draft.value;
+    delete composition.submissionId;
     if (draft.value || composition.images.length) drafts.set(current.id, composition);
     else drafts.delete(current.id);
   }
@@ -713,14 +662,15 @@ draft.onkeydown = event => {
 };
 review.onclick = () => {
   if (review.hidden) return;
-  drafts.get(current.id).fence = current.snapshot.fence;
+  const composition = drafts.get(current.id);
+  composition.fence = current.snapshot.fence;
+  delete composition.submissionId;
   notices.delete(operationKey(current.id));
   controls();
   draft.focus();
 };
 $('#resume-sending').onclick = () => {
   if (!current || $('#resume-sending').hidden) return;
-  accepted.delete(operationKey(current.id));
   markDelivery(current.id, null);
   controls();
   draft.focus();

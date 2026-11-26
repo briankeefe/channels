@@ -63,7 +63,6 @@ RPC = {
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
     'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
     'topic.history': {'session_id'},
-    'topic.telegram_history': {'session_id', 'cursor'},
     'topic.fresh': {'session_id', 'expected_target'},
     'topic.initialize': {'session_id', 'expected_target'},
     'topic.metadata': {'session_id', 'expected_target', 'operation', 'payload'},
@@ -324,10 +323,9 @@ class MatrixIndex:
 
 class Topics:
     """Private metadata and links, never message content. Stock owns every execution."""
-    def __init__(self, path, matrix, profile, history_socket=None):
+    def __init__(self, path, matrix, profile):
         self.profile = str(profile)
         self.matrix = MatrixIndex(matrix, self.profile)
-        self.history_socket = history_socket
         self.imported_stamp = None
         self.file = os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), 'r+b')
         fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # one serving proxy per registry
@@ -429,8 +427,6 @@ class ChannelSocket:
         self.seq = 0
         self.pending = None
         self.profile = None
-        # One opaque continuation per owner socket. No content, Telegram session ID or row ID in browser storage.
-        self.history_cursor = None
 
     async def read_stock(self):
         async for msg in self.stock:
@@ -455,50 +451,6 @@ class ChannelSocket:
             exc.error = frame['error']
             raise exc
         return frame['result']
-
-    async def telegram_history(self, root, params, fresh):
-        continuation, self.history_cursor = self.history_cursor, None
-        if not NATIVE.fullmatch(root) or not fresh or not self.topics.history_socket:
-            raise Refusal('telegram_history_unavailable')
-        row = self.topics.db.execute('SELECT thread FROM native_topics WHERE id=? AND chat_id=?',
-                                     (root, MATRIX_CHAT)).fetchone()
-        if row is None or row[0] not in self.topics.matrix.rows:
-            raise Refusal('telegram_history_unavailable')
-        before, epoch = 0, ''
-        if 'cursor' in params:
-            if not continuation or continuation[:2] != (root, params['cursor']):
-                raise Refusal('telegram_history_unavailable')
-            _, _, before, epoch = continuation
-        # The broker rechecks the directory, route, session and rows in the read-only worker.
-        # Neither registry membership nor the last publication authorizes a historical segment.
-        try:
-            async with asyncio.timeout(18):
-                reader, writer = await asyncio.open_unix_connection(self.topics.history_socket, limit=384*1024)
-                try:
-                    writer.write(json.dumps(dict(profile=self.profile, thread=row[0], before=before, epoch=epoch)).encode()+b'\n')
-                    await writer.drain()
-                    page = json.loads(await reader.readline())
-                finally:
-                    writer.close()
-                    await writer.wait_closed()
-            if not isinstance(page, dict) or page.keys() != {'messages', 'before', 'epoch'}:
-                raise ValueError()
-            msgs, older, version = page['messages'], page['before'], page['epoch']
-            if (not isinstance(msgs, list) or len(msgs)>24 or not isinstance(version, str)
-                    or not re.fullmatch('[0-9a-f]{64}', version) or (epoch and version!=epoch)
-                    or type(older) is not int or not 0 <= older < (before or 2**63)
-                    or any(not isinstance(m, dict) or m.keys() != {'role','text','order'} or
-                           type(m['order']) is not int or not 0 < m['order'] < 2**53 or
-                           m['role'] not in ('user','assistant') or not isinstance(m['text'], str)
-                           or not 0 < len(m['text']) <= 2000 for m in msgs)):
-                raise ValueError()
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
-            raise Refusal('telegram_history_unavailable') from None
-        token = None
-        if older:
-            token = secrets.token_hex(16)
-            self.history_cursor = (root, token, older, version)
-        return {'messages': msgs, 'cursor': token}
 
     def allowed_root(self, root, fresh):
         index = self.topics.matrix
@@ -618,8 +570,6 @@ class ChannelSocket:
                 raise Refusal('invalid_params')
             if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
                 raise Refusal('invalid_params')
-        if method == 'topic.telegram_history':
-            return await self.telegram_history(root, params, fresh_index)
         if method == 'topic.history':
             segments = self.topics.history(root)
             self.children.update((child, root) for child in segments if child != root)
@@ -719,34 +669,17 @@ class ChannelSocket:
         await self.browser.send_json(answer)
 
     async def read_browser(self):
-        viewer = viewer_id = None
-        try:
-            async for msg in self.browser:
-                if msg.type != WSMsgType.TEXT:
-                    break
-                try:
-                    frame = json.loads(msg.data)
-                except (ValueError, RecursionError):
-                    break
-                if (not isinstance(frame, dict) or frame.get('jsonrpc') != '2.0'
-                        or not isinstance(frame.get('method'), str) or not isinstance(frame.get('id'), (str, int))):
-                    break
-                if frame['method'] != 'topic.telegram_history' or self.profile is None:
-                    await self.reply(frame)
-                    continue
-                # The private viewer never calls stock once the socket's profile is known.
-                # Keep slow disk/Docker reads off the serialized stock admission/replay lane.
-                if viewer:
-                    if not viewer.done():
-                        viewer.cancel()
-                        await self.browser.send_json({'jsonrpc':'2.0', 'id':viewer_id,
-                            'error':Refusal('telegram_history_unavailable').error})
-                    await asyncio.gather(viewer, return_exceptions=True)
-                viewer_id, viewer = frame['id'], asyncio.create_task(self.reply(frame))
-        finally:
-            if viewer:
-                viewer.cancel()
-                await asyncio.gather(viewer, return_exceptions=True)
+        async for msg in self.browser:
+            if msg.type != WSMsgType.TEXT:
+                break
+            try:
+                frame = json.loads(msg.data)
+            except (ValueError, RecursionError):
+                break
+            if (not isinstance(frame, dict) or frame.get('jsonrpc') != '2.0'
+                    or not isinstance(frame.get('method'), str) or not isinstance(frame.get('id'), (str, int))):
+                break
+            await self.reply(frame)
 
 
 async def websocket(request, client, upstream, headers, topics):
@@ -779,7 +712,7 @@ async def websocket(request, client, upstream, headers, topics):
         return ws
 
 
-def application(upstream_port, profile_home, origin, state, matrix=None, history_socket=None):
+def application(upstream_port, profile_home, origin, state, matrix=None):
     app = web.Application(client_max_size=32 << 10, handler_args={'auto_decompress': False})
     upstream = f'http://127.0.0.1:{upstream_port}'
     public = urlsplit(origin)
@@ -789,7 +722,7 @@ def application(upstream_port, profile_home, origin, state, matrix=None, history
 
     async def clients(_):
         nonlocal client, topics
-        topics = Topics(state, matrix, profile_home, history_socket)
+        topics = Topics(state, matrix, profile_home)
         trace = TraceConfig()
         trace.on_request_redirect.append(no_redirect)
         async with ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
@@ -865,7 +798,6 @@ if __name__ == '__main__':
     parser.add_argument('--upstream-port', type=int, required=True, help='Fixed stock Webapp port on 127.0.0.1')
     parser.add_argument('--topic-state', required=True, type=Path, help='Private durable topic-link SQLite path')
     parser.add_argument('--matrix-index', type=Path, help='Private, read-only Matrix projection (not a Hermes store)')
-    parser.add_argument('--history-socket', type=Path, help='Private fixed Matrix viewer socket; no HTTP endpoint')
     parser.add_argument('--profile-home', type=Path, required=True, help='Absolute stock profile path, used only in upstream media URLs')
     parser.add_argument('--public-origin', help='Exact external origin (default: http://127.0.0.1:PORT)')
     args = parser.parse_args()
@@ -875,5 +807,5 @@ if __name__ == '__main__':
             and args.topic_state.is_absolute()
             and re.fullmatch(r'https?://[A-Za-z0-9.-]+(:[0-9]+)?', origin)):
         parser.error('Expected distinct listener ports, absolute profile and state paths, and an exact HTTP(S) origin')
-    web.run_app(application(args.upstream_port, args.profile_home, origin, args.topic_state, args.matrix_index, args.history_socket), host='127.0.0.1', port=args.port,
+    web.run_app(application(args.upstream_port, args.profile_home, origin, args.topic_state, args.matrix_index), host='127.0.0.1', port=args.port,
                 access_log=None)
