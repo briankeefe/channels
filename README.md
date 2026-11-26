@@ -1,6 +1,6 @@
 # Channels on stock Hermes Webapp
 
-Channels is a static browser UI for stock Hermes. The picker contains ordinary editable conversations: existing web topics and, if configured, topics seeded from The Matrix. A bookmark identifies the Channels topic, not its current execution session. Hermes authenticates the owner, runs inference and persists all messages and media. The narrow proxy owns only topic metadata and links to stock local bindings. No Telegram client, message sync, Node chat backend, transcript replica or inference credential.
+Channels is a static browser UI for stock Hermes. The topic list comes from the Channels registry, not the Hermes session picker. A bookmark identifies the Channels topic, not its current execution session. Hermes authenticates the owner, runs inference and persists all messages and media. The narrow proxy owns only topic metadata and links to stock local bindings. No Telegram client, message sync, Node chat backend, transcript replica or inference credential.
 
 ## Run locally
 
@@ -37,18 +37,20 @@ On history reads, Channels recognizes stock user-row image references only for i
 
 Channels uses `(chat_id, thread_id)` only as a metadata identity, never as a conversation destination. Each Matrix-derived topic gets its own opaque bookmark and owner-editable metadata in `links.sqlite`. A directory name is displayed without the `The Matrix / ` prefix. A generated `topic N` label becomes `Topic N`, explicitly marked **Suggested name**, not presented as a discovered forum title. Distinct topics may have identical names. Rename and pin work before the first message. Refresh cannot overwrite a custom name, duplicate a topic or erase a native conversation because its source is no longer eligible.
 
-Opening a bookmark does not create an execution session. The first send creates one hidden, empty **local GUI** session through stock Webapp, then submits to that session. Start fresh in an unused topic replaces only its empty-context token. In a used topic it adds another stock binding behind the same bookmark; all earlier Channels turns remain scrollable. Telegram is never a send destination.
+Creating or opening a topic does not create an execution session. The first send creates a hidden, empty **local GUI** session through stock Webapp. Start fresh in an unused topic replaces only its empty-context token. In a used topic it adds another stock binding behind the same bookmark; earlier turns remain scrollable. Telegram is never a send destination.
 
-`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and only approved fallback samples. The private service refreshes its metadata input once a minute. A source outage stops new imports, not access to already-imported topics. Stock GUI provenance still filters the web picker; scheduled jobs and the hidden execution bindings do not become topics.
+`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and only approved fallback samples. The private service refreshes its metadata input once a minute. A source outage stops new imports, not access to already-imported topics.
 
 Matrix-derived topics show only the native Channels conversation. The private service does not run or mount the Telegram history reader and serves no imported history over HTTP or WebSocket. The topic metadata publisher stays active. Removing the viewer does not delete stored records.
 
 ## Release boundary
 
 Pair a private state directory with exactly one stock Webapp/profile. Back it up with that profile; never replace a used registry with an empty file. Do not roll an old single-session UI over a used registry: it cannot reconstruct linked topics. No import of historical Channels chat stores is required. The previous Node release (`298cc02`) and older rollout handoffs describe a different architecture.
+
+The registry upgrade preserves Matrix topics, topics created in Channels, and roots explicitly rotated through Channels. It keeps their old bookmarks and session bindings. Hermes sessions merely shown by the old picker are not adopted or deleted. Once the new registry has been used, rolling back the code alone will not show its new topics or metadata changes.
 ## Controls and limits
 
-For original web topics, the first binding owns stock rename and pin. For imported topics, the server-side registry owns both, independent of whether a session exists. Topics sort pinned first, then by recent activity. Names, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
+The registry owns each topic’s name and pin, even before its first session exists. Topics sort pinned first, then by recent activity. Names, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
 Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
 The Shared Seam HC mark appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.

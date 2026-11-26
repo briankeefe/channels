@@ -54,9 +54,8 @@ STAGING = ('cache/images', 'image_cache')
 # browser dialect, not the whole operator RPC surface or caller-selected profiles.
 RPC = {
     'runtime.describe': set(),
-    'session.list': {'scope', 'limit', 'cursor', 'picker'},
-    'session.create': {'source', 'request_id'},
-    'session.mutate': {'session_id', 'request_id', 'operation', 'expected_revision', 'payload', 'expected_target'},
+    'topic.list': set(),
+    'topic.create': {'title', 'request_id'},
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
     'session.transcript': {'session_id', 'order', 'limit', 'cursor'},
@@ -350,11 +349,20 @@ class Topics:
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL DEFAULT 0, empty_target TEXT NOT NULL,
                 UNIQUE(chat_id, thread)
             );
+            CREATE TABLE IF NOT EXISTS topics (
+                id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, name_source TEXT NOT NULL,
+                pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL, empty_target TEXT NOT NULL,
+                thread INTEGER UNIQUE, create_request TEXT UNIQUE
+            );
         ''')
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO registry_owner VALUES(1,?)', (self.profile,))
             if self.db.execute('SELECT profile FROM registry_owner WHERE singleton=1').fetchone() != (self.profile,):
                 raise ValueError('topic registry belongs to another profile')
+            self.db.execute('''
+                INSERT OR IGNORE INTO topics(id,title,name_source,pinned,recent,empty_target,thread)
+                SELECT id,title,name_source,pinned,recent,empty_target,thread FROM native_topics
+            ''')
             key = self.db.execute('SELECT secret FROM image_authority WHERE singleton=1').fetchone()
             if key is None:
                 key = (secrets.token_bytes(32),)
@@ -371,21 +379,31 @@ class Topics:
         if index.stamp != self.imported_stamp:
             with self.db:
                 self.db.executemany('''
-                    INSERT INTO native_topics(id, chat_id, thread, title, name_source, empty_target)
-                    VALUES('topic-'||lower(hex(randomblob(16))), ?, ?, ?, ?, 'empty-'||lower(hex(randomblob(16))))
-                    ON CONFLICT(chat_id,thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
+                    INSERT INTO topics(id,thread,title,name_source,empty_target,recent)
+                    VALUES('topic-'||lower(hex(randomblob(16))), ?, ?, ?, 'empty-'||lower(hex(randomblob(16))), 0)
+                    ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
-                ''', ((MATRIX_CHAT, thread, title, source) for thread, (title, source) in index.rows.items()))
+                ''', ((thread, title, source) for thread, (title, source) in index.rows.items()))
             self.imported_stamp = index.stamp
         return True
 
-    def native_rows(self):
+    def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin), last_active_at=recent)
                 for root, title, source, pin, recent in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
-                        (SELECT MAX(s.recent) FROM segments s WHERE s.topic=n.id),0))
-                    FROM native_topics n ORDER BY thread
+                        (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0))
+                    FROM topics t
                 ''')]
+
+    def create(self, title, request):
+        with self.db:
+            self.db.execute('''
+                INSERT INTO topics(id,title,name_source,recent,empty_target,create_request)
+                VALUES(?,?,'custom',?,?,?) ON CONFLICT(create_request) DO NOTHING
+            ''', ('topic-' + secrets.token_hex(16), title, time.time(), 'empty-' + secrets.token_hex(16), request))
+        root, title, pinned, recent = self.db.execute(
+            'SELECT id,title,pinned,recent FROM topics WHERE create_request=?', (request,)).fetchone()
+        return dict(session_id=root, title=title, pinned=bool(pinned), last_active_at=recent)
 
     def history(self, root):
         segments = [] if NATIVE.fullmatch(root) else [root]
@@ -397,20 +415,19 @@ class Topics:
         row = self.db.execute('SELECT segment FROM segments WHERE topic=? ORDER BY rowid DESC LIMIT 1', (root,)).fetchone()
         if row:
             return row[0]
-        if NATIVE.fullmatch(root):
-            row = self.db.execute('SELECT empty_target FROM native_topics WHERE id=?', (root,)).fetchone()
-            if not row:
-                raise Refusal('topic_not_listed')
-            return row[0]
-        return root
+        row = self.db.execute('SELECT empty_target FROM topics WHERE id=?', (root,)).fetchone()
+        if row is None:
+            raise Refusal('topic_not_listed')
+        return row[0]
 
     def hidden(self, sid):
         return self.db.execute('SELECT 1 FROM segments WHERE segment=?', (sid,)).fetchone() is not None
 
-    async def changed(self, root):
+    async def changed(self, root, *, created=False):
         frame = {'jsonrpc': '2.0', 'method': 'topic.changed', 'params': {'session_id': root}}
         await asyncio.gather(*(p.browser.send_json(frame) for p in self.peers
-                               if p.profile == self.profile and root in p.listed), return_exceptions=True)
+                               if p.profile == self.profile and (created or root in p.listed)),
+                             return_exceptions=True)
 
     def close(self):
         self.db.close()
@@ -423,8 +440,6 @@ class ChannelSocket:
         self.browser, self.stock, self.topics = browser, stock, topics
         self.listed = set()
         self.children = {}
-        self.missing_live = set()
-        self.stock_gui = set()
         self.seq = 0
         self.pending = None
         self.profile = None
@@ -453,14 +468,38 @@ class ChannelSocket:
             raise exc
         return frame['result']
 
-    def allowed_root(self, root, fresh):
-        index = self.topics.matrix
-        if not index.path or (root in index.local if fresh else root in self.stock_gui):
-            return True
-        # Bridge new Webapp creations until the publisher's next snapshot. Once that
-        # snapshot covers creation, it wins even on a socket that had listed the old root.
-        return self.topics.db.execute('SELECT 1 FROM web_roots WHERE id=? AND created>=?',
-                                      (root, index.generated)).fetchone() is not None
+    async def import_web_topics(self):
+        # Only Channels creations and roots explicitly rotated in Channels have
+        # durable provenance. Never adopt another session from the Hermes picker.
+        topics, db = self.topics, self.topics.db
+        async with topics.lock:
+            for root, created, pin, pin_time, recent in db.execute('''
+                WITH established AS (
+                    SELECT id,created FROM web_roots
+                    UNION ALL SELECT topic,MIN(recent) FROM segments GROUP BY topic
+                )
+                SELECT e.id,MIN(e.created),p.pinned,p.pin_time,p.recent
+                FROM established e LEFT JOIN picker_updates p ON p.id=e.id
+                WHERE NOT EXISTS (SELECT 1 FROM topics t WHERE t.id=e.id)
+                GROUP BY e.id
+            ''').fetchall():
+                if not LOCAL.fullmatch(root) or topics.hidden(root):
+                    continue
+                try:
+                    info = await self.call('session.info', {'session_id': root})
+                except Refusal as exc:
+                    if exc.error.get('data', {}).get('reason') not in ('not_found', 'permission_denied'):
+                        raise
+                    info = {}
+                index = topics.matrix
+                pinned = (bool(pin) if pin is not None and ((pin_time or 0) > index.generated or root not in index.local)
+                          else root in index.pins or info.get('pinned') is True)
+                with db:
+                    db.execute('''
+                        INSERT INTO topics(id,title,name_source,pinned,recent,empty_target)
+                        VALUES(?,?,'custom',?,?,?)
+                    ''', (root, info.get('title') or 'Untitled', pinned,
+                          max(created, recent or 0, info.get('last_active_at') or 0, index.recent.get(root, 0)), root))
 
     async def add_segment(self, root, active):
         # Lost create reply or crash before INSERT retries the identical hidden binding.
@@ -486,10 +525,10 @@ class ChannelSocket:
             if method == 'topic.metadata':
                 with db:
                     if params['operation'] == 'rename':
-                        db.execute("UPDATE native_topics SET title=?,name_source='custom' WHERE id=?",
+                        db.execute("UPDATE topics SET title=?,name_source='custom' WHERE id=?",
                                    (params['payload']['title'].strip(), root))
                     else:
-                        db.execute('UPDATE native_topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
+                        db.execute('UPDATE topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
                 result = {'session_id': root}
             elif method == 'topic.initialize':
                 if not EMPTY.fullmatch(active):
@@ -500,7 +539,7 @@ class ChannelSocket:
                     # No old conversation to preserve. Invalidate stale mounts without creating any stock session.
                     target = 'empty-' + secrets.token_hex(16)
                     with db:
-                        db.execute('UPDATE native_topics SET empty_target=?,recent=? WHERE id=?',
+                        db.execute('UPDATE topics SET empty_target=?,recent=? WHERE id=?',
                                    (target, time.time(), root))
                     result = {'target': target}
                 else:
@@ -518,16 +557,9 @@ class ChannelSocket:
                         params['attachments'] = topics.images.admission(params.pop('images'),
                             params.get('submission_id'), '1' if text.strip() else '0')
                 result = await self.call(method, params)
-                with db:
-                    if method == 'prompt.submit' and active != root:
-                        db.execute('UPDATE segments SET recent=? WHERE segment=?', (time.time(), active))
-                    elif topics.matrix.path and method == 'prompt.submit':
-                        db.execute('INSERT INTO picker_updates(id,recent) VALUES(?,?) '
-                                   'ON CONFLICT(id) DO UPDATE SET recent=excluded.recent', (root, time.time()))
-                    elif topics.matrix.path and method == 'session.mutate' and params['operation'] == 'sidebar':
-                        db.execute('INSERT INTO picker_updates(id,pinned,pin_time) VALUES(?,?,?) '
-                                   'ON CONFLICT(id) DO UPDATE SET pinned=excluded.pinned,pin_time=excluded.pin_time',
-                                   (root, params['payload']['pinned'], time.time()))
+                if method == 'prompt.submit':
+                    with db:
+                        db.execute('UPDATE topics SET recent=? WHERE id=?', (time.time(), root))
         await topics.changed(root)
         return result
 
@@ -542,26 +574,34 @@ class ChannelSocket:
             self.profile = (await self.call('runtime.describe', {})).get('profile_id')
         if self.profile != self.topics.profile:
             raise Refusal('profile_mismatch')
-        index = self.topics.matrix
+        if method == 'topic.list':
+            self.topics.refresh()
+            await self.import_web_topics()
+            rows = self.topics.rows()
+            self.listed = {row['session_id'] for row in rows}
+            return {'topics': rows}
+        if method == 'topic.create':
+            title, request = params.get('title'), params.get('request_id')
+            if (not isinstance(title, str) or not valid_label(title, 100)
+                    or not isinstance(request, str) or not re.fullmatch(SUBMISSION, request)):
+                raise Refusal('invalid_params')
+            row = self.topics.create(title.strip(), request)
+            self.listed.add(row['session_id'])
+            await self.topics.changed(row['session_id'], created=True)
+            return row
         sid = params.get('session_id')
         if 'session_id' in RPC[method] and (not isinstance(sid, str) or not (
                 LOCAL.fullmatch(sid) or method.startswith('topic.') and NATIVE.fullmatch(sid))):
             raise Refusal('invalid_params')
-        fresh_index = self.topics.refresh() if index.path and (sid or method == 'session.list') else False
         if sid:
             # A hidden segment is never a root. The per-socket map is populated only
             # by a listed topic's history, initialize or fresh, never by its stock shape.
             root = self.children.get(sid, sid)
-            if (root not in self.listed or not (NATIVE.fullmatch(root) or self.allowed_root(root, fresh_index))
-                    or (method.startswith('topic.') or method == 'session.mutate') and sid != root
+            if (root not in self.listed
+                    or method.startswith('topic.') and sid != root
                     or method in ('prompt.submit', 'session.interrupt') and params.pop('topic_id', sid) != root):
                 raise Refusal('topic_not_listed')
-            if method in ('topic.initialize', 'topic.metadata') and not NATIVE.fullmatch(root):
-                raise Refusal('invalid_params')
-        if method == 'session.create' and (params.get('source') != 'gui' or
-                not isinstance(params.get('request_id'), str) or not re.fullmatch('[a-f0-9]{32}', params['request_id'])):
-            raise Refusal('invalid_params')
-        if method in ('session.mutate', 'topic.metadata'):
+        if method == 'topic.metadata':
             payload = params.get('payload')
             op = params.get('operation')
             if not isinstance(payload, dict) or not (
@@ -574,16 +614,9 @@ class ChannelSocket:
         if method == 'topic.history':
             segments = self.topics.history(root)
             self.children.update((child, root) for child in segments if child != root)
-            result = {'segments': segments}
-            if NATIVE.fullmatch(root):
-                result['target'] = segments[-1] if segments else self.topics.current(root)
-            return result
+            return {'segments': segments, 'target': self.topics.current(root)}
         if 'expected_target' in RPC[method]:
             return await self.update_topic(method, root, sid, params)
-        if method == 'session.list' and index.path:
-            # Picker mode would read first prompts/latest replies for cron and messaging lanes.
-            # Request the metadata-only stock inventory; pins/activity come from the local projection.
-            params.pop('picker', None)
         result = await self.call(method, params)
         if method in ('session.resume', 'session.transcript') and result.get('session_id') != sid:
             # Stock can resolve legacy aliases. A licensed Channels segment is not permission
@@ -591,74 +624,6 @@ class ChannelSocket:
             raise Refusal('binding_changed')
         if method == 'session.transcript':
             self.topics.images.project(result)
-        if method == 'session.list':
-            live = params.get('scope', 'live') == 'live'
-            if live:
-                self.missing_live = (set(index.local) if fresh_index and len(result['sessions']) == 200 else set())
-            # Stock live is capped at 200 before filtering, and stored omits live rows.
-            # Recover displaced interactive roots only after exhausting both feeds. Stock still
-            # authorizes each exact ID; neither transcripts nor titles are used for discovery.
-            self.missing_live.difference_update(r['session_id'] for r in result['sessions'])
-            if not live and not result.get('next_cursor') and fresh_index:
-                for root in sorted(self.missing_live & index.local):
-                    if self.topics.hidden(root):
-                        continue
-                    try:
-                        info = await self.call('session.info', {'session_id': root})
-                    except Refusal as exc:
-                        if exc.error.get('data', {}).get('reason') in ('not_found', 'permission_denied'):
-                            continue
-                        raise
-                    if info.get('source') in ('gui', 'cli', 'tui', 'local', 'acp') and not info.get('archived'):
-                        result['sessions'].append({'session_id': root, 'source': 'local', 'title': info.get('title'),
-                            'pinned': root in index.pins, 'last_active_at': info.get('last_active_at')})
-                self.missing_live.clear()
-            listed = []
-            for row in result['sessions']:
-                root = row['session_id']
-                if not LOCAL.fullmatch(root) or row.get('source') == 'cron' or self.topics.hidden(root):
-                    continue
-                if index.path and not fresh_index and row.get('source') == 'local' and root not in self.stock_gui:
-                    # Directory outage: stock's exact GUI launch source can still recover a
-                    # Webapp topic. Do not infer GUI provenance from a local ID, label or age.
-                    try:
-                        info = await self.call('session.info', {'session_id': root})
-                    except Refusal:
-                        continue
-                    if info.get('source') == 'gui' and not info.get('archived') and not info.get('hidden'):
-                        self.stock_gui.add(root)
-                if (index.path and row.get('source') not in ('local', 'gui', 'cli', 'tui', 'desktop', 'acp')
-                        or not self.allowed_root(root, fresh_index)):
-                    self.listed.discard(root)
-                    self.stock_gui.discard(root)
-                    continue
-                # The stock picker also contains previews, paths and messaging sessions.
-                # The Channels index needs only bound-topic presentation fields.
-                self.listed.add(root)
-                item = {k: row[k] for k in ('session_id', 'title', 'pinned', 'last_active_at', 'started_at') if k in row}
-                if index.path:
-                    update = self.topics.db.execute('SELECT pinned,pin_time,recent FROM picker_updates WHERE id=?',
-                                                    (root,)).fetchone()
-                    item['pinned'] = (bool(update[0]) if update and (update[1] or 0) > index.generated
-                                      else root in index.pins)
-                    item['last_active_at'] = max(item.get('last_active_at') or item.get('started_at') or 0,
-                                                 index.recent.get(root, 0), (update and update[2]) or 0)
-                recent, = self.topics.db.execute('SELECT MAX(recent) FROM segments WHERE topic=?', (root,)).fetchone()
-                if recent is not None:
-                    item['last_active_at'] = max(item.get('last_active_at') or 0, recent)
-                listed.append(item)
-            if live:
-                native = self.topics.native_rows()
-                self.listed.update(row['session_id'] for row in native)
-                listed.extend(native)
-            result['sessions'] = listed
-        elif method == 'session.create':
-            sid = result['session_id']
-            if not LOCAL.fullmatch(sid) or sid != result['stored_session_id'] or self.topics.hidden(sid):
-                raise Refusal('local_context_unconfirmed')
-            self.listed.add(result['session_id'])
-            with self.topics.db:
-                self.topics.db.execute('INSERT OR IGNORE INTO web_roots VALUES(?,?)', (result['session_id'], time.time()))
         return result
 
     async def reply(self, frame):

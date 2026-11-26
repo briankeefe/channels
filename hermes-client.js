@@ -254,56 +254,24 @@ export class HermesClient {
   }
 
   async listTopics() {
-    const link = await this.#connected();
-    const topics = new Map();
-    const add = result => {
-      for (const row of result.sessions) {
-        const id = row.session_id;
-        // The proxy lists verified native metadata and allowed local web roots, never messaging IDs.
-        if (listedId(id) && !topics.has(id)) {
-          topics.set(id, {id, name: row.title || 'Untitled', pinned: row.pinned === true,
-            nameSource: NATIVE_TOPIC.test(id) ? row.name_source : undefined, recent: row.last_active_at ?? row.started_at ?? 0});
-        }
-      }
-    };
-    // Stock's stored picker omits live local sessions. It alone supports paging.
-    add(await this.#call(link, 'session.list', {scope: 'live', picker: true}));
-    let cursor;
-    do {
-      const page = await this.#call(link, 'session.list', {scope: 'stored', picker: true, ...(cursor && {cursor})});
-      add(page);
-      cursor = page.next_cursor;
-    } while (cursor);
-    // Unused imports all have zero activity. Order "Topic 2" before "Topic 11", not by random bookmark.
-    return [...topics.values()].sort((a, b) => b.pinned - a.pinned || b.recent - a.recent ||
-      (NATIVE_TOPIC.test(a.id) && NATIVE_TOPIC.test(b.id) ? byName.compare(a.name, b.name) : 0) ||
-      a.id.localeCompare(b.id));
+    const {topics} = await this.#call(await this.#connected(), 'topic.list');
+    return topics.map(row => this.#topicSummary(row)).sort((a, b) => b.pinned - a.pinned ||
+      b.recent - a.recent || byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
+  }
+
+  #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent}) {
+    if (!listedId(id)) throw new Error('Invalid topic bookmark.');
+    return {id, name: title, pinned, nameSource, recent};
   }
 
   async createTopic(name) {
-    const link = await this.#connected();
-    const snapshot = await this.#call(link, 'session.create', {
-      source: 'gui', request_id: requestId(),
-    });
-    const id = snapshot.stored_session_id;
-    if (!LOCAL_SESSION.test(id)) throw new Error('Hermes did not return a bound local session.');
-    // A titled session.create resolves an existing title and can adopt old history.
-    // Name only the session that our untitled creation just returned.
-    const renamed = await this.#call(link, 'session.mutate', {session_id: id, expected_target: id,
-      request_id: requestId(), operation: 'rename', expected_revision: snapshot.revision, payload: {title: name}});
-    this.#change(link, id);
-    return {id, name: renamed.title || name, pinned: false, recent: snapshot.info?.started_at ?? 0};
+    return this.#topicSummary(await this.#call(await this.#connected(), 'topic.create',
+      {title: name, request_id: requestId()}));
   }
 
   async #metadata(id, fence, operation, payload) {
-    const link = await this.#connected();
-    if (NATIVE_TOPIC.test(id)) {
-      return this.#call(link, 'topic.metadata', {session_id: id, expected_target: fence, operation, payload});
-    }
-    const snapshot = await this.#call(link, 'session.resume', {session_id: id, omit_messages: true});
-    if (snapshot.session_id !== id) throw new Error('Topic binding changed.');
-    return this.#call(link, 'session.mutate', {session_id: id, expected_target: fence, operation,
-      expected_revision: snapshot.revision, request_id: requestId(), payload});
+    return this.#call(await this.#connected(), 'topic.metadata',
+      {session_id: id, expected_target: fence, operation, payload});
   }
 
   renameTopic(id, name, fence) { return this.#metadata(id, fence, 'rename', {title: name}); }
@@ -418,10 +386,8 @@ export class HermesClient {
     const {segments, target} = await this.#call(link, 'topic.history', {session_id: id});
     if (!Array.isArray(segments) || !segments.every(s => LOCAL_SESSION.test(s)) ||
         new Set(segments).size !== segments.length) throw new Error('Invalid topic segments.');
-    if (NATIVE_TOPIC.test(id)) {
-      if (!segments.length && EMPTY_TARGET.test(target)) return {messages: [], busy: false, fence: target};
-      if (!segments.length || target !== segments.at(-1)) throw new Error('Invalid native topic target.');
-    } else if (segments[0] !== id) throw new Error('Invalid web topic root.');
+    if (!segments.length && EMPTY_TARGET.test(target)) return {messages: [], busy: false, fence: target};
+    if (!segments.length || target !== segments.at(-1)) throw new Error('Invalid topic target.');
     const messages = [];
     let active;
     for (const segment of segments) {
@@ -517,7 +483,7 @@ export class HermesClient {
         }
       }
       // An empty fence identifies a reviewed context, not an execution session.
-      if (NATIVE_TOPIC.test(id) && EMPTY_TARGET.test(fence)) {
+      if (EMPTY_TARGET.test(fence)) {
         const initialized = await this.#call(link, 'topic.initialize', {session_id: id, expected_target: fence});
         fence = initialized.target;
       }
