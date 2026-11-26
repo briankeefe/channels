@@ -1,0 +1,64 @@
+import base64
+import json
+import sqlite3
+import time
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives import serialization
+from py_vapid import Vapid
+from requests import Response
+
+from channels_push import Push
+from matrix_projection import _cron_notes
+
+
+def encode(data):
+    return base64.urlsafe_b64encode(data).decode().rstrip('=')
+
+
+class PushTest(IsolatedAsyncioTestCase):
+    async def test_cron_note_is_delivered_once_to_enabled_device(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript('''CREATE TABLE segments(topic, segment);
+            CREATE TABLE topics(id);
+            CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id, timestamp, display_kind, display_metadata);''')
+        matrix = SimpleNamespace(refresh=lambda: True, cron=[])
+        vapid = Vapid()
+        vapid.generate_keys()
+        secret = encode(vapid.private_key.private_numbers().private_value.to_bytes(32, 'big'))
+        push = Push(SimpleNamespace(db=db, matrix=matrix), {'private_key': secret, 'subject': 'mailto:test@example.org'})
+        keys = {'auth': encode(b'x'*16), 'p256dh': encode(vapid.public_key.public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))}
+        enabled = {'action': 'enable', 'endpoint': 'https://fcm.googleapis.com/fcm/send/proof', 'keys': keys}
+        with self.assertRaises(ValueError):
+            push.status({**enabled, 'endpoint': 'https://fcm.googleapis.com@127.0.0.1/private'})
+        push.status(enabled)
+        topic, session, hidden = 'topic-'+'a'*32, 'local-'+'b'*64, 'local-'+'c'*64
+        db.execute('INSERT INTO segments VALUES (?,?)', (topic, session))
+        for i, sid, producer, offset in ((1, session, 'cron', 0), (2, hidden, 'cron', 0),
+                                          (3, session, 'delegation', 0), (4, session, 'cron', 5)):
+            db.execute('INSERT INTO messages VALUES (?,?,?,?,?)', (i, sid, time.time()-offset, 'internal_notification',
+                json.dumps({'completion_note': [json.dumps([producer, sid, 'x'], separators=(',', ':'))],
+                            'completion_admission': f'{i:032x}'})))
+        matrix.cron = _cron_notes(db)
+        sent = []
+
+        def provider(_adapter, request, **_kwargs):
+            sent.append(request)
+            response = Response()
+            response.status_code = 201
+            return response
+
+        with patch('requests.adapters.HTTPAdapter.send', provider):
+            await push.dispatch()
+            await push.dispatch()
+            self.assertEqual(len(sent), 1)
+            self.assertEqual(sent[0].url, enabled['endpoint'])
+            self.assertEqual(sent[0].headers['Content-Encoding'], 'aes128gcm')
+            self.assertNotIn(topic.encode(), sent[0].body)
+            push.status({'action': 'disable', 'endpoint': enabled['endpoint']})
+            await push.dispatch()
+            self.assertEqual(len(sent), 1)

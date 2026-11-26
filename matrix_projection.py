@@ -205,6 +205,33 @@ def _routes(db, profile, names, thread=None):
     return routes
 
 
+def _cron_notes(db):
+    # ponytail: bounded tail scan, use per-session indexed cursors if the profile exceeds it between polls.
+    # Never select content. The admission identity survives transcript compaction.
+    rows = db.execute('''
+        SELECT session_id,timestamp,display_metadata
+        FROM messages WHERE id>(SELECT coalesce(max(id),0)-8192 FROM messages)
+        AND display_kind='internal_notification' AND length(display_metadata)<=4096
+        AND timestamp>? ORDER BY id DESC
+    ''', (time.time()-900,))
+    notes = []
+    for sid, stamp, raw in rows:
+        if not isinstance(sid, str) or not LOCAL_ID.fullmatch(sid):
+            continue
+        try:
+            metadata = json.loads(raw)
+            if any(isinstance(identity, str) and identity.startswith('["cron",')
+                   for identity in metadata['completion_note']):
+                admission = metadata['completion_admission']
+                if isinstance(admission, str) and re.fullmatch(r'[a-f0-9]{32}', admission):
+                    notes.append((sid, admission, stamp))
+                    if len(notes) == 512:
+                        break
+        except (ValueError, TypeError, KeyError, RecursionError):
+            continue
+    return notes
+
+
 def _project(profile):
     profile = profile.resolve(strict=True)
     names = _directory(profile)
@@ -229,9 +256,10 @@ def _project(profile):
                 recent[sid] = stamp
                 if pinned == 1:
                     pins.append(sid)
+        notes = _cron_notes(db)
     snapshot = {'version': 2, 'profile_id': str(profile), 'chat_id': CHAT, 'topics': topics,
                 'local': sorted(recent), 'pins': sorted(pins),
-                'recent': recent, 'generated_at': generated_at}
+                'recent': recent, 'cron': notes, 'generated_at': generated_at}
     return snapshot, len(names), len(names.keys() - routes.keys())
 
 

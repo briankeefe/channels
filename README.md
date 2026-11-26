@@ -67,6 +67,14 @@ Legacy or messaging histories are not adopted. Search, Files and Jump operate wi
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
 
+#### Web Push
+
+With Web Push enabled on the server, opt in per device in **App settings → Notifications**. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). Alerts say only “New scheduled result”; tapping one opens the topic. Disable notifications in that same Settings row or in your device settings. Telegram delivery and Hermes scheduling are unchanged.
+
+Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. The publisher emits session IDs, cron completion IDs, and timestamps, never result text. The sender checks exact Channels bindings, skips pre-subscription events, and expires events after 15 minutes. A prolonged outage or busy profile can skip alerts; the Hermes timeline remains authoritative.
+
+Run `python -m unittest test_channels_push` in the proxy environment for the projection and delivery regression.
+
 ## Rendered UI regression
 
 The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). Run [the browser test](native-timeline.browser.mjs) against the disposable stock fixture, not the live service. From this checkout in the Channels workspace, with the fixture tools and stock install present:

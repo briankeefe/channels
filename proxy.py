@@ -12,6 +12,7 @@ import re
 import secrets
 import sqlite3
 import time
+import sys
 import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +24,7 @@ from multidict import CIMultiDict
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
     'index.html', 'ui.js', 'channels-view.js', 'hermes-client.js', 'appearance.js',
+    'push-settings.js', 'push-worker.js',
     'style.css', 'appearance.css', 'channel-drawer.css', 'dialogs.css', 'margin-notes.css', 'channels-shell.css',
     'margin-newsreader.woff2', 'margin-commissioner.woff2', 'channels-icon.svg',
     'manifest.webmanifest', 'channels-icon-192.png', 'channels-icon-512.png', 'channels-icon-maskable.png',
@@ -276,6 +278,7 @@ class MatrixIndex:
         self.pins = frozenset()
         self.recent = {}
         self.rows = {}
+        self.cron = ()
 
     def refresh(self):
         if self.path is None:
@@ -312,6 +315,14 @@ class MatrixIndex:
                     generic = name.rsplit(' / ', 1)[-1].strip().casefold() == f'topic {thread}'
                     rows[thread] = ((f'Topic {thread}', 'fallback') if not label or generic
                                     else (label, 'directory'))
+                cron = data.get('cron', [])
+                if not isinstance(cron, list) or len(cron) > 512 or not all(
+                        isinstance(row, list) and len(row) == 3 and isinstance(row[0], str)
+                        and LOCAL.fullmatch(row[0]) and isinstance(row[1], str)
+                        and re.fullmatch(SUBMISSION, row[1]) and type(row[2]) in (float, int)
+                        for row in cron):
+                    return False
+                self.cron = cron
                 self.generated = float(data['generated_at'])
                 self.pins = pins
                 self.recent = recent
@@ -678,7 +689,7 @@ async def websocket(request, client, upstream, headers, topics):
         return ws
 
 
-def application(upstream_port, profile_home, origin, state, matrix=None):
+def application(upstream_port, profile_home, origin, state, matrix=None, push_config=None):
     app = web.Application(client_max_size=32 << 10, handler_args={'auto_decompress': False})
     upstream = f'http://127.0.0.1:{upstream_port}'
     public = urlsplit(origin)
@@ -687,18 +698,26 @@ def application(upstream_port, profile_home, origin, state, matrix=None):
         raise web.HTTPBadGateway()  # Never follow upstream redirects, including on an upgrade.
 
     async def clients(_):
-        nonlocal client, topics
+        nonlocal client, topics, notifications
         topics = Topics(state, matrix, profile_home)
+        if push_config:
+            sys.path.insert(0, str(ROOT))  # The read-only release is trusted; -I still ignores user paths.
+            from channels_push import Push
+            notifications = Push(topics, json.loads(push_config.read_bytes()))
         trace = TraceConfig()
         trace.on_request_redirect.append(no_redirect)
         async with ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
                                  skip_auto_headers={'Accept-Encoding'}, timeout=ClientTimeout(total=None, sock_connect=5, sock_read=60),
                                  trace_configs=[trace]) as client:
+            dispatcher = asyncio.create_task(notifications.run()) if notifications else None
             try:
                 yield
             finally:
+                if dispatcher:
+                    dispatcher.cancel()
+                    await asyncio.gather(dispatcher, return_exceptions=True)
                 topics.close()
-    client = topics = None
+    client = topics = notifications = None
     app.cleanup_ctx.append(clients)
 
     async def serve(req):
@@ -722,6 +741,13 @@ def application(upstream_port, profile_home, origin, state, matrix=None):
             if path == '/api/ws':
                 return await websocket(req, client, upstream, headers, topics)
             if not params and not req.query_string:
+                if req.method == 'POST' and path == '/api/notifications':
+                    if not notifications:
+                        raise web.HTTPNotFound()
+                    async with client.get(upstream + '/api/auth/me', headers=headers, allow_redirects=False) as auth:
+                        if auth.status != 200 or not (await auth.json()).get('user_id'):
+                            raise web.HTTPUnauthorized()
+                    return await notifications.handle(req)
                 if req.method == 'POST' and (upload := IMAGE_UPLOAD.fullmatch(path)):
                     return await topics.images.upload(req, client, upstream, headers, *upload.groups())
                 if req.method == 'GET' and (image := IMAGE_INPUT.fullmatch(path)):
@@ -764,14 +790,18 @@ if __name__ == '__main__':
     parser.add_argument('--upstream-port', type=int, required=True, help='Fixed stock Webapp port on 127.0.0.1')
     parser.add_argument('--topic-state', required=True, type=Path, help='Private durable topic-link SQLite path')
     parser.add_argument('--matrix-index', type=Path, help='Private, read-only Matrix projection (not a Hermes store)')
+    parser.add_argument('--push-config', type=Path, help='Private Web Push key/contact JSON; requires a Matrix projection')
     parser.add_argument('--profile-home', type=Path, required=True, help='Absolute stock profile path, used only in upstream media URLs')
     parser.add_argument('--public-origin', help='Exact external origin (default: http://127.0.0.1:PORT)')
     args = parser.parse_args()
+    if args.push_config and not args.matrix_index:
+        parser.error('--push-config requires --matrix-index')
     origin = args.public_origin or f'http://127.0.0.1:{args.port}'
     if not (0 < args.port <= 65535 and 0 < args.upstream_port <= 65535 and args.port != args.upstream_port
             and args.profile_home.is_absolute() and '..' not in args.profile_home.parts
             and args.topic_state.is_absolute()
             and re.fullmatch(r'https?://[A-Za-z0-9.-]+(:[0-9]+)?', origin)):
         parser.error('Expected distinct listener ports, absolute profile and state paths, and an exact HTTP(S) origin')
-    web.run_app(application(args.upstream_port, args.profile_home, origin, args.topic_state, args.matrix_index), host='127.0.0.1', port=args.port,
+    web.run_app(application(args.upstream_port, args.profile_home, origin, args.topic_state,
+                            args.matrix_index, args.push_config), host='127.0.0.1', port=args.port,
                 access_log=None)

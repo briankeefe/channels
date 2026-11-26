@@ -1,0 +1,32 @@
+const topicId = /^(?:topic-[a-f0-9]{32}|local-[a-f0-9]{64})$/;
+
+self.addEventListener('push', event => {
+  let item;
+  try { item = event.data?.json(); } catch { return; }
+  if (typeof item?.topic !== 'string' || !topicId.test(item.topic)) return;
+  event.waitUntil(self.registration.showNotification('Channels', {
+    body: 'New scheduled result', icon: '/channels-icon-192.png',
+    tag: `scheduled:${item.topic}`, data: {topic: item.topic},
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const topic = event.notification.data?.topic;
+  if (typeof topic !== 'string' || !topicId.test(topic)) return;
+  const url = new URL(`/#/chat/${topic}`, self.location.origin);
+  event.waitUntil((async () => {
+    const windows = await clients.matchAll({type: 'window', includeUncontrolled: true});
+    const open = windows.find(window => {
+      const current = new URL(window.url);
+      return current.origin === url.origin && current.pathname === '/';
+    });
+    if (open) {
+      try {
+        const destination = open.url === url.href ? open : await open.navigate(url.href);
+        if (destination) return await destination.focus();
+      } catch {} // An existing window may close while handling the click.
+    }
+    return clients.openWindow(url.href);
+  })());
+});

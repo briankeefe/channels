@@ -1,5 +1,6 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES} from './hermes-client.js';
 import {clearView, openWorkspace, renderMessages, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
+import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
 const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
@@ -761,7 +762,7 @@ files.onclick = () => {
   menu.hidePopover();
   openWorkspace('files', current.topic.name, trigger);
 };
-$('#app-gear').onclick = () => settings.showModal();
+$('#app-gear').onclick = () => { settings.showModal(); void loadPushSettings(); };
 $('#app-back').onclick = () => settings.close();
 if (navigator.onLine) void connect();
 else controls();
