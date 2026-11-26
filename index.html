@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <meta name="format-detection" content="telephone=no,email=no,address=no,date=no,url=no">
+  <title>Hermes Channels</title>
+  <script src="./appearance.js"></script>
+  <link rel="stylesheet" href="./appearance.css">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./dialogs.css">
+  <link rel="stylesheet" href="./margin-notes.css">
+  <link rel="stylesheet" href="./channel-drawer.css">
+  <link rel="stylesheet" href="./channels-shell.css">
+  <script type="module" src="./ui.js"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+  <symbol id="wing" viewBox="0 0 40 36"><path d="M2 9h36l-7 6H7zM9 18h19l-7 6h-8zM15 27h8l-6 6z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.6 3-.6 2.2-1.5.9-2.2-.6-2.1 3.6 1.6 1.7v2.4l-1.6 1.7 2.1 3.6 2.2-.6 1.5.9.6 2.2h4.8l.6-2.2 1.5-.9 2.2.6 2.1-3.6-1.6-1.7v-2.4l1.6-1.7-2.1-3.6-2.2.6-1.5-.9-.6-2.2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-overflow" viewBox="0 0 24 24"><path d="M5 12h.01m6.99 0h.01m6.99 0h.01" stroke-width="3"/></symbol>
+</defs></svg>
+<div id="app" class="app" data-page="topics">
+  <div id="topic-header">
+    <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+    <button id="switcher" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
+    <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" aria-haspopup="dialog" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
+  </div>
+  <header class="identity">
+    <div class="brand"><svg class="wing" aria-hidden="true"><use href="#wing"/></svg><div><span class="brand-name">Hermes</span><span class="brand-caption" aria-hidden="true">CHANNELS</span></div></div>
+    <button type="button" class="settings-gear" id="app-gear" title="App settings" aria-label="App settings" aria-haspopup="dialog" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  </header>
+  <nav id="topics" aria-labelledby="topics-title">
+    <div class="topics-heading">
+      <h2 id="topics-title" tabindex="-1">Topics</h2>
+      <button id="new-topic" type="button" aria-haspopup="dialog" aria-controls="topic-task" disabled><span aria-hidden="true">+</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg> New topic</button>
+    </div>
+    <p id="topics-status" role="status">Connecting to Hermes…</p>
+    <button id="topics-resume" class="connection-action" type="button" hidden>Reconnect</button>
+    <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
+    <div class="topics-meta" aria-hidden="true" hidden><span>Active topics</span><span id="active-total"></span></div>
+    <div id="topic-rows"></div>
+    <template id="topic-row"><div class="topic-row">
+      <button class="channel-item" type="button"><span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span><span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span><span class="pin-mark" hidden>Pinned</span><span class="current-mark">Current topic</span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+    </div></template>
+    <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
+  </nav>
+  <main class="screen">
+    <header class="head chat-head channel-heading">
+      <div><div class="kicker"><span id="heading-emoji" aria-hidden="true">#</span>Channel</div><h1 id="title"></h1></div>
+      <button type="button" id="search" class="channel-action" aria-label="Search" title="Search" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button type="button" id="files" class="channel-action" aria-label="Files" title="Files" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="topic-action-label">Files</span></button>
+    </header>
+    <section class="conversation" aria-labelledby="title">
+      <div id="feed" tabindex="0" role="region" aria-label="Message history">
+        <div id="timeline-tools" class="measure" tabindex="-1" hidden>
+          <p id="timeline-status" role="status"></p>
+          <button type="button" id="timeline-older" aria-controls="thread" hidden>Load older Telegram messages</button>
+          <button type="button" id="timeline-retry" aria-controls="thread" hidden>Retry Telegram history</button>
+        </div>
+        <div id="thread" class="measure stream"></div>
+      </div>
+      <form id="composer" class="composer">
+        <div class="measure">
+          <div class="run-info">
+            <span id="chat-status" class="sr" role="status"></span>
+            <p id="notice" role="status"></p>
+            <button id="resume" type="button" hidden>Reconnect</button>
+            <button id="resume-sending" class="connection-action" type="button" hidden>Resume sending</button>
+            <button id="review-draft" class="connection-action" type="button" hidden>Use draft in this context</button>
+            <p id="timeline-note" hidden>Telegram is read-only. Sends stay private to Channels. Telegram history isn’t used in replies. <span id="timeline-context" hidden>No messages shown in the current Channels context.</span></p>
+          </div>
+          <div id="draft-images" hidden aria-label="Selected images"></div>
+          <div class="compose-box">
+            <span id="typing-indicator" aria-hidden="true" hidden><span></span><span></span><span></span></span>
+            <input id="image-picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+            <button id="add-image" type="button" aria-label="Attach images" title="Attach images" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
+            <textarea id="draft" rows="1" aria-label="Message" placeholder="Message this channel…" enterkeyhint="send" disabled></textarea>
+            <button id="send" class="square" type="submit" disabled><span>Send</span></button>
+          </div>
+        </div>
+      </form>
+    </section>
+    <section id="workspace" aria-labelledby="work-title" hidden>
+      <header class="head work-head">
+        <div><div id="work-context" class="kicker"></div><h1 id="work-title" tabindex="-1"></h1></div>
+        <button id="dismiss" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Back to chat</button>
+      </header>
+      <div class="work"><div class="work-inner">
+        <form id="find" role="search" hidden>
+          <label for="keyword">Keyword in this channel</label>
+          <input type="search" required maxlength="200" id="keyword" placeholder="Words or phrase" enterkeyhint="search">
+          <button type="submit" class="primary" aria-label="Find messages">Find<span class="search-detail">&nbsp;messages</span></button>
+        </form>
+        <div id="work-content"><div id="results"></div></div>
+        <div id="work-status" class="sr" role="status"></div>
+      </div></div>
+    </section>
+  </main>
+  <dialog id="topic-actions" aria-labelledby="topic-actions-title" closedby="any">
+    <h2 id="topic-actions-title" tabindex="-1" autofocus></h2>
+    <div class="topic-action-list">
+      <button type="button" id="topic-rename">Rename topic</button>
+      <button type="button" id="topic-pin">Pin topic</button>
+      <button type="button" id="topic-fresh">Start fresh</button>
+      <button id="stop" type="button" hidden disabled>Stop</button>
+    </div>
+    <p id="action-note" role="status"></p>
+    <form method="dialog"><button type="submit">Close</button></form>
+  </dialog>
+</div>
+<dialog id="image-preview" aria-labelledby="image-title">
+  <header class="scope-bar"><form method="dialog"><button autofocus><span aria-hidden="true">‹</span> Back</button></form><span>Attachment</span></header>
+  <div id="image-stage"><figure id="image-frame">
+    <div id="image-content"></div>
+    <figcaption id="image-meta"><h2 id="image-title" class="sr">Image preview</h2><p id="image-caption"></p></figcaption>
+  </figure></div>
+</dialog>
+<dialog id="topic-task" class="compact-task" data-kind="create" aria-labelledby="topic-task-title" aria-describedby="topic-task-note" closedby="any">
+  <header class="scope-bar"><button type="button" id="topic-back"><span aria-hidden="true">‹</span> Back</button><span>Topics</span></header>
+  <div class="task-content">
+    <div class="task-eyebrow">Channels</div>
+    <h2 id="topic-task-title">New topic</h2>
+    <p id="topic-task-note" class="task-note">Start a separate conversation in your workspace.</p>
+    <form id="topic-form">
+      <div id="create-fields">
+        <label for="topic-name">Channel name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
+      </div>
+      <p id="topic-error" role="status"></p>
+      <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" disabled>Create topic</button></div>
+    </form>
+  </div>
+</dialog>
+<dialog id="options" aria-labelledby="app-title" closedby="closerequest">
+  <section id="app-settings" class="settings-page" aria-labelledby="app-title">
+    <header class="settings-bar"><div><button type="button" id="app-back" class="back">‹&ensp;Back</button><span>Workspace</span></div></header>
+    <div class="settings-scroll"><div class="settings-measure">
+      <div class="settings-intro"><div class="kicker">All channels</div><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div>
+      <section class="settings-row"><div><h3>Appearance</h3><p>Choose the palette for every channel in this browser.</p></div>
+        <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
+      </section>
+      <section class="settings-row" id="account" hidden><div><h3>Account</h3><p>Your workspace session.</p></div>
+        <div><strong>Signed-in account</strong><form action="/auth/logout" method="post"><button type="submit">Sign out</button></form></div>
+      </section>
+    </div></div>
+  </section>
+</dialog>
+</body></html>

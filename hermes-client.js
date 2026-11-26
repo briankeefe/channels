@@ -1,0 +1,580 @@
+const PROTOCOL = 'hermes-gateway-v1';
+const TIMEOUT = 30_000;
+const ADMISSION_ID = /^[a-f0-9]{32}$/;
+const LOCAL_SESSION = /^local-[a-f0-9]{64}$/;
+const NATIVE_TOPIC = /^topic-[a-f0-9]{32}$/;
+const EMPTY_TARGET = /^empty-[a-f0-9]{32}$/;
+const listedId = id => LOCAL_SESSION.test(id) || NATIVE_TOPIC.test(id);
+const byName = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+const IMAGE = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(png|jpe?g|gif|webp))$/;
+const VIDEO = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(mp4|webm))$/;
+const TYPES = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  mp4: 'video/mp4', webm: 'video/webm',
+};
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+export const IMAGE_LIMIT = 3;
+export const IMAGE_BYTES = 5 * 1024 * 1024;
+const RELEVANT = new Set([
+  'message.start', 'message.complete', 'session.info', 'session.title', 'session.updated', 'session.replay_gap',
+]);
+const rowId = id => Number.isSafeInteger(id) && id > 0;
+const present = value => typeof value === 'string' && value.length > 0;
+// getRandomValues also works on a named HTTP fixture origin. These are
+// idempotency keys, not credentials; stock accepts uuid4().hex-shaped IDs.
+export const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
+  byte => byte.toString(16).padStart(2, '0')).join('');
+
+async function uploadImages(link, images, submissionId, hasCaption) {
+  const uploads = [];
+  for (const {file} of images) {
+    const response = await fetch(`/media/uploads/${submissionId}/${hasCaption ? 1 : 0}`, {
+      method: 'POST', body: file, headers: {'Content-Type': file.type},
+      mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.any([link.abort.signal, AbortSignal.timeout(TIMEOUT)]),
+    });
+    if (!response.ok) {
+      const error = new Error(`Image upload failed (${response.status}).`);
+      error.imageNotice = response.status === 401 || response.status === 403 ?
+        'Sign in to upload images. Your draft is intact.' :
+        response.status === 415 || response.status === 413 ?
+          'This image couldn’t be accepted. Choose a supported image up to 5 MiB. Your draft is intact.' :
+          'Image upload failed. Your draft is intact. Try again or remove the image.';
+      throw error;
+    }
+    const {upload} = await response.json();
+    if (typeof upload !== 'string' || upload.length > 200) throw new Error('Invalid image upload receipt.');
+    uploads.push(upload);
+  }
+  return uploads;
+}
+
+export function generatedFilesFromTurn(result, profile) {
+  if (result._messages_are_turn_suffix !== true || !Array.isArray(result.messages)) return [];
+  const imageRefs = new Set();
+  if (typeof result.final_response === 'string') {
+    for (const match of result.final_response.matchAll(/^MEDIA:[ \t]*([^\r\n]+)/gm)) {
+      imageRefs.add(match[1].trimEnd());
+    }
+  }
+  const root = `${profile.replace(/\/$/, '')}/cache/generated/`;
+  const calls = new Map();
+  const files = new Map();
+  for (const message of result.messages) {
+    if (message?.role === 'assistant' && Array.isArray(message.tool_calls)) {
+      for (const call of message.tool_calls) {
+        const name = call?.function?.name;
+        if (present(call?.id) && (name === 'image_generate' || name === 'video_generate')) {
+          calls.set(call.id, name);
+        }
+      }
+    }
+    if (message?.role !== 'tool' || !calls.has(message.tool_call_id) ||
+        calls.get(message.tool_call_id) !== message.name || typeof message.content !== 'string' ||
+        message.content.length > 65_536) continue;
+    calls.delete(message.tool_call_id);
+    const image = message.name === 'image_generate';
+    let output;
+    try { output = JSON.parse(message.content); } catch { continue; }
+    const path = output?.[image ? 'image' : 'video'];
+    const kind = image ? 'images' : 'videos';
+    const prefix = `${root}${kind}/`;
+    if (output?.success !== true || typeof path !== 'string' || !path.startsWith(prefix) ||
+        (image && !imageRefs.has(path))) continue;
+    const basename = path.slice(prefix.length);
+    const match = (image ? IMAGE : VIDEO).exec(basename);
+    if (!match || match[0] !== basename) continue;
+    const url = `/media/${kind}/${basename}`;
+    if (!files.has(url)) files.set(url, {url, name: basename, type: TYPES[match[2]]});
+  }
+  return [...files.values()];
+}
+
+function remember(topic, admissionId, submissionId, user, reply) {
+  if (typeof admissionId !== 'string' || !ADMISSION_ID.test(admissionId)) return;
+  let entry = topic.admissions.get(admissionId);
+  if (!entry) topic.admissions.set(admissionId, entry = {});
+  if (present(submissionId)) entry.submissionId ??= submissionId;
+  if (rowId(user)) entry.user ??= user;
+  if (rowId(reply)) entry.reply ??= reply;
+}
+
+export class HermesClient {
+  #link;
+  #profile;
+  #topics = new Map();
+  #onChange;
+  #onDisconnect;
+
+  constructor({onChange, onDisconnect}) {
+    this.#onChange = onChange;
+    this.#onDisconnect = onDisconnect;
+  }
+
+  async connect() {
+    if (this.#link) return this.#link.connected;
+    const link = {abort: new AbortController(), calls: new Map(), changes: new Set(), id: 0};
+    this.#link = link;
+    link.connected = this.#connect(link).catch(error => {
+      this.#drop(link, error);
+      throw error;
+    });
+    return link.connected;
+  }
+
+  async #connect(link) {
+    const signal = AbortSignal.any([link.abort.signal, AbortSignal.timeout(TIMEOUT)]);
+    const response = await fetch('/api/auth/ws-ticket', {
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal,
+    });
+    if (!response.ok) throw new Error(`Hermes ticket request failed (${response.status}).`);
+    const {ticket} = await response.json();
+    if (typeof ticket !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(ticket)) {
+      throw new Error('Hermes did not return a WebSocket ticket.');
+    }
+    signal.throwIfAborted();
+    const url = new URL('/api/ws?native_dial=browser', window.location.origin);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = link.socket = new WebSocket(url, [PROTOCOL, `hermes-gateway-ticket.${ticket}`]);
+    socket.addEventListener('message', event => this.#receive(link, event.data));
+    socket.addEventListener('close', () => this.#drop(link, new Error('Hermes disconnected.')));
+    socket.addEventListener('error', () => this.#drop(link, new Error('Hermes WebSocket failed.')));
+    await new Promise((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, {once: true});
+      socket.addEventListener('open', () => {
+        signal.removeEventListener('abort', abort);
+        resolve();
+      }, {once: true});
+    });
+    if (socket.protocol !== PROTOCOL) throw new Error('Hermes did not negotiate the gateway protocol.');
+    const {profile_id: profile} = await this.#call(link, 'runtime.describe');
+    if (typeof profile !== 'string' || !profile.startsWith('/') || (this.#profile && this.#profile !== profile)) {
+      throw new Error('Unexpected Hermes profile.');
+    }
+    this.#profile = profile;
+    link.ready = true;
+    // The UI reloads previous views on this fresh socket; each view reattaches on demand.
+    for (const [id, topic] of this.#topics) if (topic.epoch) this.#change(link, id);
+  }
+
+  #drop(link, error, deliberate = false) {
+    if (this.#link !== link) return;
+    this.#link = undefined;
+    link.abort.abort(error);
+    for (const call of link.calls.values()) {
+      clearTimeout(call.timeout);
+      call.reject(error);
+    }
+    link.calls.clear();
+    for (const topic of this.#topics.values()) if (topic.mount?.link === link) topic.mount = undefined;
+    link.socket?.close();
+    if (link.ready && !deliberate) this.#onDisconnect?.(error);
+  }
+
+  disconnect() {
+    if (this.#link) this.#drop(this.#link, new Error('Hermes client disconnected.'), true);
+  }
+
+  close() {
+    this.disconnect();
+    this.#topics.clear();
+    this.#profile = undefined;
+  }
+
+  async #connected() {
+    const link = this.#link;
+    if (!link) throw new Error('Connect to Hermes first.');
+    await link.connected;
+    return link;
+  }
+
+  #call(link, method, params = {}) {
+    if (this.#link !== link || link.socket?.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('Hermes disconnected.'));
+    }
+    const id = String(++link.id);
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        const error = new Error(`Hermes ${method} timed out.`);
+        // A slow read-only projection must not disconnect the native conversation,
+        // including one the user has navigated to while the read was pending.
+        if (method === 'topic.telegram_history') {
+          link.calls.delete(id);
+          reject(error);
+        } else this.#drop(link, error);
+      }, TIMEOUT);
+      link.calls.set(id, {resolve, reject, timeout});
+      try {
+        link.socket.send(JSON.stringify({jsonrpc: '2.0', id, method, params}));
+      } catch (error) {
+        clearTimeout(timeout);
+        link.calls.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  #receive(link, data) {
+    if (this.#link !== link || typeof data !== 'string') return;
+    let frame;
+    try { frame = JSON.parse(data); } catch { return; }
+    if (frame?.jsonrpc !== '2.0') return;
+    if (frame.method === 'topic.changed' && listedId(frame.params?.session_id)) {
+      this.#change(link, frame.params.session_id);
+      return;
+    }
+    if (frame.method === 'event') {
+      const event = frame.params;
+      if (!RELEVANT.has(event?.type)) return;
+      for (const [id, topic] of this.#topics) {
+        const mount = topic.mount;
+        if (mount?.link !== link || event.session_id !== topic.target) continue;
+        if (mount.events) mount.events.push(event);
+        else if (this.#observe(topic, event)) this.#change(link, id);
+      }
+      return;
+    }
+    if (frame.method !== undefined) return;
+    const call = link.calls.get(frame.id);
+    if (!call) return;
+    link.calls.delete(frame.id);
+    clearTimeout(call.timeout);
+    if (frame.error) {
+      const error = new Error(frame.error.message || 'Hermes RPC failed.');
+      error.code = frame.error.code;
+      error.reason = frame.error.data?.reason;
+      error.notSubmitted = ['stale_topic', 'topic_not_listed', 'invalid_images'].includes(error.reason);
+      call.reject(error);
+    } else call.resolve(frame.result);
+  }
+
+  #change(link, id) {
+    id = this.#topics.get(id)?.root ?? id;
+    if (link.changes.has(id)) return;
+    link.changes.add(id);
+    queueMicrotask(() => {
+      link.changes.delete(id);
+      if (this.#link === link) this.#onChange?.(id);
+    });
+  }
+
+  async listTopics() {
+    const link = await this.#connected();
+    const topics = new Map();
+    const add = result => {
+      for (const row of result.sessions) {
+        const id = row.session_id;
+        // The proxy lists verified native metadata and allowed local web roots, never messaging IDs.
+        if (listedId(id) && !topics.has(id)) {
+          const imported = NATIVE_TOPIC.test(id);
+          topics.set(id, {id, imported, name: row.title || 'Untitled', pinned: row.pinned === true,
+            nameSource: imported ? row.name_source : undefined, recent: row.last_active_at ?? row.started_at ?? 0});
+        }
+      }
+    };
+    // Stock's stored picker omits live local sessions. It alone supports paging.
+    add(await this.#call(link, 'session.list', {scope: 'live', picker: true}));
+    let cursor;
+    do {
+      const page = await this.#call(link, 'session.list', {scope: 'stored', picker: true, ...(cursor && {cursor})});
+      add(page);
+      cursor = page.next_cursor;
+    } while (cursor);
+    // Unused imports all have zero activity. Order "Topic 2" before "Topic 11", not by random bookmark.
+    return [...topics.values()].sort((a, b) => b.pinned - a.pinned || b.recent - a.recent ||
+      (NATIVE_TOPIC.test(a.id) && NATIVE_TOPIC.test(b.id) ? byName.compare(a.name, b.name) : 0) ||
+      a.id.localeCompare(b.id));
+  }
+
+  async createTopic(name) {
+    const link = await this.#connected();
+    const snapshot = await this.#call(link, 'session.create', {
+      source: 'gui', request_id: requestId(),
+    });
+    const id = snapshot.stored_session_id;
+    if (!LOCAL_SESSION.test(id)) throw new Error('Hermes did not return a bound local session.');
+    // A titled session.create resolves an existing title and can adopt old history.
+    // Name only the session that our untitled creation just returned.
+    const renamed = await this.#call(link, 'session.mutate', {session_id: id, expected_target: id,
+      request_id: requestId(), operation: 'rename', expected_revision: snapshot.revision, payload: {title: name}});
+    this.#change(link, id);
+    return {id, name: renamed.title || name, pinned: false, recent: snapshot.info?.started_at ?? 0};
+  }
+
+  async #metadata(id, fence, operation, payload) {
+    const link = await this.#connected();
+    if (NATIVE_TOPIC.test(id)) {
+      return this.#call(link, 'topic.metadata', {session_id: id, expected_target: fence, operation, payload});
+    }
+    const snapshot = await this.#call(link, 'session.resume', {session_id: id, omit_messages: true});
+    if (snapshot.session_id !== id) throw new Error('Topic binding changed.');
+    return this.#call(link, 'session.mutate', {session_id: id, expected_target: fence, operation,
+      expected_revision: snapshot.revision, request_id: requestId(), payload});
+  }
+
+  renameTopic(id, name, fence) { return this.#metadata(id, fence, 'rename', {title: name}); }
+  pinTopic(id, pinned, fence) { return this.#metadata(id, fence, 'sidebar', {pinned}); }
+
+  async freshTopic(id, fence) {
+    return this.#call(await this.#connected(), 'topic.fresh', {session_id: id, expected_target: fence});
+  }
+
+  #mount(link, id, root) {
+    if (!LOCAL_SESSION.test(id)) throw new Error('Invalid execution binding.');
+    let topic = this.#topics.get(id);
+    if (!topic) this.#topics.set(id, topic = {target: id, root, admissions: new Map()});
+    if (topic.root !== root) throw new Error('Unexpected topic for execution binding.');
+    if (topic.mount?.link === link) return topic.mount.done;
+    const mount = {link, events: []};
+    topic.mount = mount;
+    mount.done = this.#restore(link, id, topic, mount).catch(error => {
+      if (topic.mount === mount) topic.mount = undefined;
+      throw error;
+    });
+    return mount.done;
+  }
+
+  #replay(link, session_id, replay_epoch, last_sequence) {
+    return this.#call(link, 'session.events.since', {session_id, replay_epoch, last_sequence});
+  }
+
+  async #restore(link, id, topic, mount) {
+    const previous = topic.target;
+    // The stock reconnect order lets resume catch up frames published after this replay.
+    if (topic.epoch) {
+      try {
+        const replay = await this.#replay(link, previous, topic.epoch, topic.sequence);
+        if (!replay.snapshot_required) {
+          for (const event of replay.events) if (event.session_id === previous) this.#discover(topic, event);
+        }
+      } catch (error) {
+        if (error.reason !== 'not_found') throw error;
+      }
+    }
+    const snapshot = await this.#call(link, 'session.resume', {session_id: previous});
+    if (snapshot.session_id !== previous || !present(snapshot.replay_epoch)) {
+      throw new Error('Hermes did not resume the requested binding.');
+    }
+    topic.epoch = snapshot.replay_epoch;
+    topic.sequence = snapshot.last_sequence;
+    topic.title = snapshot.info?.title;
+    this.#state(topic, snapshot);
+    // Canonical typed admissions persist their admission_id as the raw user message_id.
+    // It is only a lookup key: no raw history tool data is used to grant a file.
+    for (const row of snapshot.messages) {
+      const submission = row?.display_metadata?.submission_id;
+      if (row?.role === 'user' && row._db_persisted === true && rowId(row.row_id) && present(submission)) {
+        remember(topic, row.message_id, submission, row.row_id);
+      }
+    }
+    const events = mount.events;
+    mount.events = undefined;
+    for (const event of events) if (event.session_id === topic.target) this.#observe(topic, event);
+    if (topic.mount !== mount) this.#change(link, id); // An actual subscription gap arrived during resume.
+    return topic;
+  }
+
+  #state(topic, {running, pending, execution_generation: generation}) {
+    topic.running = running === true;
+    topic.generation = generation;
+    topic.busy = topic.running || pending.some(entry => entry.status !== 'terminal');
+    for (const entry of pending) remember(topic, entry.admission_id, entry.input_id);
+  }
+
+  #discover(topic, event) {
+    if (event.type === 'message.complete') {
+      const exact = event.payload?.persisted_turn;
+      if (exact?.complete === true) {
+        remember(topic, event.admission_id, exact.submission_id, exact.user_row_id, exact.final_assistant_row_id);
+      }
+    }
+  }
+
+  #observe(topic, event) {
+    this.#discover(topic, event);
+    if (event.type === 'session.replay_gap') {
+      topic.mount = undefined;
+      return true;
+    }
+    if (event.replay_epoch && Number.isSafeInteger(event.seq)) {
+      if (event.replay_epoch === topic.epoch && event.seq <= topic.sequence) return false;
+      topic.epoch = event.replay_epoch;
+      topic.sequence = event.seq;
+    }
+    switch (event.type) {
+      case 'message.start':
+        topic.busy = topic.running = true;
+        if (Number.isSafeInteger(event.execution_generation)) topic.generation = event.execution_generation;
+        return true;
+      case 'session.info': {
+        const wasBusy = topic.busy;
+        const payload = event.payload;
+        if (typeof payload?.running === 'boolean' && Array.isArray(payload.pending)) this.#state(topic, payload);
+        const renamed = typeof payload?.title === 'string' && payload.title !== topic.title;
+        if (renamed) topic.title = payload.title;
+        return wasBusy !== topic.busy || renamed;
+      }
+      default:
+        return true;
+    }
+  }
+
+  // This projection is independent of execution segments, mounts and replay.
+  async telegramHistory(id, cursor) {
+    if (!NATIVE_TOPIC.test(id)) throw new Error('Telegram history unavailable.');
+    const page = await this.#call(await this.#connected(), 'topic.telegram_history',
+      {session_id: id, ...(cursor && {cursor})});
+    if (!Array.isArray(page?.messages) || !page.messages.every(row =>
+      (row?.role === 'user' || row?.role === 'assistant') && typeof row.text === 'string') ||
+      (page.cursor !== null && (!present(page.cursor) || page.cursor === cursor))) {
+      throw new Error('Invalid Telegram history page.');
+    }
+    return page;
+  }
+
+  async openTopic(id) {
+    const link = await this.#connected();
+    const {segments, target} = await this.#call(link, 'topic.history', {session_id: id});
+    if (!Array.isArray(segments) || !segments.every(s => LOCAL_SESSION.test(s)) ||
+        new Set(segments).size !== segments.length) throw new Error('Invalid topic segments.');
+    if (NATIVE_TOPIC.test(id)) {
+      if (!segments.length && EMPTY_TARGET.test(target)) return {messages: [], busy: false, fence: target};
+      if (!segments.length || target !== segments.at(-1)) throw new Error('Invalid native topic target.');
+    } else if (segments[0] !== id) throw new Error('Invalid web topic root.');
+    const messages = [];
+    let active;
+    for (const segment of segments) {
+      active = await this.#mount(link, segment, id);
+      if (segment !== segments[0]) messages.push({role: 'separator', id: `fresh:${segment}`, content: 'Fresh context'});
+      for (const message of await this.#messages(link, active, segment)) messages.push(message);
+    }
+    return {messages, busy: active.busy, fence: segments.at(-1)};
+  }
+
+  async #messages(link, topic, session_id) {
+    const pages = [];
+    const rows = new Map();
+    let cursor;
+    do {
+      const page = await this.#call(link, 'session.transcript', {
+        session_id, order: 'latest', limit: 100, ...(cursor && {cursor}),
+      });
+      if (page.session_id !== session_id || (cursor && (page.reset || cursor === page.next_cursor))) {
+        throw new Error('Hermes transcript changed while it was being read.');
+      }
+      pages.push(page.rows);
+      cursor = page.next_cursor;
+    } while (cursor);
+    const messages = [];
+    for (let i = pages.length - 1; i >= 0; i--) {
+      for (const row of pages[i]) {
+        if (row.row_kind !== 'message' || (row.role !== 'user' && row.role !== 'assistant') ||
+            !rowId(row.row_id) || typeof row.text !== 'string' || rows.has(row.row_id)) continue;
+        const text = row.role === 'assistant' ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd() : row.text;
+        const message = {id: row.row_id, role: row.role, text, files: []};
+        if (row.role === 'user') {
+          message.submissionId = row.display_metadata?.submission_id;
+          if (Array.isArray(row.channel_images)) message.files = row.channel_images;
+        }
+        rows.set(row.row_id, {row, message});
+        messages.push(message);
+      }
+    }
+    for (const [admissionId, entry] of topic.admissions) {
+      if ((entry.user && !rows.has(entry.user)) || (entry.reply && !rows.has(entry.reply))) continue;
+      const proof = await this.#proof(link, session_id, admissionId, entry);
+      if (!proof) continue;
+      const user = rows.get(proof.user)?.row;
+      const reply = rows.get(proof.reply);
+      if (user?.role === 'user' && (!entry.submissionId || user.display_metadata?.submission_id === entry.submissionId) &&
+          reply?.row.role === 'assistant' && !reply.row.truncated) reply.message.files = proof.files;
+    }
+    return messages;
+  }
+
+  #proof(link, session_id, admission_id, entry) {
+    if (entry.proof !== undefined) return entry.proof;
+    if (entry.read?.link === link) return entry.read.done;
+    const read = {link};
+    entry.read = read;
+    read.done = this.#call(link, 'prompt.receipt', {session_id, admission_id, include_result: true}).then(receipt => {
+      if (receipt.admission_id !== admission_id || receipt.ref?.session_id !== session_id ||
+          receipt.ref?.profile_id !== this.#profile) throw new Error('Hermes receipt destination mismatch.');
+      if (receipt.status !== 'terminal') return null;
+      const result = receipt.result;
+      const exact = result?.persisted_turn;
+      const user = exact?.user_row_id;
+      const reply = exact?.final_assistant_row_id;
+      let proof = null;
+      if (receipt.outcome === 'completed' && result?.session_id === session_id && exact?.complete === true &&
+          rowId(user) && rowId(reply) && user !== reply && Array.isArray(exact.row_ids) &&
+          exact.row_ids.includes(user) && exact.row_ids.includes(reply) &&
+          (!entry.user || entry.user === user) && (!entry.reply || entry.reply === reply)) {
+        const files = generatedFilesFromTurn(result, receipt.ref.profile_id);
+        if (files.length) proof = {user, reply, files};
+      }
+      return entry.proof = proof;
+    }, error => {
+      if (error.reason === 'not_found' || error.reason === 'permission_denied') return entry.proof = null;
+      throw error;
+    }).finally(() => {
+      if (entry.read === read) entry.read = undefined;
+    });
+    return read.done;
+  }
+
+  async send(id, text, submissionId, fence, images, onSubmit) {
+    let link, topic, uploads;
+    try {
+      link = await this.#connected();
+      if (images.length) {
+        try {
+          uploads = await uploadImages(link, images, submissionId, Boolean(text));
+        } catch (error) {
+          error.imageNotice ??= 'Image upload failed. Your draft is intact. Try again or remove the image.';
+          throw error;
+        }
+      }
+      // An empty fence identifies a reviewed context, not an execution session.
+      if (NATIVE_TOPIC.test(id) && EMPTY_TARGET.test(fence)) {
+        const initialized = await this.#call(link, 'topic.initialize', {session_id: id, expected_target: fence});
+        fence = initialized.target;
+      }
+      topic = await this.#mount(link, fence, id);
+      link.abort.signal.throwIfAborted();
+    } catch (error) {
+      error.notSubmitted = true;
+      throw error;
+    }
+    const session_id = topic.target;
+    onSubmit();
+    let receipt;
+    try {
+      receipt = await this.#call(link, 'prompt.submit', {session_id, topic_id: id, expected_target: fence,
+        text, submission_id: submissionId, ...(uploads && {images: uploads})});
+    } catch (error) {
+      if (uploads && (error.reason === 'invalid_params' || error.reason === 'invalid_images')) {
+        error.notSubmitted = true;
+        error.imageNotice = 'Hermes didn’t accept the images. Your draft is intact. Try again or remove an image.';
+      }
+      throw error;
+    }
+    if (receipt.voice_stopped !== true) {
+      if (!present(receipt.admission_id) || receipt.ref?.session_id !== session_id ||
+          receipt.ref?.profile_id !== this.#profile) throw new Error('Hermes receipt destination mismatch.');
+      remember(topic, receipt.admission_id, submissionId);
+    }
+    this.#change(link, id);
+  }
+
+  async stop(id, fence) {
+    const link = await this.#connected();
+    const topic = await this.#mount(link, fence, id);
+    if (!topic.running) return;
+    await this.#call(link, 'session.interrupt', {
+      session_id: topic.target, execution_generation: topic.generation, topic_id: id, expected_target: fence,
+    });
+    // An interrupt is a request, not settlement. The session events drive busy back to idle.
+  }
+}

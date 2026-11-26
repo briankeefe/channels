@@ -1,0 +1,47 @@
+/* Shared by the authenticated stylesheet and the hash-pinned owner form. */
+:root {
+  color-scheme:dark;
+  --canvas:#222220; --panel:#1b1b1a; --field:#2b2b28; --border:#4c4943; --divider:#3a3935;
+  --heading:#f4eee5; --text:#e6e1d9; --muted:#bbb4aa; --accent:#f3aa89; --on-accent:#271e19;
+  --accent-hover:#ffc1a7; --hover:#343330; --control-border:#898479;
+  --agent-pane:var(--canvas); --author-pane:var(--field); --menu:var(--panel);
+  --link:var(--accent); --active:var(--accent); --selected:var(--field); --send:var(--accent);
+  --on-send:var(--on-accent); --focus:var(--accent); --status:var(--muted); --error:var(--accent);
+  --serif:Georgia,'Times New Roman',serif; --sans:system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+:root[data-palette="ink"] {
+  --canvas:#192238; --panel:#11192c; --field:#26334c; --border:#475470; --divider:#333f58;
+  --heading:#f1f3ff; --text:#e0e6fa; --muted:#b4c0db; --accent:#b4baff; --on-accent:#181d39;
+  --accent-hover:#cdd1ff; --hover:#303c55; --control-border:#8291ad;
+}
+:root[data-palette="pine"] {
+  --canvas:#1d2b24; --panel:#15211b; --field:#2c3a31; --border:#475a4d; --divider:#35453a;
+  --heading:#eef4e9; --text:#e1ebdc; --muted:#b4c6b3; --accent:#b0d29d; --on-accent:#17271b;
+  --accent-hover:#c8e4b8; --hover:#36473a; --control-border:#859b85;
+}
+:root[data-palette="mulberry"] {
+  --canvas:#32212d; --panel:#251822; --field:#422e3c; --border:#644b5c; --divider:#4e3546;
+  --heading:#fff0f5; --text:#f4e0ea; --muted:#d1b4c5; --accent:#f0a9c7; --on-accent:#321b29;
+  --accent-hover:#ffc3db; --hover:#503646; --control-border:#aa879c;
+}
+:root[data-palette="parchment"] {
+  color-scheme:light;
+  --canvas:#faf4e8; --panel:#f1e8d8; --field:#ece1ce; --border:#c3b49f; --divider:#dbcebb;
+  --heading:#302820; --text:#41362b; --muted:#655647; --accent:#913e26; --on-accent:#fff8ed;
+  --accent-hover:#81351e; --hover:#e2d5bf; --control-border:#81705c;
+}
+.appearance{position:relative;display:inline-flex;font:14px var(--sans);color:var(--text)}
+.appearance button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;padding:0;background:none;color:var(--muted);border-radius:4px;cursor:pointer}
+.appearance button:hover,.appearance label:hover{background:var(--hover)}
+.appearance button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.appearance .icon{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;fill:none}
+.choices{position:absolute;z-index:4;top:100%;left:0;width:184px;padding:8px;background:var(--menu);border:1px solid var(--control-border);border-radius:5px}
+.choices[hidden]{display:none}
+.choices fieldset{border:0;padding:0;margin:0}
+.choices legend{font:12px/20px var(--mono);color:var(--muted);padding:0 8px}
+.choices label{display:flex;align-items:center;gap:9px;min-height:44px;margin:0;padding:0 8px;font:15px var(--sans);cursor:pointer}
+.choices input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent)}
+.choices label:focus-within{outline:2px solid var(--focus);outline-offset:-2px}
+@media(min-width:741px){.identity .choices{left:auto;right:-20px}}
+@media(max-width:740px){.identity{position:relative}.identity .appearance{position:static}.identity .choices{left:8px}}
