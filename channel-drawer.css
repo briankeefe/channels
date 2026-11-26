@@ -83,22 +83,20 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 .channel-item>.icon{display:none}
 .topic-action-label{display:none}
 #topic-actions{
-  width:min(22rem,calc(100% - max(12px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-right))));
-  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)));
-  inset:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
-  padding:16px;border-radius:10px;overflow:auto;scroll-padding-block:8px;
+  position:fixed;inset:auto var(--actions-right) auto auto;top:var(--actions-top);margin:0;
+  width:min(13rem,calc(100% - 16px));max-height:calc(100dvh - var(--actions-top) - max(8px,env(safe-area-inset-bottom)));
+  padding:0;border:1px solid var(--border);border-radius:7px;overflow:auto;
+  background:var(--menu);color:var(--text);box-shadow:0 8px 24px var(--sheet-shadow,#0004);
 }
-#topic-actions::backdrop{background:var(--sheet-scrim,#0006)}
-#topic-actions-title{margin:4px 4px 14px;font:500 1.625rem/1.12 var(--serif);letter-spacing:-.02em;overflow-wrap:anywhere}
-#topic-actions-title:focus{outline:none}
-.topic-action-list{display:grid;padding-block:5px;border-block:1px solid var(--divider)}
+.topic-action-list{display:grid}
 #topic-actions .topic-action-list button{
-  display:flex;justify-content:flex-start;gap:10px;width:100%;height:auto;min-width:44px;min-height:44px;
-  padding:6px 10px;color:var(--text);font-weight:600;border-radius:5px;box-shadow:none;
+  display:flex;align-items:center;gap:9px;width:100%;min-height:44px;
+  padding:6px 12px;color:var(--text);font-weight:500;box-shadow:none;
 }
+#topic-actions .topic-action-list button+button:not([hidden]){border-block-start:1px solid var(--divider)}
+#topic-actions .topic-action-list .icon{width:17px;height:17px;color:var(--muted)}
 #topic-actions .topic-action-list button[aria-expanded=true]{color:var(--active)}
 #topic-actions .topic-action-label{display:inline}
-#topic-actions form{display:flex;justify-content:flex-end;margin-top:6px}
 #topic-actions button:focus-visible{outline-offset:-2px}
 
 @media(max-width:740px), (orientation:landscape) and (max-height:600px){

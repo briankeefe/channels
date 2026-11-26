@@ -28,8 +28,8 @@
 <div id="app" class="app" data-page="topics">
   <div id="topic-header">
     <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-    <button id="switcher" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
-    <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" aria-haspopup="dialog" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
+    <button id="switcher" type="button" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
+    <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
   </div>
   <header class="identity">
     <div class="brand"><svg class="wing" aria-hidden="true"><use href="#wing"/></svg><div><span class="brand-name">Hermes</span><span class="brand-caption" aria-hidden="true">CHANNELS</span></div></div>
@@ -93,17 +93,15 @@
       </div></div>
     </section>
   </main>
-  <dialog id="topic-actions" aria-labelledby="topic-actions-title" closedby="any">
-    <h2 id="topic-actions-title" tabindex="-1" autofocus></h2>
+  <div id="topic-actions" popover="auto" role="group" aria-label="Topic actions">
     <div class="topic-action-list">
-      <button type="button" id="topic-rename">Rename topic</button>
-      <button type="button" id="topic-pin">Pin topic</button>
-      <button type="button" id="topic-fresh">Start fresh</button>
-      <button id="stop" type="button" hidden disabled>Stop</button>
+      <button type="button" id="topic-rename"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>Rename topic</button>
+      <button type="button" id="topic-pin"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span>Pin topic</span></button>
+      <button type="button" id="topic-fresh"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7"/></svg>Start fresh</button>
+      <button id="stop" type="button" hidden disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
     </div>
     <p id="action-note" role="status"></p>
-    <form method="dialog"><button type="submit">Close</button></form>
-  </dialog>
+  </div>
 </div>
 <dialog id="image-preview" aria-labelledby="image-title">
   <header class="scope-bar"><form method="dialog"><button autofocus><span aria-hidden="true">‹</span> Back</button></form><span>Attachment</span></header>

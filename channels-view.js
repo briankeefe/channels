@@ -256,7 +256,7 @@ export function openWorkspace(next, topicName, trigger) {
 }
 $('#dismiss').onclick = dismissWorkspace;
 document.addEventListener('keydown', event => {
-  if (page && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+  if (page && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && !document.querySelector('dialog[open], :popover-open')) {
     event.preventDefault();
     dismissWorkspace();
   }

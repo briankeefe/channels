@@ -219,7 +219,7 @@ function showRoute(id, focus = false) {
     return;
   }
   if (taskDialog.open) taskDialog.close();
-  if (menu.open) menu.close();
+  menu.hidePopover();
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
@@ -381,7 +381,7 @@ function disconnected(note) {
   controls();
 }
 function clearAccount() {
-  if (menu.open) menu.close();
+  menu.hidePopover();
   if (taskDialog.open) taskDialog.close();
   actionView = null;
   if (settings.open) settings.close();
@@ -487,7 +487,7 @@ window.addEventListener('pageshow', event => {
 
 function openTask(kind) {
   if (taskDialog.open) return;
-  if (menu.open) menu.close();
+  menu.hidePopover();
   taskDialog.dataset.kind = kind;
   const isFresh = kind === 'fresh', isRename = kind === 'rename';
   const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : 'New topic';
@@ -514,7 +514,7 @@ rename.onclick = () => { if (!rename.disabled) openTask('rename'); };
 fresh.onclick = () => { if (!fresh.disabled) openTask('fresh'); };
 pin.onclick = () => {
   if (pin.disabled) return;
-  menu.close();
+  menu.hidePopover();
   void changeTopic('pin', actionView);
 };
 $('#topic-back').onclick = $('#topic-cancel').onclick = () => taskDialog.close();
@@ -676,12 +676,12 @@ $('#resume-sending').onclick = () => {
 };
 
 function placeActions() {
-  const focused = document.activeElement, wasOpen = menu.open;
-  if (wasOpen) menu.close();
+  const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
+  menu.hidePopover();
   if (compact.matches) {
     $('#topic-header').append(search, overflow);
     $('.topic-action-list').append(files);
-    if (focused === files) overflow.focus({preventScroll: true});
+    if (wasOpen || focused === files) overflow.focus({preventScroll: true});
   } else {
     $('.chat-head').append(search, files, overflow);
     if (wasOpen || [switcher, overflow, topicsBack, files].includes(focused)) {
@@ -692,34 +692,45 @@ function placeActions() {
 }
 compact.addEventListener('change', placeActions);
 placeActions();
+function positionTopicActions() {
+  const {bottom, right} = overflow.getBoundingClientRect();
+  menu.style.setProperty('--actions-top', `${bottom + 4}px`);
+  menu.style.setProperty('--actions-right', `${Math.max(8, document.documentElement.clientWidth - right)}px`);
+}
+window.addEventListener('resize', () => {
+  if (menu.matches(':popover-open')) positionTopicActions();
+});
 switcher.onclick = overflow.onclick = event => {
-  if (!current || menu.open) return;
+  event.preventDefault();
+  if (!current) return;
+  if (menu.matches(':popover-open')) {
+    menu.hidePopover();
+    return;
+  }
   menuOpener = event.currentTarget;
   // Freeze the intent at menu open, not when a later confirmation arrives.
   actionView = {view: current, owner: connection, fence: current.snapshot?.fence,
     name: current.topic.name, pinned: Boolean(current.topic.pinned)};
-  text(pin, actionView.pinned ? 'Unpin topic' : 'Pin topic');
+  text(pin.querySelector('span'), actionView.pinned ? 'Unpin topic' : 'Pin topic');
   controls();
-  text($('#topic-actions-title'), current.topic.name);
+  positionTopicActions();
   menuOpener.focus({preventScroll: true});
-  menu.showModal();
-  setMenuExpanded(true);
+  menu.showPopover({source: menuOpener});
+  menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
 };
-function setMenuExpanded(open) {
-  for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
-}
 function releaseActionView() {
-  if (!menu.open && !taskDialog.open) actionView = null;
+  if (!menu.matches(':popover-open') && !taskDialog.open) actionView = null;
 }
 taskDialog.addEventListener('close', releaseActionView);
-menu.addEventListener('close', () => {
-  setMenuExpanded(menu.open);
+menu.addEventListener('toggle', () => {
+  const open = menu.matches(':popover-open');
+  for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
   releaseActionView();
 });
 search.onclick = () => openWorkspace('search', current.topic.name, search);
 files.onclick = () => {
-  const trigger = menu.open ? menuOpener : files;
-  if (menu.open) menu.close();
+  const trigger = menu.matches(':popover-open') ? menuOpener : files;
+  menu.hidePopover();
   openWorkspace('files', current.topic.name, trigger);
 };
 $('#app-gear').onclick = () => settings.showModal();
