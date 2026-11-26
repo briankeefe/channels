@@ -20,6 +20,19 @@ const RELEVANT = new Set([
 ]);
 const rowId = id => Number.isSafeInteger(id) && id > 0;
 const present = value => typeof value === 'string' && value.length > 0;
+function isCronNote(row) {
+  const identities = row.display_metadata?.completion_note;
+  if (row.display_kind !== 'internal_notification' || !Array.isArray(identities)) return false;
+  return identities.some(identity => {
+    if (typeof identity !== 'string') return false;
+    try {
+      const parts = JSON.parse(identity);
+      return Array.isArray(parts) && parts[0] === 'cron';
+    } catch {
+      return false;
+    }
+  });
+}
 // getRandomValues also works on a named HTTP fixture origin. These are
 // idempotency keys, not credentials; stock accepts uuid4().hex-shaped IDs.
 export const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -417,9 +430,10 @@ export class HermesClient {
       for (const row of pages[i]) {
         if (row.row_kind !== 'message' || (row.role !== 'user' && row.role !== 'assistant') ||
             !rowId(row.row_id) || typeof row.text !== 'string' || rows.has(row.row_id)) continue;
-        const text = row.role === 'assistant' ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd() : row.text;
-        const message = {id: row.row_id, role: row.role, text, files: []};
-        if (row.role === 'user') {
+        const role = row.role === 'user' && isCronNote(row) ? 'cron' : row.role;
+        const text = role === 'assistant' ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd() : row.text;
+        const message = {id: row.row_id, role, text, files: []};
+        if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;
         }

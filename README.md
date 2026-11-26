@@ -63,6 +63,10 @@ The browser pages through each Channels generation’s transcript and reads veri
 
 Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, scheduling, general file uploads, all-topic search, unread counts, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
 
+### Scheduled results
+
+Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
+
 ## Rendered UI regression
 
 The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). Run [the browser test](native-timeline.browser.mjs) against the disposable stock fixture, not the live service. From this checkout in the Channels workspace, with the fixture tools and stock install present:

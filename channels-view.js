@@ -80,12 +80,14 @@ function messageRow(message, id) {
     return boundary;
   }
   const user = message.role === 'user';
-  const author = user ? 'User' : 'Assistant';
-  const article = node('article', user ? 'msg yours' : 'msg');
+  const scheduled = message.role === 'cron';
+  const author = user ? 'User' : scheduled ? 'Scheduled result' : 'Assistant';
+  const article = node('article', user ? 'msg yours' : scheduled ? 'msg cron-note' : 'msg');
   article.dataset.id = id;
   article.dataset.role = message.role;
   article.setAttribute('aria-label', author);
   article.tabIndex = -1;
+  if (scheduled) article.append(node('span', 'meta', author));
   if (message.text) article.append(node('p', '', message.text));
   for (const file of message.files) {
     const url = fileURL(file.url);
@@ -232,7 +234,7 @@ function renderSearch() {
     const end = hit.index + hit[0].length;
     const result = button('result', '', () => jump(id));
     const excerpt = node('span', 'item-copy');
-    excerpt.append(node('span', 'meta', message.role === 'user' ? 'You' : 'Hermes'),
+    excerpt.append(node('span', 'meta', message.role === 'user' ? 'You' : message.role === 'cron' ? 'Scheduled result' : 'Hermes'),
       message.text.slice(Math.max(0, hit.index - 45), hit.index), node('mark', '', hit[0]), message.text.slice(end, end + 65));
     result.append(excerpt);
     found.push(result);

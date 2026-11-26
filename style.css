@@ -75,6 +75,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .boundary{margin-top:20px}
 .msg:not(.yours){max-width:68ch}
 .msg p{font:400 1rem/1.65 var(--sans);letter-spacing:-.005em;color:var(--text);white-space:pre-wrap}
+.cron-note{border-block-start:1px solid var(--divider);padding-block-start:10px}
 .result,.preview-body{font:400 18px/28px var(--serif);color:var(--heading);white-space:pre-wrap}
 .yours{width:fit-content;max-width:min(74%,540px);margin-left:auto;padding:11px 16px;background:var(--author-pane);border:1px solid var(--border);border-radius:16px}
 .yours p{font-size:1rem;line-height:1.5;color:var(--heading)}

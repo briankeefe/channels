@@ -23,6 +23,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Matrix-derived topics are ordinary editable Channels conversations. Keep their names, pins and bookmarks, but show only native Channels messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Channels does not delete Telegram history or contact Telegram.
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with their distinct typography. Make the author role available to assistive technology on every message.
+- Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Show Channels image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
