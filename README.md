@@ -50,6 +50,8 @@ Pair a private state directory with exactly one stock Webapp/profile. Back it up
 
 For original web topics, the first binding owns stock rename and pin. For imported topics, the server-side registry owns both, independent of whether a session exists. Topics sort pinned first, then by recent activity. Names, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
+Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
+
 Three dots above the input indicate a reply in progress. Routine composer status is announced to screen readers; reconnect and draft recovery appear separately when needed. To interrupt an active reply, open **Topic actions → Stop**.
 
 **Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Channels instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as Channels admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.

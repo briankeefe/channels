@@ -1,8 +1,8 @@
 // Parser-blocking on purpose: apply only a recognized local palette before paint.
 (() => {
-  const palettes = ['clay', 'ink', 'pine', 'mulberry', 'parchment'];
+  const palettes = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'parchment'];
   const preference = 'channels.palette';
-  let selected = 'clay';
+  let selected = palettes[0];
   try {
     const saved = localStorage.getItem(preference);
     if (palettes.includes(saved)) selected = saved;
@@ -27,7 +27,7 @@
       const sample = document.createElement('span');
       sample.className = 'palette-sample'; sample.dataset.swatch = id; sample.ariaHidden = 'true';
       label.append(sample);
-      label.append(id[0].toUpperCase() + id.slice(1));
+      label.append(id === 'electric' ? 'Electric blue' : id[0].toUpperCase() + id.slice(1));
       cards.append(label);
     }
   });

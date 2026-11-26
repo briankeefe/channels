@@ -13,6 +13,18 @@
   --sheet-scrim:#0c0c0c9e;--sheet-shadow:#00000073;
 }
 [data-swatch=clay]{--sample:var(--clay-canvas);--ink:var(--clay-text);--tone:var(--clay-accent)}
+:root{
+  --electric-canvas:oklch(15% .005 265);--electric-text:oklch(91% .005 265);--electric-accent:oklch(77% .17 248);
+}
+:root[data-palette=electric]{
+  --canvas:var(--electric-canvas);--text:var(--electric-text);--accent:var(--electric-accent);
+  --panel:oklch(17% .005 265);--menu:oklch(19% .005 265);--field:oklch(21% .006 265);
+  --hover:oklch(23% .006 265);--author-pane:var(--hover);--selected:oklch(27% .006 265);
+  --heading:oklch(96% .005 265);--muted:oklch(72% .01 265);--divider:oklch(25% .005 265);
+  --border:oklch(30% .006 265);--control-border:oklch(51% .007 265);
+  --on-accent:var(--panel);--accent-hover:oklch(85% .13 248);
+}
+[data-swatch=electric]{--sample:var(--electric-canvas);--ink:var(--electric-text);--tone:var(--electric-accent)}
 
 /* Parchment retains its existing workspace and top-layer scope. */
 :root[data-palette=parchment] :is(#app,#settings-toast,#topic-task[data-kind=create],#topic-task[data-kind=restore],#recent-archive,#options:has(> :is(#app-settings,#settings-home):not([hidden]))){
@@ -21,14 +33,14 @@
   --accent:#8c4937;--on-accent:#fffaf2;--selected:#f1dfd2;--hover:#eee3d2;--accent-hover:#763b2b;
   --sheet-scrim:#34271e36;--sheet-shadow:#4430211c;
 }
-:root[data-palette=clay] :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
-:root[data-palette=clay] .compose-box,
-:root[data-palette=clay] #options #settings-home :is(#channel-emoji,#instructions,#primary-models button:enabled:not([aria-pressed=true])){background:var(--field)}
-:root[data-palette=clay] #send:disabled{background:var(--selected)}
-:root[data-palette=clay] #app[data-page=topics] #topic-rows:not(:empty),
-:root[data-palette=clay] :is(#topic-task,#reset-confirm){background:var(--menu)}
-:root[data-palette=clay] #app[data-page=topics] .channel-item .count,
-:root[data-palette=clay] #app-save:disabled{background:var(--hover)}
+:root:is([data-palette=clay],[data-palette=electric]) :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+:root:is([data-palette=clay],[data-palette=electric]) .compose-box,
+:root:is([data-palette=clay],[data-palette=electric]) #options #settings-home :is(#channel-emoji,#instructions,#primary-models button:enabled:not([aria-pressed=true])){background:var(--field)}
+:root:is([data-palette=clay],[data-palette=electric]) #send:disabled{background:var(--selected)}
+:root:is([data-palette=clay],[data-palette=electric]) #app[data-page=topics] #topic-rows:not(:empty),
+:root:is([data-palette=clay],[data-palette=electric]) :is(#topic-task,#reset-confirm){background:var(--menu)}
+:root:is([data-palette=clay],[data-palette=electric]) #app[data-page=topics] .channel-item .count,
+:root:is([data-palette=clay],[data-palette=electric]) #app-save:disabled{background:var(--hover)}
 :root[data-palette=clay] :is(#options,.compact-task,#recent-archive,#image-preview)::backdrop{background:var(--sheet-scrim)}
 /* Inherited aliases have already resolved against the root palette. */
 #options:has(> #app-settings:not([hidden])){
