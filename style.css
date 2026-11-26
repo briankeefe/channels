@@ -32,7 +32,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .screen{--measure:min(640px,calc(100% - 64px));grid-area:screen;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);background:var(--canvas);border-left:var(--screen-divider) solid var(--divider)}
 .chat-head{grid-area:1/1/2/-1}
 /* Share the outer border box; each bar owns only its content layout. */
-.app[data-page=topics]>.identity,.chat-head,#topic-header,.settings-bar{
+.app[data-page=topics]>.identity,.chat-head,#topic-header,.settings-bar,#workspace[data-page=search]>.work-head{
   --bar-safe-start:env(safe-area-inset-top);
   --bar-divider:1px;
   block-size:calc(var(--bar-body,var(--navigation-bar-body)) + var(--bar-safe-start) + var(--bar-divider));
