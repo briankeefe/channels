@@ -121,14 +121,16 @@ function controls() {
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
   newTopic.disabled = !ready || backPending || Boolean(creation);
-  const staleAction = actionView && (current !== actionView.view || connection !== actionView.owner ||
+  const staleAction = taskDialog.open && actionView && (current !== actionView.view || connection !== actionView.owner ||
     topic?.snapshot?.fence !== actionView.fence || topic.topic.name !== actionView.name ||
     Boolean(topic.topic.pinned) !== actionView.pinned);
-  rename.disabled = pin.disabled = !confirmed || !actionView || staleAction;
+  rename.disabled = pin.disabled = !confirmed || Boolean(staleAction);
+  text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
   stop.disabled = rename.disabled || !busy || pendingStop;
   fresh.disabled = rename.disabled || busy || deliveryPending;
-  const actionNote = staleAction ? 'This view has changed. Close and reopen Topic actions to review the current context.' :
-    !confirmed ? 'Check the connection and wait for current history before changing this topic.' :
+  const actionNote = staleAction ? 'This view has changed. Close this dialog and try again.' :
+    !ready || topic?.readFailed ? 'Reconnect before changing this topic.' :
+    !confirmed ? 'Checking current history…' :
     awaitingHistory ? 'Wait for history before starting fresh.' :
     deliveryPending ? 'Check the previous message before starting fresh.' : busy ? 'Wait for the reply to finish before starting fresh.' : '';
   text($('#action-note'), actionNote);
@@ -485,11 +487,18 @@ window.addEventListener('pageshow', event => {
   }
 });
 
+function captureTopicAction() {
+  return {view: current, owner: connection, fence: current.snapshot.fence,
+    name: current.topic.name, pinned: Boolean(current.topic.pinned)};
+}
+
 function openTask(kind) {
   if (taskDialog.open) return;
   menu.hidePopover();
   taskDialog.dataset.kind = kind;
   const isFresh = kind === 'fresh', isRename = kind === 'rename';
+  // Freeze the reviewed context at dialog entry, not while the menu is browsing live state.
+  actionView = isFresh || isRename ? captureTopicAction() : null;
   const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : 'New topic';
   text($('#topic-task-title'), title);
   const note = isFresh ? (actionView.view.snapshot.messages.length
@@ -501,8 +510,8 @@ function openTask(kind) {
   nameField.value = isRename ? actionView.name : '';
   text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : 'Create topic');
   text(taskError, '');
-  controls();
   taskDialog.showModal();
+  controls();
   if (isFresh) $('#topic-cancel').focus();
   else {
     nameField.focus();
@@ -514,8 +523,9 @@ rename.onclick = () => { if (!rename.disabled) openTask('rename'); };
 fresh.onclick = () => { if (!fresh.disabled) openTask('fresh'); };
 pin.onclick = () => {
   if (pin.disabled) return;
+  const intent = captureTopicAction();
   menu.hidePopover();
-  void changeTopic('pin', actionView);
+  void changeTopic('pin', intent);
 };
 $('#topic-back').onclick = $('#topic-cancel').onclick = () => taskDialog.close();
 nameField.oninput = controls;
@@ -708,24 +718,18 @@ switcher.onclick = overflow.onclick = event => {
     return;
   }
   menuOpener = event.currentTarget;
-  // Freeze the intent at menu open, not when a later confirmation arrives.
-  actionView = {view: current, owner: connection, fence: current.snapshot?.fence,
-    name: current.topic.name, pinned: Boolean(current.topic.pinned)};
-  text(pin.querySelector('span'), actionView.pinned ? 'Unpin topic' : 'Pin topic');
   controls();
   positionTopicActions();
   menuOpener.focus({preventScroll: true});
   menu.showPopover({source: menuOpener});
   menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
 };
-function releaseActionView() {
-  if (!menu.matches(':popover-open') && !taskDialog.open) actionView = null;
-}
-taskDialog.addEventListener('close', releaseActionView);
+taskDialog.addEventListener('close', () => {
+  if (!taskDialog.open) actionView = null;
+});
 menu.addEventListener('toggle', () => {
   const open = menu.matches(':popover-open');
   for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
-  releaseActionView();
 });
 search.onclick = () => openWorkspace('search', current.topic.name, search);
 files.onclick = () => {

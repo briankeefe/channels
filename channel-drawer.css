@@ -90,13 +90,15 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 }
 .topic-action-list{display:grid}
 #topic-actions .topic-action-list button{
-  display:flex;align-items:center;gap:9px;width:100%;min-height:44px;
+  display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;min-height:44px;
   padding:6px 12px;color:var(--text);font-weight:500;box-shadow:none;
 }
-#topic-actions .topic-action-list button+button:not([hidden]){border-block-start:1px solid var(--divider)}
+#topic-actions .topic-action-list button:not([hidden])~button:not([hidden]){border-block-start:1px solid var(--divider)}
 #topic-actions .topic-action-list .icon{width:17px;height:17px;color:var(--muted)}
 #topic-actions .topic-action-list button[aria-expanded=true]{color:var(--active)}
 #topic-actions .topic-action-label{display:inline}
+#app #topic-actions #files{border-radius:0}
+#topic-actions #action-note:not(:empty){padding:8px 12px;border-block-start:1px solid var(--divider)}
 #topic-actions button:focus-visible{outline-offset:-2px}
 
 @media(max-width:740px), (orientation:landscape) and (max-height:600px){

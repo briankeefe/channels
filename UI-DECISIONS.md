@@ -9,7 +9,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - Use full-width, square-edged rows with inset content. Keep the New topic button in the header beside settings, and leave the navigation heading available to screen readers only.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
-- Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Rename and Start fresh still open separate dialogs.
+- Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. The menu reflects current topic state as history loads. Rename and Start fresh still open separate dialogs that keep the reviewed topic state fixed.
 
 ## Search
 
