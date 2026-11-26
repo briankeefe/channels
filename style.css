@@ -61,7 +61,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .work-head{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;padding-block:10px}
 .work-head>div{min-width:0}
 #work-context{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.work-head #work-title{font-size:clamp(1.25rem,3vw,1.75rem);letter-spacing:-.025em}
+.work-head #work-title{font-size:1.375rem;letter-spacing:-.025em}
 #feed,.work,.run-info,dialog{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
 #feed,.work{overflow:auto;flex:1;min-height:0}
 /* Keep the transcript's screen-reader status inside the scroll container, including under a modal. */

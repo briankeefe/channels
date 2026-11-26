@@ -154,12 +154,12 @@
   #app .channel-heading .kicker{display:flex;align-items:center;gap:7px;margin-bottom:8px;font:700 .6875rem/1.5 var(--sans);letter-spacing:.1em;text-transform:uppercase}
   #app .channel-heading .kicker::after{content:'›';margin:0;color:var(--accent)}
   #app .channel-heading #heading-emoji{color:var(--accent);font-size:.875rem}
-  #app .channel-heading #title{padding:3px 1px 0;font:500 3rem/.96 var(--serif);letter-spacing:-.045em}
+  #app .channel-heading #title{padding:3px 1px 0;font:500 1.75rem/1.1 var(--serif);letter-spacing:-.025em}
 }
 @media(max-width:740px), (orientation:landscape) and (max-height:600px){
   #app .screen{--measure:calc(100% - 32px)}
   #app .stream{width:calc(100% - 20px);padding-block:13px 20px}
-  #app #switcher{font:500 1.875rem/1.15 var(--serif);letter-spacing:-.035em}
+  #app #switcher{font:500 1.375rem/1.15 var(--serif);letter-spacing:-.025em}
   .conversation .msg+.msg{margin-top:15px}
   .conversation .msg p,.reply-copy{font-size:1.1875rem;line-height:1.33}
   .conversation .yours{max-width:89%;padding:8px 10px 9px}

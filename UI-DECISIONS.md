@@ -2,6 +2,8 @@
 
 This is the contract for the Channels chat timeline and composer. Change it only with an explicit product decision.
 
+- Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
+
 ## Topic list
 
 - Use full-width, square-edged rows with inset content. Keep the New topic button in the header beside settings, and leave the navigation heading available to screen readers only.
