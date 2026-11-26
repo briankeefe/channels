@@ -36,7 +36,12 @@
   margin-inline:14px;background:var(--field);border:1px solid var(--control-border);border-radius:6px;
 }
 #find button{display:grid;place-items:center;color:var(--muted);border-radius:5px}
-#find :is(button,input):focus-visible{outline-offset:-2px}
+#find:has(#keyword:focus-visible){border-color:var(--focus)}
+#find button:focus-visible{outline-offset:-2px}
+#keyword:focus-visible{outline:none}
+@media(forced-colors:active){
+  #find:has(#keyword:focus-visible){outline:2px solid Highlight;outline-offset:-2px}
+}
 #keyword{appearance:none;width:100%;min-width:0;min-height:44px;padding:0 4px;border:0;background:none;color:var(--heading)}
 #keyword::-webkit-search-cancel-button{appearance:none}
 #keyword:placeholder-shown+#clear-search{visibility:hidden}
