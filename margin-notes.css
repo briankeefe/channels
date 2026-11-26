@@ -52,10 +52,6 @@
   --status:var(--muted);--error:var(--accent);
   color:var(--text);font-family:var(--sans);
 }
-#app .brand-name{font:500 1.8125rem/.96 var(--serif);letter-spacing:-.035em}
-#app .brand-caption{display:block;margin-top:6px;color:var(--muted);font:700 .5625rem/1.2 var(--sans);letter-spacing:.22em}
-#app .brand:has(.brand-name[title])>div{min-width:0}
-#app .brand-name[title]{display:block}
 #app{--workspace-measure:692px}
 #app .screen{--measure:min(var(--workspace-measure),calc(100% - 64px))}
 #app .stream{width:var(--measure);padding-block:20px 28px}
@@ -153,7 +149,6 @@
   }
   #app:not([data-page=topics]) .identity{gap:4px;padding:15px 8px 15px 12px;min-height:94px}
   #app:not([data-page=topics]) .identity .brand-mark{width:24px;height:24px}
-  #app:not([data-page=topics]) .identity .brand-name{font-size:1.5rem}
   #app:not([data-page=topics]) .channel-item{min-height:44px;margin-block:0 3px}
   #app:not([data-page=topics]) .channel-item[aria-current=true]{box-shadow:inset 2px 0 var(--accent)}
   #app:not([data-page=topics]) .channel-item[aria-current=true]>.icon{display:block;width:14px;color:var(--accent)}

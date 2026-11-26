@@ -8,6 +8,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 ## Topic list
 
 - Use full-width, square-edged rows with inset content. Keep the New topic button in the header beside settings, and leave the navigation heading available to screen readers only.
+- Use the HC mark and a single compact Channels label in the Topics header and desktop rail; keep the shared header height and existing actions.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
 - Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. The menu reflects current topic state as history loads. Rename and Start fresh still open separate dialogs that keep the reviewed topic state fixed.
 
