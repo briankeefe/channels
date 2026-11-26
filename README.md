@@ -51,6 +51,7 @@ Pair a private state directory with exactly one stock Webapp/profile. Back it up
 For original web topics, the first binding owns stock rename and pin. For imported topics, the server-side registry owns both, independent of whether a session exists. Topics sort pinned first, then by recent activity. Names, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
 Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
+The Shared Seam HC mark appears in the header and browser tab. The header mark follows the selected palette.
 
 Three dots above the input indicate a reply in progress. Routine composer status is announced to screen readers; reconnect and draft recovery appear separately when needed. To interrupt an active reply, open **Topic actions → Stop**.
 

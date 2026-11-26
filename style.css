@@ -20,7 +20,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .icon{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .brand{display:inline-flex;align-items:center;gap:8px;color:var(--heading)}
 .brand:has(.brand-name[title]){min-width:0}
-.wing{width:32px;height:30px;fill:var(--accent);flex:none}
+.brand-mark{width:32px;height:32px;fill:var(--accent);flex:none}
 .brand-name{font:italic 30px/1 var(--serif);letter-spacing:-1.3px}
 /* Leave room for italic overhang and accents inside the ellipsis clip without moving the logo or controls. */
 .brand-name[title]{padding:.25em .15em;margin:-.25em 0 -.25em -.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -219,7 +219,7 @@ dialog form[action="/logout"]{border-top:1px solid var(--divider);margin-top:12p
   /* A retained preferred viewport height must still fit the current root/body. */
   .app[data-page=chat]{max-height:100%}
   .identity{position:relative;align-self:center;padding:0 0 0 14px}
-  .brand{gap:6px}.identity .wing{width:25px;height:24px}.identity .brand-name{font-size:24px}
+  .brand{gap:6px}.identity .brand-mark{width:25px;height:25px}.identity .brand-name{font-size:24px}
   .screen{--measure:calc(100% - 32px);border:0}
   @media(display-mode:standalone){
     /* Pan the zoomed page at transcript edges without refreshing or leaving Chat. */
