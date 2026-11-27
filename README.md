@@ -78,7 +78,7 @@ Open **App settings → View scheduled jobs** to see this Hermes profile’s job
 
 #### Web Push
 
-With Web Push enabled on the server, opt in per device in **App settings → Notifications**. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). Alerts say only “New scheduled result”; tapping one scrolls to the exact result, or to the latest message if the result is no longer available. Disable notifications in that same Settings row or in your device settings. Telegram delivery and Hermes scheduling are unchanged.
+With Web Push enabled on the server, use the **App settings → Notifications** switch to turn alerts on or off for this device. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). Alerts say only “New scheduled result”; tapping one scrolls to the exact result, or to the latest message if the result is no longer available. Telegram delivery and Hermes scheduling are unchanged.
 
 Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. The publisher emits session IDs, cron completion IDs, and timestamps, never result text. The sender checks exact Channels bindings, skips pre-subscription events, and expires events after 15 minutes. A prolonged outage or busy profile can skip alerts; the Hermes timeline remains authoritative.
 
