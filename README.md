@@ -61,7 +61,7 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 
 **Topic actions → Topic instructions** saves optional guidance on the topic. It survives **Start fresh** and is included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box and save to stop including it. The example placeholder is never sent.
 
-**Topic actions → Model and thinking** selects a Codex or Claude family for this topic’s future messages, including after **Start fresh**. Channels only lists families from the signed-in stock Hermes inventory. Hermes’s first listed standard model in the family determines the available thinking levels. **Hermes default** keeps the profile’s behavior; if a saved selection becomes unavailable, sending keeps the draft and asks you to revisit the setting.
+**Topic actions → Model and thinking** opens a full-screen settings view for the topic. Select a Codex or Claude family for future messages, including after **Start fresh**. Channels only lists families from the signed-in stock Hermes inventory. Hermes’s first listed standard model in the family determines the available thinking levels. **Hermes default** keeps the profile’s behavior; if a saved selection becomes unavailable, sending keeps the draft and asks you to revisit the setting.
 
 The picker uses stock `model.options` and per-admission `prompt.submit.model_override`. Run the proxy with the matching stock Hermes Python environment so it can use Hermes’s Codex and Anthropic thinking mappings without reading provider credentials or changing the profile’s default.
 

@@ -127,7 +127,7 @@
   <header class="scope-bar"><button type="button" id="topic-back"><span aria-hidden="true">‹</span> Back</button><span>Topics</span></header>
   <div class="task-content">
     <div class="task-eyebrow">Channels</div>
-    <h2 id="topic-task-title" tabindex="-1">New topic</h2>
+    <h2 id="topic-task-title">New topic</h2>
     <p id="topic-task-note" class="task-note">Start a separate conversation in your workspace.</p>
     <form id="topic-form">
       <div id="create-fields">
@@ -137,19 +137,36 @@
         <label for="topic-instruction-text">Instructions (optional)</label>
         <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="topic-task-note topic-error" disabled></textarea>
       </div>
-      <div id="model-fields" hidden>
-        <label for="topic-family">Model family</label>
-        <select id="topic-family" aria-describedby="topic-model-status topic-error"></select>
-        <label for="topic-effort">Thinking level</label>
-        <select id="topic-effort" aria-describedby="topic-model-status topic-error"></select>
-        <p id="topic-model-status" class="task-note" role="status"></p>
-      </div>
       <p id="topic-error" role="status"></p>
       <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" disabled>Create topic</button></div>
     </form>
   </div>
 </dialog>
-<dialog id="options" aria-labelledby="app-title" closedby="closerequest">
+<dialog id="topic-model-settings" class="settings-dialog" aria-labelledby="topic-model-title">
+  <section class="settings-page">
+    <header class="settings-bar"><div><button type="button" id="topic-model-back" class="back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Topic</span></div></header>
+    <div class="settings-scroll"><div class="settings-measure">
+      <div class="settings-intro">
+        <h1 id="topic-model-title" tabindex="-1" autofocus>Model and thinking</h1>
+        <p id="topic-model-name"></p>
+      </div>
+      <form id="topic-model-form">
+        <div class="settings-row">
+          <div><h3><label for="topic-family">Model family</label></h3><p>Choose from providers signed in to Hermes.</p></div>
+          <div><select id="topic-family" aria-describedby="topic-model-status"></select></div>
+        </div>
+        <div class="settings-row">
+          <div><h3><label for="topic-effort">Thinking level</label></h3><p>Levels depend on the selected family.</p></div>
+          <div><select id="topic-effort" aria-describedby="topic-model-status"></select></div>
+        </div>
+        <p id="topic-model-status" role="status"></p>
+        <p id="topic-model-error" role="status"></p>
+        <div class="dialog-actions"><button type="button" id="topic-model-cancel">Cancel</button><button type="submit" id="topic-model-save" class="primary" disabled>Save settings</button></div>
+      </form>
+    </div></div>
+  </section>
+</dialog>
+<dialog id="options" class="settings-dialog" aria-labelledby="app-title" closedby="closerequest">
   <section id="app-settings" class="settings-page" aria-labelledby="app-title">
     <header class="settings-bar"><div><button type="button" id="app-back" class="back">‹&ensp;Back</button><span>Workspace</span></div></header>
     <div class="settings-scroll"><div class="settings-measure">
