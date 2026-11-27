@@ -1,0 +1,168 @@
+"""Run browser checks against a fresh, loopback-only stock Hermes profile."""
+import argparse
+from contextlib import ExitStack
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
+
+
+def ports():
+    with socket.socket() as a, socket.socket() as b:
+        for listener in (a, b):
+            listener.bind(('127.0.0.1', 0))
+        return a.getsockname()[1], b.getsockname()[1]
+
+
+def run_check(hermes, python, suite, device, artifacts):
+    with TemporaryDirectory(prefix='channels-e2e-') as directory, ExitStack() as stack:
+        home = Path(directory)
+        profile = home / 'profile'
+        generated = profile / 'cache/generated'
+        generated.mkdir(parents=True)
+        proxy_port, stock_port = ports()
+        origin = f'http://channels.localhost:{proxy_port}'
+        release = Event()
+
+        class Model(BaseHTTPRequestHandler):
+            def do_POST(self):
+                if self.path == '/release':
+                    release.set()
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                if self.path != '/v1/chat/completions':
+                    self.send_error(404)
+                    return
+                request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if any('Timeline first turn' in str(message.get('content')) for message in request['messages']):
+                    if not release.wait(25):
+                        self.send_error(504, 'Browser did not release the timeline reply')
+                        return
+                reply = '**Fixture reply**\n\n- Verified list item'
+                base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
+                if request.get('stream'):
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/event-stream')
+                    self.end_headers()
+                    for delta, finish in [({'role': 'assistant', 'content': reply}, None), ({}, 'stop')]:
+                        chunk = {**base, 'object': 'chat.completion.chunk',
+                                 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
+                        self.wfile.write(b'data: ' + json.dumps(chunk).encode() + b'\n\n')
+                    self.wfile.write(b'data: [DONE]\n\n')
+                else:
+                    body = json.dumps({**base, 'object': 'chat.completion',
+                        'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': reply},
+                                     'finish_reason': 'stop'}],
+                        'usage': {'prompt_tokens': 10, 'completion_tokens': 8, 'total_tokens': 18}}).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+        model = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Model))
+        Thread(target=model.serve_forever, daemon=True).start()
+        stack.callback(model.shutdown)
+        stock_env = {'HOME': directory, 'HERMES_HOME': str(profile), 'OPENAI_API_KEY': 'fixture-only',
+                     'HERMES_DASHBOARD_FILES_ROOT': str(generated),
+                     'PATH': os.pathsep.join((str(python.parent), os.defpath))}
+        password = secrets.token_urlsafe(24)
+        hashed = subprocess.check_output([python, '-B', '-c',
+            'from plugins.dashboard_auth.basic import hash_password; import sys; print(hash_password(sys.stdin.read()))'],
+            input=password, text=True, cwd=hermes, env=stock_env).strip()
+        model_origin = f'http://127.0.0.1:{model.server_port}'
+        (profile / 'config.yaml').write_text(json.dumps({
+            'gateway': {'multiplex_profiles': False},
+            'model': {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
+                      'base_url': model_origin + '/v1'},
+            'auxiliary': {'title_generation': {'enabled': False}},
+            'webapp': {'enabled': True, 'port': stock_port, 'public_url': origin},
+            'dashboard': {'basic_auth': {'username': 'fixture', 'password_hash': hashed,
+                                         'secret': secrets.token_hex(32)}},
+        }))
+        index = home / 'matrix.json'
+        index.write_text(json.dumps({'version': 2, 'chat_id': '-1003793107358', 'profile_id': str(profile),
+                                     'generated_at': time.time(), 'local': [],
+                                     'topics': [{'thread': 8, 'name': 'The Matrix / Fixture Matrix topic'}]}))
+        logs = []
+
+        def start(name, command, cwd):
+            log = home / f'{name}.log'
+            logs.append(log)
+            with log.open('wb') as stream:
+                process = subprocess.Popen(command, cwd=cwd, env=stock_env, stdout=stream, stderr=stream)
+
+            def stop():
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+            stack.callback(stop)
+            return process
+
+        stock = start('stock', [python, '-B', '-m', 'hermes_cli.main', 'gateway', 'run', '--no-supervise'], hermes)
+        proxy = start('proxy', [python, '-B', 'proxy.py', '--port', str(proxy_port), '--upstream-port',
+                                 str(stock_port), '--public-origin', origin, '--profile-home', str(profile),
+                                 '--topic-state', str(home / 'topics.sqlite'), '--matrix-index', str(index)], ROOT)
+        try:
+            deadline = time.monotonic() + 30
+            while True:
+                conn = HTTPConnection('127.0.0.1', proxy_port, timeout=1)
+                try:
+                    conn.request('GET', '/api/auth/me', headers={'Host': f'channels.localhost:{proxy_port}'})
+                    if conn.getresponse().status == 401:
+                        break
+                except OSError:
+                    pass
+                finally:
+                    conn.close()
+                if stock.poll() is not None or proxy.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError('Disposable stock Webapp did not start')
+                time.sleep(.1)
+            browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
+                           'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
+            subprocess.run(['node', f'e2e/{suite}.browser.mjs', device], cwd=ROOT,
+                           env=browser_env, timeout=150, check=True)
+        except BaseException:
+            for log in logs:
+                print(f'=== {log.name} ===\n{log.read_text(errors="replace")}', flush=True)
+            raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('hermes', type=Path, help='checkout of the pinned stock Hermes release with .venv installed')
+    parser.add_argument('--suite', choices=('all', 'native-timeline', 'accepted-history'), default='all')
+    parser.add_argument('--device', choices=('all', 'phone', 'desktop'), default='all')
+    parser.add_argument('--artifacts', type=Path, required=True, help='new directory for browser receipts and screenshots')
+    args = parser.parse_args()
+    hermes = args.hermes.resolve()
+    python = hermes / '.venv/bin/python'
+    revision = subprocess.check_output(['git', '-C', hermes, 'rev-parse', 'HEAD'], text=True).strip()
+    dirty = subprocess.check_output(['git', '-C', hermes, 'status', '--porcelain', '--untracked-files=no'], text=True)
+    if revision != HERMES_REVISION or dirty or not python.is_file() or not shutil.which('node'):
+        parser.error(f'Need Node and an unmodified stock Hermes {HERMES_REVISION} checkout with .venv installed')
+    artifacts = args.artifacts.resolve()
+    artifacts.mkdir(parents=True, exist_ok=False)
+    for suite in ('native-timeline', 'accepted-history') if args.suite == 'all' else (args.suite,):
+        for device in ('phone', 'desktop') if args.device == 'all' else (args.device,):
+            run_check(hermes, python, suite, device, artifacts)
+
+
+if __name__ == '__main__':
+    main()

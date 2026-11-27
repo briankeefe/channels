@@ -23,11 +23,11 @@ Open `http://127.0.0.1:8500/`. Sign in on Hermes's `/login` page. The default Ho
 - Images and videos use `/media/{images,videos}/<name>`. The proxy constructs a stock managed download or stream request within the configured generated-media tree; it does not open the media path locally. Video byte ranges pass through. No raw `/api/fs/*` or `/api/files/*` URL is published.
 - The UI attaches outputs from the producing turn, not arbitrary path mentions. Generated images need the matching successful image tool result and reply `MEDIA:` marker. A successful exact-turn `video_generate.video` result can supply a clip even when stock omits the marker. Media URLs are owner-scoped mutable names, **not** per-reply grants or immutable copies: playback needs the original generated file to remain available.
 
-## Image attachments
+## Chat attachments
 
-Use **Attach images** on phone or desktop. Select up to three PNG, JPEG, GIF or WebP images, at most 5 MiB each. Preview and remove them before sending. A caption is optional; for an image-only turn, stock supplies its normal model prompt. Draft images stay in this tab, scoped to the topic. Rejected uploads keep both caption and images. If admission is uncertain, check history before manually resuming; Channels does not resend. The transcript and **Files** show admitted images and verified assistant output, with preview and Jump. Files that Hermes removes may stop displaying.
+Use **Attach files** on phone or desktop to select up to three attachments. PNG, JPEG, GIF and WebP use the existing vision path (5 MiB each); videos and other files use Hermes file attachments (16 MiB each). A video file is available to Hermes tools, not automatically fed to a model as video. Preview images, remove any selection, and send with or without text. Upload failure preserves the draft.
 
-The proxy accepts same-origin binary POSTs only at `/media/uploads/<submission>/<caption-present>`. It validates size, MIME and magic before translating to stock `POST /api/chat/image-upload`, without caller filenames, paths or profile selectors. Stock authenticates the request with the owner's cookie. The WebSocket accepts only that submission's signed upload handles, not stock `attachments` paths; Channels checks the current topic fence before translating the handles into stock `prompt.submit` attachments. Stock commits and routes the images using the active model's normal vision configuration.
+The proxy accepts same-origin image POSTs at `/media/uploads/<submission>/<caption-present>`. It validates size, MIME and magic before translating to stock `POST /api/chat/image-upload`, without caller filenames, paths or profile selectors. Other files stream through `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`. The proxy signs the returned staging descriptor for that submission and redeems it with stock `file.attach` only after checking the current topic fence. Stock authenticates every upload and owns the staged bytes.
 
 On history reads, Channels recognizes stock user-row image references only for its own signed upload names, bound to the stock submission ID and content digest. `/media/inputs/…` maps those names only into `cache/documents/native-inputs` and uses the authenticated stock `/api/media` read, verifying the MIME and exact hash before streaming bytes back. No generic stock upload, media, or filesystem route is published. The proxy stores neither bytes nor messages; keep the existing `links.sqlite`, now including its image signing key, paired with its stock profile. Legacy retained layouts outside the stock media roots are not exposed. The existing exact-turn generated image/video checks and managed endpoints remain separate; assistant path mentions are not attachments.
 
@@ -42,6 +42,8 @@ Creating or opening a topic does not create an execution session. The first send
 `python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and only approved fallback samples. The private service refreshes its metadata input once a minute. A source outage stops new imports, not access to already-imported topics.
 
 Matrix-derived topics show only the native Channels conversation. The private service does not run or mount the Telegram history reader and serves no imported history over HTTP or WebSocket. The topic metadata publisher stays active. Removing the viewer does not delete stored records.
+
+`matrix_projection.py` publishes metadata only. Its former `--history` and `--history-counts` modes are no longer available.
 
 ## Release boundary
 
@@ -68,50 +70,51 @@ The picker uses stock `model.options` and per-admission `prompt.submit.model_ove
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
 
 Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Channels attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
+Links in assistant replies use the current palette, show the keyboard focus ring, and wrap long URLs on narrow screens. They open in a new tab. Under **App settings → Message links**, enable **Underline message links** to always underline them in this browser. The setting is off by default.
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, delete/restore and approval prompts are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
+Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. General reply downloads require a standalone `MEDIA:` line in a completed reply naming a file directly inside `$HERMES_HOME/cache/generated/files`. Channels verifies the persisted turn and returns an attachment-only download; it does not publish a general filesystem route. The old Runs queue, all-topic search, delete/restore and approval prompts are not wired.
 
 ### Scheduled results
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
 
-The topic list badge counts unread Hermes replies and scheduled results, including replies that finish while Channels is closed. It shows 1–9 or an unnumbered dot for 10 or more. Opening the topic in the foreground clears the badge once the latest unread message loads. Read state is shared across your signed-in devices. Only scheduled results send push alerts.
+The topic list badge counts unread Hermes replies and scheduled results, including replies that finish while Channels is closed. It shows 1–9 or an unnumbered dot for 10 or more. Opening the topic in the foreground clears the badge once the latest unread message loads. Read state is shared across your signed-in devices.
 
 Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
 
 #### Web Push
 
-With Web Push enabled on the server, opt in per device in **App settings → Notifications**. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). Alerts say only “New scheduled result”; tapping one scrolls to the exact result, or to the latest message if the result is no longer available. Disable notifications in that same Settings row or in your device settings. Telegram delivery and Hermes scheduling are unchanged.
+With Web Push enabled on the server, turn on **Scheduled results**, **New replies**, or both in **App settings → Notifications**. The switches are independent and apply only to this device. Existing preferences carry over. Your own messages never trigger alerts. Alert text is limited to “New message” or “New scheduled result.” A reply alert opens its topic; a scheduled alert scrolls to the result if it is still available. Turn off both switches or block notifications in your browser or device settings to stop all alerts.
 
-Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. The publisher emits session IDs, cron completion IDs, and timestamps, never result text. The sender checks exact Channels bindings, skips pre-subscription events, and expires events after 15 minutes. A prolonged outage or busy profile can skip alerts; the Hermes timeline remains authoritative.
+Web Push works without an open Channels tab on supported browsers. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). The browser and OS control delivery, including after the browser quits, while the device is offline, and in Focus or battery-saving modes. This is best-effort, not a delivery guarantee. Telegram delivery and Hermes scheduling are unchanged.
+
+Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. It uses the publisher’s existing metadata-only activity projection, checks exact Channels bindings, skips activity before opt-in, and expires events after 15 minutes. The publisher and sender poll independently, so alerts can lag the timeline; a prolonged outage or busy profile can skip alerts.
 
 Run `python -m unittest test_channels_push` in the proxy environment for the projection and delivery regression.
 
 ## Rendered UI regression
 
-The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). Run [the browser test](native-timeline.browser.mjs) against the disposable stock fixture, not the live service. From this checkout in the Channels workspace, with the fixture tools and stock install present:
+The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). The [runner](e2e/run.py) starts a disposable, password-gated stock Hermes on loopback, with a fresh profile and SQLite registry per check. It uses synthetic topics and a local deterministic model, with no production URL or credentials.
 
 ```sh
-for device in phone desktop; do
-  env -i HOME="$PWD" PATH=/usr/local/bin:/usr/bin:/bin \
-    /opt/hermes/.venv/bin/python -IBu ../proof/native_timeline_acceptance.py \
-    "$device" . || exit
-done
+# Linux, Python 3.11+, Node 22+, npm and uv. Use a separate stock checkout.
+git clone --branch v0.23.4 --depth 1 https://github.com/NousResearch/hermes-agent.git /tmp/channels-e2e-hermes
+uv sync --project /tmp/channels-e2e-hermes --locked --extra web --extra sms  # sms supplies the proxy's aiohttp dependency
+
+export PLAYWRIGHT_BROWSERS_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/channels-e2e-playwright"
+npm --prefix e2e ci
+npm --prefix e2e exec -- playwright install --only-shell chromium
+python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner supplies local Chromium and Playwright, uses stock password sign-in, seeds only synthetic records, and removes each fixture profile. Each run prints the receipt path.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. The default command yields four JSON receipts and screenshots, one set per suite and device. Use `--suite native-timeline|accepted-history` or `--device phone|desktop` to narrow a run.
+
+- [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
+- [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
+
+On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 
 Run `node reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`; optionally set `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The test creates synthetic topics and verifies both cold-start and in-conversation recovery on phone and desktop.
 
 For image or attachment-control changes, run `../proof/paperclip_measure.py . phone` and `../proof/paperclip_measure.py . desktop` with the same stock venv and clean environment. The fixture measures the paperclip’s painted bounds and keyboard target; it also checks the actual model image parts, stock tool output, exact inline bytes and reload, upload refusal and draft recovery.
-
-The [delivery regression](accepted-history.browser.mjs) uses the same stock password sign-in and reads exact terminal receipt and transcript IDs independently. It withholds notifications and transcript rows or drops one admission acknowledgment at the browser boundary. Run it for phone and desktop against a candidate:
-
-```sh
-for device in phone desktop; do
-  env -i HOME="$PWD" PATH=/usr/local/bin:/usr/bin:/bin \
-    /opt/hermes/.venv/bin/python -IBu ../proof/accepted_history_acceptance.py \
-    "$device" candidate . accepted-history.browser.mjs || exit
-done
-```
 

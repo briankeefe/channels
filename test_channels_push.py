@@ -13,7 +13,7 @@ from py_vapid import Vapid
 from requests import Response
 
 from channels_push import Push
-from matrix_projection import _cron_notes
+from matrix_projection import _cron_notes, _reply_activity
 from proxy import ChannelSocket, Topics
 
 
@@ -22,31 +22,53 @@ def encode(data):
 
 
 class PushTest(IsolatedAsyncioTestCase):
-    async def test_cron_note_is_delivered_once_to_enabled_device(self):
+    async def test_cron_and_opted_in_replies_are_delivered_once(self):
         db = sqlite3.connect(':memory:')
         self.addCleanup(db.close)
         db.executescript('''CREATE TABLE segments(topic, segment);
             CREATE TABLE topics(id);
-            CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id, timestamp, display_kind, display_metadata);''')
-        matrix = SimpleNamespace(refresh=lambda: True, cron=[])
+            CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id, timestamp, display_kind, display_metadata,
+                role, active, tool_calls, content);
+            CREATE TABLE push_devices(id TEXT PRIMARY KEY, data TEXT NOT NULL, started REAL NOT NULL);''')
+        matrix = SimpleNamespace(refresh=lambda: True, cron=[], replies=[])
         vapid = Vapid()
         vapid.generate_keys()
         secret = encode(vapid.private_key.private_numbers().private_value.to_bytes(32, 'big'))
-        push = Push(SimpleNamespace(db=db, matrix=matrix), {'private_key': secret, 'subject': 'mailto:test@example.org'})
+        config = {'private_key': secret, 'subject': 'mailto:test@example.org'}
+        push = Push(SimpleNamespace(db=db, matrix=matrix), config)
         keys = {'auth': encode(b'x'*16), 'p256dh': encode(vapid.public_key.public_bytes(
             serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))}
-        enabled = {'action': 'enable', 'endpoint': 'https://fcm.googleapis.com/fcm/send/proof', 'keys': keys}
+        enabled = {'action': 'set', 'kind': 'scheduled', 'enabled': True,
+                   'endpoint': 'https://fcm.googleapis.com/fcm/send/proof', 'keys': keys}
         with self.assertRaises(ValueError):
             push.status({**enabled, 'endpoint': 'https://fcm.googleapis.com@127.0.0.1/private'})
-        push.status(enabled)
+        self.assertEqual(push.status(enabled), {'scheduled': True, 'replies': False})
+        scheduled_only = {**enabled, 'endpoint': enabled['endpoint'] + '-scheduled'}
+        push.status(scheduled_only)
         topic, session, hidden = 'topic-'+'a'*32, 'local-'+'b'*64, 'local-'+'c'*64
+        db.execute('INSERT INTO topics VALUES (?)', (topic,))
         db.execute('INSERT INTO segments VALUES (?,?)', (topic, session))
         for i, sid, producer, offset in ((1, session, 'cron', 0), (2, hidden, 'cron', 0),
                                           (3, session, 'delegation', 0), (4, session, 'cron', 5)):
-            db.execute('INSERT INTO messages VALUES (?,?,?,?,?)', (i, sid, time.time()-offset, 'internal_notification',
+            db.execute('INSERT INTO messages VALUES (?,?,?,?,?,NULL,NULL,NULL,NULL)', (i, sid, time.time()-offset, 'internal_notification',
                 json.dumps({'completion_note': [json.dumps([producer, sid, 'x'], separators=(',', ':'))],
                             'completion_admission': f'{i:032x}'})))
+        reply = {**enabled, 'kind': 'replies'}
+        before = time.time()
+        self.assertEqual(push.status(reply), {'scheduled': True, 'replies': True})
+        replies_only = {**reply, 'endpoint': enabled['endpoint'] + '-replies'}
+        self.assertEqual(push.status(replies_only), {'scheduled': False, 'replies': True})
+        for i, sid, role, active, stamp in (
+                (5, session, 'assistant', 1, before), (6, session, 'user', 1, time.time()),
+                (7, session, 'assistant', 0, time.time()), (8, hidden, 'assistant', 1, time.time()),
+                (9, session, 'assistant', 1, time.time())):
+            db.execute('INSERT INTO messages VALUES (?,?,?,NULL,NULL,?,?,NULL,?)',
+                       (i, sid, stamp, role, active, 'Private fixture text'))
+        # Repeating the preference request or restarting the proxy does not move the cutoff.
+        push.status(reply)
+        push = Push(push.topics, config)
         matrix.cron = _cron_notes(db)
+        matrix.replies = _reply_activity(db, before-10)
         sent = []
 
         def provider(_adapter, request, **_kwargs):
@@ -58,13 +80,42 @@ class PushTest(IsolatedAsyncioTestCase):
         with patch('requests.adapters.HTTPAdapter.send', provider):
             await push.dispatch()
             await push.dispatch()
-            self.assertEqual(len(sent), 1)
-            self.assertEqual(sent[0].url, enabled['endpoint'])
-            self.assertEqual(sent[0].headers['Content-Encoding'], 'aes128gcm')
-            self.assertNotIn(topic.encode(), sent[0].body)
-            push.status({'action': 'disable', 'endpoint': enabled['endpoint']})
+            self.assertCountEqual([r.url for r in sent],
+                                  [enabled['endpoint']] * 2 + [scheduled_only['endpoint'], replies_only['endpoint']])
+            self.assertTrue(all(r.headers['Content-Encoding'] == 'aes128gcm' for r in sent))
+            self.assertTrue(all(topic.encode() not in r.body and b'Private fixture text' not in r.body for r in sent))
+            self.assertCountEqual([e for e, in db.execute('SELECT event FROM push_sent')],
+                                  [f'{1:032x}', f'{1:032x}', 'reply:9', 'reply:9'])
+            self.assertEqual(push.status({**replies_only, 'enabled': False}), {'scheduled': False, 'replies': False})
+            self.assertEqual(push.status({**reply, 'enabled': False}), {'scheduled': True, 'replies': False})
+            matrix.replies.insert(0, (session, 'reply:10', time.time()))
             await push.dispatch()
-            self.assertEqual(len(sent), 1)
+            push.status(reply)
+            await push.dispatch()
+            self.assertEqual(len(sent), 4)
+            self.assertEqual(push.status({**enabled, 'enabled': False}), {'scheduled': False, 'replies': True})
+            matrix.cron.insert(0, (session, f'{9:032x}', time.time()))
+            await push.dispatch()
+            self.assertEqual([r.url for r in sent[4:]], [scheduled_only['endpoint']])
+            push.status(enabled)
+            await push.dispatch()
+            self.assertEqual(len(sent), 5)
+            matrix.replies.insert(0, (session, 'reply:11', time.time()))
+            matrix.cron.insert(0, (session, f'{10:032x}', time.time()))
+            push.status({**enabled, 'enabled': False})
+            self.assertEqual(push.status({**reply, 'enabled': False}), {'scheduled': False, 'replies': False})
+            await push.dispatch()
+            self.assertEqual([r.url for r in sent[5:]], [scheduled_only['endpoint']])
+
+        # The previous release can still remove and subscribe devices on rollback.
+        push.status({**scheduled_only, 'kind': 'replies'})
+        device, data, started = db.execute('''SELECT d.id,d.data,r.started
+            FROM push_devices d JOIN push_reply_devices r ON r.device=d.id''').fetchone()
+        with db:
+            db.execute('DELETE FROM push_devices WHERE id=?', (device,))
+            db.execute('INSERT INTO push_devices VALUES (?,?,?)', (device, data, started+1))
+        push = Push(push.topics, config)
+        self.assertEqual(push.status({**scheduled_only, 'action': 'status'}), {'scheduled': True, 'replies': False})
 
     async def test_unread_counts_mixed_batches_without_recounting_or_stale_clears(self):
         with TemporaryDirectory() as path:

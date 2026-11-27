@@ -15,10 +15,11 @@ import time
 import sys
 import unicodedata
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
-from aiohttp import (ClientError, ClientSession, ClientTimeout, DummyCookieJar, TraceConfig,
-                     WSServerHandshakeError, WSMsgType, web)
+from aiohttp import (ClientError, ClientSession, ClientTimeout, DummyCookieJar, MultipartWriter,
+                     TraceConfig, WSServerHandshakeError, WSMsgType, web)
+from aiohttp.payload import AsyncIterablePayload
 from multidict import CIMultiDict
 
 ROOT = Path(__file__).resolve().parent
@@ -48,6 +49,10 @@ CHANNEL_IMAGE = rf'dashboard_[0-9]{{8}}_[0-9]{{6}}_[a-f0-9]{{8}}_channels_([01])
 STAGED_IMAGE = re.compile(rf'([01])/({CHANNEL_IMAGE})/({DIGEST})')
 IMAGE_UPLOAD = re.compile(rf'/media/uploads/({SUBMISSION})/([01])')
 IMAGE_INPUT = re.compile(rf'/media/inputs/({SUBMISSION})/({DIGEST})/({CHANNEL_IMAGE})')
+FILE_BYTES = 16 << 20
+FILE_UPLOAD = re.compile(rf'/media/file-uploads/({SUBMISSION})')
+FILE_OUTPUT = re.compile(rf'/media/outputs/({DIGEST})/([^/]+)')
+STOCK_UPLOAD = re.compile(r'web-[a-f0-9]{16}-[A-Za-z0-9_.-]{1,120}')
 VISION_NOTE = re.compile(r"\[The user sent an image(?:~ Here's what I can see| but I couldn't quite see it|"
                          r" but something went wrong)[\s\S]*?image_url: ([^\r\n\]]+?)(?: ~)?\](?:\n\n|\Z)")
 IMAGE_HEADERS = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
@@ -64,7 +69,7 @@ RPC = {
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
     'session.transcript': {'session_id', 'order', 'limit', 'cursor'},
-    'prompt.submit': {'topic_id', 'expected_target', 'session_id', 'text', 'submission_id', 'images'},
+    'prompt.submit': {'topic_id', 'expected_target', 'session_id', 'text', 'submission_id', 'images', 'files'},
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
     'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
     'topic.history': {'session_id'},
@@ -96,6 +101,10 @@ def valid_label(text, limit):
     return (isinstance(text, str) and 0 < len(text) <= limit and bool(text.strip())
             and not any(unicodedata.category(c) in ('Cc', 'Cs') or unicodedata.bidirectional(c) in
                         ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI') for c in text))
+
+
+def valid_file_name(name):
+    return valid_label(name, 160) and name not in ('.', '..') and '/' not in name and '\\' not in name
 
 def scheduled_jobs(raw, topics):
     from datetime import datetime
@@ -249,6 +258,83 @@ class ImageAttachments:
                 raise Refusal('invalid_images')
             attachments.append({'path': str(self.profile / STAGING[int(layout)] / name), 'mime': IMAGE_TYPES[ext]})
         return attachments
+
+    async def upload_file(self, req, client, upstream, headers, submission):
+        length = req.content_length
+        name = unquote(req.headers.get('X-Attachment-Name', ''))
+        if not valid_file_name(name):
+            raise web.HTTPBadRequest()
+        if not length or 'Content-Encoding' in req.headers:
+            raise web.HTTPBadRequest()
+        if length > FILE_BYTES:
+            raise web.HTTPRequestEntityTooLarge(max_size=FILE_BYTES, actual_size=length)
+        # Stock owns the upload spool. Forward only one bounded part, never the browser's multipart fields.
+        body = MultipartWriter('form-data')
+        part = body.append_payload(AsyncIterablePayload(req.content.iter_chunked(64 << 10)))
+        stock_name = re.sub(r'[^A-Za-z0-9_.-]', '-', name)
+        part.set_content_disposition('form-data', name='file', filename=stock_name)
+        headers = CIMultiDict(headers)
+        headers.popall('Content-Type', None)
+        async with client.post(upstream + '/api/chat/file-upload', headers=headers, data=body,
+                               allow_redirects=False, timeout=ClientTimeout(total=55)) as stock:
+            if stock.status in (400, 401, 403, 413, 415):
+                return web.Response(status=stock.status, headers=IMAGE_HEADERS)
+            if stock.status != 200:
+                raise web.HTTPBadGateway()
+            result = await stock.json()
+        staged = result.get('staged_upload') if isinstance(result, dict) else None
+        if (not isinstance(staged, dict) or staged.keys() != {'path', 'profile_home', 'install_id'}
+                or staged['profile_home'] != str(self.profile)
+                or not valid_label(staged['install_id'], 128) or not isinstance(staged['path'], str)):
+            raise web.HTTPBadGateway()
+        path = Path(staged['path'])
+        if path.parent != self.profile / 'uploads' or not STOCK_UPLOAD.fullmatch(path.name) or result.get('size') != length:
+            raise web.HTTPBadGateway()
+        value = base64.urlsafe_b64encode(json.dumps([staged, name], ensure_ascii=True).encode()).decode()
+        return web.json_response({'upload': value + '.' + self.sign(f'file-stage:{submission}:{value}')},
+                                 headers=IMAGE_HEADERS)
+
+    def file_admission(self, uploads, submission, remaining):
+        if (not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission) or
+                not isinstance(uploads, list) or not 1 <= len(uploads) <= remaining):
+            raise Refusal('invalid_files')
+        files = []
+        for token in uploads:
+            if not isinstance(token, str) or not re.fullmatch(rf'[A-Za-z0-9_=-]{{1,4096}}\.{DIGEST}', token):
+                raise Refusal('invalid_files')
+            value, mac = token.split('.')
+            if not hmac.compare_digest(mac, self.sign(f'file-stage:{submission}:{value}')):
+                raise Refusal('invalid_files')
+            staged, name = json.loads(base64.urlsafe_b64decode(value))
+            files.append((staged, name))
+        return files
+
+    def output_files(self, receipt, session, admission):
+        result = receipt.get('result')
+        reference = receipt.get('ref')
+        if (receipt.get('status') != 'terminal' or receipt.get('outcome') != 'completed' or
+                receipt.get('admission_id') != admission or not isinstance(reference, dict) or
+                reference.get('session_id') != session or reference.get('profile_id') != str(self.profile) or
+                not isinstance(result, dict) or result.get('session_id') != session):
+            return
+        proof, reply = result.get('persisted_turn'), result.get('final_response')
+        if not isinstance(proof, dict) or proof.get('complete') is not True or not isinstance(reply, str):
+            return
+        user, final, rows = proof.get('user_row_id'), proof.get('final_assistant_row_id'), proof.get('row_ids')
+        if (type(user) is not int or type(final) is not int or min(user, final) < 1 or user == final
+                or not isinstance(rows, list) or user not in rows or final not in rows):
+            return
+        prefix = str(self.profile / 'cache/generated/files') + '/'
+        files = {}
+        for match in re.finditer(r'^MEDIA:[ \t]*([^\r\n]+)', reply, re.M):
+            path = match[1].rstrip()
+            if path.startswith(prefix) and valid_file_name(name := path[len(prefix):]):
+                encoded = quote(name, safe='')
+                files[name] = {'name': name, 'type': 'application/octet-stream',
+                               'url': f'/media/outputs/{self.sign(f"output:{encoded}")}/{encoded}'}
+                if len(files) == 32:
+                    break
+        result['channel_files'] = list(files.values())
 
     async def upload(self, req, client, upstream, headers, submission, caption):
         mime = req.headers.get('Content-Type')
@@ -488,6 +574,10 @@ class Topics:
             CREATE TABLE IF NOT EXISTS topic_instructions (topic TEXT PRIMARY KEY, text TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS topic_models (
                 topic TEXT PRIMARY KEY, family TEXT NOT NULL, effort TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS file_inputs (
+                session TEXT NOT NULL, submission TEXT NOT NULL, refs TEXT NOT NULL,
+                PRIMARY KEY(session, submission)
             );
             CREATE TABLE IF NOT EXISTS topics (
                 id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, name_source TEXT NOT NULL,
@@ -784,10 +874,31 @@ class ChannelSocket:
                     if 'images' in params:
                         params['attachments'] = topics.images.admission(params.pop('images'),
                             params.get('submission_id'), '1' if text.strip() else '0')
+                    uploads = (topics.images.file_admission(params.pop('files'), params.get('submission_id'),
+                               IMAGE_LIMIT - len(params.get('attachments', ()))) if 'files' in params else ())
+                    refs = {}
+                    for staged, name in uploads:
+                        try:
+                            attached = await self.call('file.attach', {'session_id': sid, 'name': name,
+                                                      'staged_upload': staged})
+                        except Refusal:
+                            raise Refusal('invalid_files') from None
+                        ref = attached.get('ref_text')
+                        if attached.get('attached') is not True or not isinstance(ref, str) or not ref.startswith('@file:') or '\n' in ref or '\r' in ref:
+                            raise Refusal('invalid_files')
+                        refs[ref] = name
                     instructions = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
-                    if instructions and (text.strip() or params.get('attachments')):
-                        message = text if text.strip() else 'Please look at the attached image(s).'
-                        params['text'] = f'Topic instructions:\n{instructions[0]}\n\nMessage:\n{message}'
+                    if instructions and (text.strip() or uploads or params.get('attachments')):
+                        message = text if text.strip() else (
+                            'Please review the attached files.' if uploads else 'Please look at the attached image(s).')
+                        text = f'Topic instructions:\n{instructions[0]}\n\nMessage:\n{message}'
+                    if refs:
+                        text = '\n\n'.join(part for part in ('\n'.join(refs), text) if part)
+                    params['text'] = text
+                    if refs:
+                        with db:
+                            db.execute('INSERT OR IGNORE INTO file_inputs VALUES (?,?,?)',
+                                       (sid, params['submission_id'], json.dumps(refs)))
                 result = await self.call(method, params)
                 if method == 'prompt.submit':
                     with db:
@@ -850,7 +961,7 @@ class ChannelSocket:
             payload = params.get('payload')
             op = params.get('operation')
             if not isinstance(payload, dict) or not (
-                op == 'rename' and payload.keys() == {'title'} and isinstance(payload['title'], str)
+                op == 'rename' and payload.keys() == {'title'} and valid_label(payload['title'], 100)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
                 or op == 'model' and valid_model_settings(payload)
                 or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
@@ -858,8 +969,6 @@ class ChannelSocket:
                     (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))
                     for value in payload.values())
             ):
-                raise Refusal('invalid_params')
-            if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
                 raise Refusal('invalid_params')
         if method == 'topic.read':
             event = params.get('event')
@@ -884,6 +993,26 @@ class ChannelSocket:
             raise Refusal('binding_changed')
         if method == 'session.transcript':
             self.topics.images.project(result)
+            for row in result['rows']:
+                row.pop('channel_file_names', None)
+                if row.get('role') != 'user' or row.get('row_kind') != 'message' or row.get('truncated'):
+                    continue
+                metadata = row.get('display_metadata')
+                submission = metadata.get('submission_id') if isinstance(metadata, dict) else None
+                if not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission):
+                    continue
+                files = self.topics.db.execute('SELECT refs FROM file_inputs WHERE session=? AND submission=?',
+                                              (sid, submission)).fetchone()
+                if files and isinstance(row.get('text'), str):
+                    refs = json.loads(files[0])
+                    row['channel_file_names'] = list(refs.values())
+                    prefix = '\n'.join(refs)
+                    if row['text'] == prefix:
+                        row['text'] = ''
+                    elif row['text'].startswith(prefix + '\n\n'):
+                        row['text'] = row['text'][len(prefix) + 2:]
+        if method == 'prompt.receipt':
+            self.topics.images.output_files(result, sid, params.get('admission_id'))
         return result
 
     async def reply(self, frame):
@@ -1018,10 +1147,20 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                     return await notifications.handle(req)
                 if req.method == 'POST' and (upload := IMAGE_UPLOAD.fullmatch(path)):
                     return await topics.images.upload(req, client, upstream, headers, *upload.groups())
+                if req.method == 'POST' and (upload := FILE_UPLOAD.fullmatch(path)):
+                    return await topics.images.upload_file(req, client, upstream, headers, upload[1])
                 if req.method == 'GET' and (image := IMAGE_INPUT.fullmatch(path)):
                     return await topics.images.read(client, upstream, headers, *image.groups())
             match = MEDIA.fullmatch(path)
-            if match and req.method in ('GET', 'HEAD') and not params:
+            output = FILE_OUTPUT.fullmatch(unquote(path))
+            if output and req.method in ('GET', 'HEAD') and not params:
+                mac, name = output.groups()
+                if not valid_file_name(name) or not hmac.compare_digest(
+                        mac, topics.images.sign(f'output:{quote(name, safe="")}')):
+                    raise web.HTTPNotFound()
+                path = '/api/files/download'
+                params = {'path': str(profile_home / 'cache/generated/files' / name)}
+            elif match and req.method in ('GET', 'HEAD') and not params:
                 images, image, videos, video = match.groups()
                 path = '/api/files/download' if image else '/api/files/stream'
                 params = {'path': str(profile_home / 'cache/generated' / (images or videos) / (image or video))}
@@ -1035,6 +1174,9 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                 outgoing = select_headers(stock.headers, RESPONSE_HEADERS)
                 outgoing.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
                                  'X-Content-Type-Options': 'nosniff'})
+                if output and stock.status in (200, 206):
+                    outgoing['Content-Type'] = 'application/octet-stream'
+                    outgoing['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(output[2], safe='')}"
                 response = web.StreamResponse(status=stock.status, headers=outgoing)
                 await response.prepare(req)
                 async for chunk in stock.content.iter_chunked(64 << 10):

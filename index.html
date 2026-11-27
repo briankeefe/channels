@@ -77,13 +77,13 @@
             <button id="resume-sending" class="connection-action" type="button" hidden>Resume sending</button>
             <button id="review-draft" class="connection-action" type="button" hidden>Use draft in this context</button>
           </div>
-          <div id="draft-images" hidden aria-label="Selected images"></div>
+          <div id="draft-images" hidden aria-label="Selected attachments"></div>
           <div class="compose-box">
             <span id="typing-indicator" aria-hidden="true" hidden><span></span><span></span><span></span></span>
-            <input id="image-picker" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-            <button id="add-image" type="button" aria-label="Attach images" title="Attach images" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
+            <input id="image-picker" type="file" multiple hidden>
+            <button id="add-image" type="button" aria-label="Attach files" title="Attach files" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
             <textarea id="draft" rows="1" aria-label="Message" placeholder="Message this channel…" enterkeyhint="send" disabled></textarea>
-            <button id="send" class="square" type="submit" disabled><span>Send</span></button>
+            <button id="send" class="square" type="submit" aria-label="Send" title="Send" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
           </div>
         </div>
       </form>
@@ -178,9 +178,9 @@
         <label for="topic-name">Channel name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
       </div>
       <p id="topic-error" role="status"></p>
-      <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" disabled>Create topic</button></div>
     </form>
   </div>
+  <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" form="topic-form" disabled>Create topic</button></div>
 </dialog>
 <dialog id="options" aria-labelledby="app-title" closedby="closerequest">
   <section id="app-settings" class="settings-page" aria-labelledby="app-title">
@@ -204,9 +204,17 @@
       <section class="settings-row"><div><h3>Appearance</h3><p>Choose the palette for every channel in this browser.</p></div>
         <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
       </section>
-      <section class="settings-row" id="notifications" hidden>
-        <div><h3>Notifications</h3><p>Get an alert for new scheduled results on this device. Report text stays off the lock screen.</p></div>
-        <div><button type="button" id="notification-toggle" disabled>Enable notifications</button><p id="notification-status" role="status"></p></div>
+      <section class="settings-row">
+        <div><h3>Message links</h3></div>
+        <div><label class="message-link-option"><input type="checkbox" id="underline-message-links"> Underline message links</label></div>
+      </section>
+      <section class="settings-row" id="notifications" aria-labelledby="notifications-title" hidden>
+        <div class="notification-heading"><h3 id="notifications-title">Notifications</h3><p id="notification-note">Alerts don’t include message or report text.</p></div>
+        <span id="notification-scheduled-label" class="notification-label">Scheduled results</span>
+        <button type="button" class="notification-switch" role="switch" data-kind="scheduled" aria-checked="false" aria-labelledby="notification-scheduled-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
+        <span id="notification-replies-label" class="notification-label">New replies</span>
+        <button type="button" class="notification-switch" role="switch" data-kind="replies" aria-checked="false" aria-labelledby="notification-replies-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
+        <p id="notification-status" role="status"></p>
       </section>
       <section class="settings-row">
         <div><h3>Scheduled jobs</h3><p>Read-only. Manage jobs in Hermes.</p></div>
@@ -216,9 +224,9 @@
           <ul id="scheduled-jobs-list"></ul>
         </details></div>
       </section>
-      <section class="settings-row" id="account" hidden><div><h3>Account</h3><p>Your workspace session.</p></div>
-        <div><strong>Signed-in account</strong><form action="/auth/logout" method="post"><button type="submit">Sign out</button></form></div>
-      </section>
+      <form class="settings-row" id="account" action="/auth/logout" method="post" hidden>
+        <button type="submit">Sign out</button>
+      </form>
     </div></div>
   </section>
   <div id="app-settings-toast" role="status"></div>
