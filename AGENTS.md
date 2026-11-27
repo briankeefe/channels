@@ -16,6 +16,6 @@ For every UI change, capture and save screenshots of the changed states from the
 
 ## Handoff
 
-After verification, commit only the changes for your task and push your branch to `origin` before handing off, unless the owner asks you to keep the work local. Report the branch, commit SHA, and verification results. If the push fails, say so.
+After verification, commit only the task changes, push the release branch to `origin`, then fast-forward pull that same branch with `git pull --ff-only origin <branch>`. Always deploy that exact pulled commit to the owner's private Poseidon tailnet app on port 8451 and verify it live before handing off. If the pull changed the candidate, re-verify it before deploying. No separate rollout approval is needed. Skip only if the owner explicitly asks to keep the work local or not to deploy, or a safety or verification check blocks the rollout. Report the branch, commit SHA, and live verification or blocker.
 
-Use `main` as the normal review target. Do not force-push, push unrelated commits, push or merge directly to `main`, or deploy without explicit approval. The tip of `main` is not proof of what is live.
+Use `main` as the normal review target, not a prerequisite for a private Poseidon rollout. Never force-push, push unrelated changes, or push or merge directly to `main`. Before deploying, identify the active release, preserve its live changes in the candidate, and establish rollback to it. Other deployment targets still require explicit approval. The tip of `main` is not proof of what is live.
