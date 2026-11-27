@@ -22,7 +22,7 @@ await run('native-timeline', async ({page, screenshot}) => {
   const dots = page.locator('#typing-indicator');
   const send = button(page, 'Send');
   const actions = button(page, 'Topic actions');
-  const attach = button(page, 'Attach images');
+  const attach = button(page, 'Attach files');
   assert.equal(await page.getByRole('article').count(), 0, 'Matrix topic opens with only its native history');
   assert.equal(await dots.isVisible(), false);
   const target = await attach.boundingBox();
@@ -52,8 +52,9 @@ await run('native-timeline', async ({page, screenshot}) => {
   assert.ok(continued, 'The timeline must follow a stock cursor to include older rows');
 
   await actions.click();
+  await button(page, 'Topic settings').click();
   await button(page, 'Start fresh').click();
-  await page.getByRole('dialog', {name: 'Start fresh?'}).getByRole('button', {name: 'Start fresh', exact: true}).click();
+  await button(page, 'Confirm start fresh').click();
   const separator = page.getByRole('separator', {name: 'Fresh context'});
   await separator.waitFor();
   await status(page, 'Ready');
