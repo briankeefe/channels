@@ -615,17 +615,17 @@ function renderEfforts(picker, selected = '') {
   effort.value = selected;
 }
 
-function familyCard(field, label, id, selected, disabled = false, name = label) {
+function familyCard(field, label, id, selected, disabled = false, name = label, mark = '↳') {
   const card = document.createElement('label');
   card.className = 'family-card';
   const input = document.createElement('input');
   Object.assign(input, {type: 'radio', name: field.id, value: id, checked: id === selected, disabled});
   input.setAttribute('aria-label', name);
-  const check = document.createElement('span');
-  check.className = 'family-card-check';
-  check.setAttribute('aria-hidden', 'true');
-  check.textContent = '✓';
-  card.append(input, label, check);
+  const sample = document.createElement('span');
+  sample.className = 'family-sample';
+  sample.setAttribute('aria-hidden', 'true');
+  sample.textContent = mark;
+  card.append(input, sample, label);
   return card;
 }
 
@@ -637,10 +637,11 @@ function renderModel(picker, value) {
   const showProvider = new Set(families.map(choice => choice.brand)).size > 1;
   for (const choice of families) {
     const name = `${choice.brand} ${choice.label}`;
-    field.append(familyCard(field, showProvider ? name : choice.label, choice.id, family, false, name));
+    field.append(familyCard(field, showProvider ? name : choice.label, choice.id, family, false, name,
+      choice.label.slice(0, 3).toUpperCase()));
   }
   if (family && !families.some(choice => choice.id === family)) {
-    field.append(familyCard(field, 'Saved family unavailable', family, family, true));
+    field.append(familyCard(field, 'Saved family unavailable', family, family, true, undefined, '×'));
   }
   renderEfforts(picker, effort);
 }
