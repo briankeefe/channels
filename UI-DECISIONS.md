@@ -26,14 +26,19 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with their distinct typography. Make the author role available to assistive technology on every message.
 - Render Markdown in assistant replies, not in user messages. Keep raw HTML inert and render Markdown images as alt text; only verified attachments may display media.
+- Keep assistant prose in Newsreader. Structured Markdown gets a sans-serif title, accent section labels, labeled code blocks with Copy, and gridless tables that honor Markdown alignment. Wide code blocks and tables scroll within the reply, not the conversation.
+- Keep short-value table columns on one line and let descriptive columns wrap. If they cannot fit together, scroll the table rather than splitting words or values.
+- While a tool is running, show an accent dot and a plain activity label in the timeline. After the turn ends, replace it with a flat, collapsed tool list above the reply; show no activity row for a turn without calls. Never display raw arguments or tool outputs.
+- Active tool text can carry a gentle wave of the current palette accent. Keep the dot steady, settled activity still, and disable the wave for reduced motion.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
 - Show Channels image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
 
-- During a reply, show only three dots above the draft for progress. Idle and settled states have no visible routine status. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
+- During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer. Keep the normal send control in place during a reply.
+- Use an upward arrow for Send, with a 44 × 44 CSS px target and the accessible name **Send**.
 - The attachment picker is separate from the dots overlay. Preview images and list other selected files by name; every attachment can be removed before sending. Text is optional. Keep attachments and caption on failure, without an automatic resend.
 - Center the paperclip’s painted stroke in the 44 × 44 CSS px **Attach files** button; do not move or resize the hit target.
 - A verified admission may reach the browser before the turn reaches history. Keep that gap quiet while checking history a bounded number of times; a still-missing accepted turn and an unconfirmed submission are distinct actionable states. Only the exact submission ID on a user row resolves either automatically. Reconnect and **Resume sending** never resend; a definite non-submission keeps the draft.
