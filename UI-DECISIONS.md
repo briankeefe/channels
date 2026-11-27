@@ -34,6 +34,6 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - During a reply, show only three dots above the draft for progress. Idle and settled states have no visible routine status. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer. Keep the normal send control in place during a reply.
-- The image picker is a separate control, not part of the dots overlay. Preview and remove images before send; text is optional. Keep the selected images and caption on failure, without an automatic resend.
-- Center the paperclip’s painted stroke, not just its SVG box, in the 44 × 44 CSS px **Attach images** button. Adjust the glyph’s viewBox without moving or resizing the hit target.
+- The attachment picker is separate from the dots overlay. Preview images and list other selected files by name; every attachment can be removed before sending. Text is optional. Keep attachments and caption on failure, without an automatic resend.
+- Center the paperclip’s painted stroke in the 44 × 44 CSS px **Attach files** button; do not move or resize the hit target.
 - A verified admission may reach the browser before the turn reaches history. Keep that gap quiet while checking history a bounded number of times; a still-missing accepted turn and an unconfirmed submission are distinct actionable states. Only the exact submission ID on a user row resolves either automatically. Reconnect and **Resume sending** never resend; a definite non-submission keeps the draft.
