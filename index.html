@@ -181,9 +181,11 @@
         <div><label class="message-link-option"><input type="checkbox" id="underline-message-links"> Underline message links</label></div>
       </section>
       <section class="settings-row" id="notifications" aria-labelledby="notifications-title" hidden>
-        <div><h3 id="notifications-title">Notifications</h3><p id="notification-note">Get alerts for scheduled results and optionally for replies. Alerts don’t include message or report text.</p></div>
-        <button type="button" id="notification-toggle" role="switch" aria-checked="false" aria-labelledby="notifications-title" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
-        <label id="notification-message-option" hidden><input id="notification-messages" type="checkbox" disabled> Also notify me about new replies</label>
+        <div class="notification-heading"><h3 id="notifications-title">Notifications</h3><p id="notification-note">Alerts don’t include message or report text.</p></div>
+        <span id="notification-scheduled-label" class="notification-label">Scheduled results</span>
+        <button type="button" class="notification-switch" role="switch" data-kind="scheduled" aria-checked="false" aria-labelledby="notification-scheduled-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
+        <span id="notification-replies-label" class="notification-label">New replies</span>
+        <button type="button" class="notification-switch" role="switch" data-kind="replies" aria-checked="false" aria-labelledby="notification-replies-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
         <p id="notification-status" role="status"></p>
       </section>
       <section class="settings-row">

@@ -78,7 +78,7 @@ Open **App settings → View scheduled jobs** to see this Hermes profile’s job
 
 #### Web Push
 
-With Web Push enabled on the server, turn on the **Notifications** switch in **App settings** to subscribe this device to scheduled results. Check **Also notify me about new replies** to get regular Hermes reply alerts. Existing subscriptions remain scheduled-only until you opt in. Your own messages never trigger alerts. Alert text is limited to “New message” or “New scheduled result.” A reply alert opens its topic; a scheduled alert scrolls to the result if it is still available. Disable either preference in Settings or block all alerts in your browser or device settings.
+With Web Push enabled on the server, turn on **Scheduled results**, **New replies**, or both in **App settings → Notifications**. The switches are independent and apply only to this device. Existing preferences carry over. Your own messages never trigger alerts. Alert text is limited to “New message” or “New scheduled result.” A reply alert opens its topic; a scheduled alert scrolls to the result if it is still available. Turn off both switches or block notifications in your browser or device settings to stop all alerts.
 
 Web Push works without an open Channels tab on supported browsers. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). The browser and OS control delivery, including after the browser quits, while the device is offline, and in Focus or battery-saving modes. This is best-effort, not a delivery guarantee. Telegram delivery and Hermes scheduling are unchanged.
 

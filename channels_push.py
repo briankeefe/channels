@@ -16,6 +16,8 @@ TOKEN = re.compile(r'[A-Za-z0-9_-]+')
 TOPIC = re.compile(r'(?:topic-[a-f0-9]{32}|local-[a-f0-9]{64})')
 MAX_DEVICES = 16
 WINDOW = 900
+# Keep the existing scheduled cutoff column; no finite event can pass it when off.
+SCHEDULED_OFF = float('inf')
 
 
 def key(value, size):
@@ -69,53 +71,54 @@ class Push:
                 device TEXT NOT NULL, event TEXT NOT NULL, at REAL NOT NULL,
                 PRIMARY KEY (device,event)
             );
+            CREATE TRIGGER IF NOT EXISTS push_remove_reply_device AFTER DELETE ON push_devices
+            BEGIN
+                DELETE FROM push_reply_devices WHERE device=old.id;
+            END;
         ''')
-        # A rolled-back release can remove or recreate a device without this table.
-        with self.db:
-            self.db.execute('''DELETE FROM push_reply_devices WHERE NOT EXISTS
-                (SELECT 1 FROM push_devices d WHERE d.id=device AND d.started<=push_reply_devices.started)''')
 
     def status(self, body):
         action = body.get('action')
         if action == 'key':
             return {'publicKey': self.public}
-        if action == 'disable':
-            endpoint = body.get('endpoint')
-            if not isinstance(endpoint, str) or len(endpoint) > 2048:
-                raise ValueError('invalid endpoint')
-            self.remove(hashlib.sha256(endpoint.encode()).hexdigest())
-            return {}
+        if action not in ('status', 'set'):
+            raise ValueError('invalid action')
         sub = subscription(body)
         device = hashlib.sha256(sub['endpoint'].encode()).hexdigest()
-        if action == 'messages':
-            enabled = body['messages']
-            if type(enabled) is not bool:
-                raise ValueError('invalid message preference')
+        if action == 'set':
+            kind, enabled = body['kind'], body['enabled']
+            if kind not in ('scheduled', 'replies') or type(enabled) is not bool:
+                raise ValueError('invalid notification preference')
+            now = time.time()
             with self.db:
                 if enabled:
-                    self.db.execute('INSERT OR IGNORE INTO push_reply_devices '
-                                    'SELECT id,? FROM push_devices WHERE id=?', (time.time(), device))
+                    if not self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone() and (
+                            self.db.execute('SELECT count(*) FROM push_devices').fetchone()[0] >= MAX_DEVICES):
+                        raise ValueError('too many subscribed devices')
+                    self.db.execute('INSERT INTO push_devices(id,data,started) VALUES (?,?,?) '
+                                    'ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+                                    (device, json.dumps(sub), SCHEDULED_OFF))
+                if kind == 'scheduled':
+                    self.db.execute('UPDATE push_devices SET started=? WHERE id=? AND (started=?)=?',
+                                    (now if enabled else SCHEDULED_OFF, device, SCHEDULED_OFF, enabled))
+                elif enabled:
+                    self.db.execute('INSERT OR IGNORE INTO push_reply_devices VALUES (?,?)', (device, now))
                 else:
                     self.db.execute('DELETE FROM push_reply_devices WHERE device=?', (device,))
-        if action in ('status', 'messages'):
-            row = self.db.execute('SELECT r.device FROM push_devices d LEFT JOIN push_reply_devices r '
-                                  'ON r.device=d.id WHERE d.id=?', (device,)).fetchone()
-            return {'enabled': row is not None, 'messages': row is not None and row[0] is not None}
-        if action != 'enable':
-            raise ValueError('invalid action')
-        exists = self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone()
-        if not exists and self.db.execute('SELECT count(*) FROM push_devices').fetchone()[0] >= MAX_DEVICES:
-            raise ValueError('too many subscribed devices')
-        with self.db:
-            self.db.execute('INSERT INTO push_devices(id,data,started) VALUES (?,?,?) '
-                            'ON CONFLICT(id) DO UPDATE SET data=excluded.data', (device, json.dumps(sub), time.time()))
-        return {'enabled': True, 'messages': self.db.execute(
-            'SELECT 1 FROM push_reply_devices WHERE device=?', (device,)).fetchone() is not None}
+                state = self.preferences(device)
+                if not any(state.values()):
+                    self.remove(device)
+                return state
+        return self.preferences(device)
+
+    def preferences(self, device):
+        row = self.db.execute('SELECT d.started,r.device FROM push_devices d LEFT JOIN push_reply_devices r '
+                              'ON r.device=d.id WHERE d.id=?', (device,)).fetchone()
+        return {'scheduled': bool(row and row[0] != SCHEDULED_OFF), 'replies': bool(row and row[1] is not None)}
 
     def remove(self, device):
         with self.db:
             self.db.execute('DELETE FROM push_devices WHERE id=?', (device,))
-            self.db.execute('DELETE FROM push_reply_devices WHERE device=?', (device,))
             self.db.execute('DELETE FROM push_sent WHERE device=?', (device,))
 
     def send(self, sub, topic, event=None):
