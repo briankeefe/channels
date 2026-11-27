@@ -93,6 +93,12 @@ function replyProse(text) {
     block.append(bar, pre);
   }
   for (const table of prose.querySelectorAll('table')) {
+    for (const header of table.tHead.rows[0].cells) {
+      const cells = Array.from(table.rows, row => row.cells[header.cellIndex]);
+      if (cells.every(cell => cell.textContent.trim().length <= 16 && !cell.querySelector('br'))) {
+        for (const cell of cells) cell.classList.add('compact-cell');
+      }
+    }
     const scroll = node('div', 'reply-table');
     table.replaceWith(scroll);
     scroll.append(table);

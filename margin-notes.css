@@ -99,7 +99,7 @@
 .reply-copy li+li{margin-block-start:.18em}
 .reply-table{overflow:auto}
 .reply-copy table{width:100%;overflow-wrap:normal;border-collapse:collapse;font:400 .875rem/1.45 var(--sans);font-variant-numeric:tabular-nums}
-.reply-copy :is(th,td){padding:9px 12px;border-block-end:1px solid var(--divider);text-align:start}
+.reply-copy :is(th,td){padding:9px 12px;border-block-end:1px solid var(--divider);text-align:start;vertical-align:top}
 .reply-copy :is(th,td):first-child{padding-inline-start:0}
 .reply-copy :is(th,td):last-child{padding-inline-end:0}
 .reply-copy th{padding-block-start:0;font-size:.75rem;font-weight:650;color:var(--muted)}
@@ -107,6 +107,7 @@
 .reply-copy .align-left{text-align:left}
 .reply-copy .align-right{text-align:right}
 .reply-copy .align-center{text-align:center}
+.reply-copy .compact-cell{width:1%;white-space:nowrap}
 .compose-box{gap:3px;padding:4px;background:var(--menu);border:1px solid var(--control-border);box-shadow:none;border-radius:13px}
 .compose-box:focus-within{border-color:var(--focus)}
 #draft{padding:11px 5px;font:400 1rem/22px var(--sans);letter-spacing:0}
