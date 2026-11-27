@@ -7,6 +7,8 @@
   --agent-pane:var(--canvas); --author-pane:var(--field); --menu:var(--panel);
   --link:var(--accent); --active:var(--accent); --selected:var(--field); --send:var(--accent);
   --on-send:var(--on-accent); --focus:var(--accent); --status:var(--muted); --error:var(--accent);
+  --mist-canvas:oklch(97% .009 205); --mist-text:oklch(24% .023 205); --mist-accent:oklch(38% .072 202);
+  --ochre-canvas:oklch(22% .018 77); --ochre-text:oklch(95% .016 86); --ochre-accent:oklch(73% .124 84);
   --serif:Georgia,'Times New Roman',serif; --sans:system-ui,-apple-system,'Segoe UI',sans-serif;
   --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
 }
@@ -30,6 +32,18 @@
   --canvas:#faf4e8; --panel:#f1e8d8; --field:#ece1ce; --border:#c3b49f; --divider:#dbcebb;
   --heading:#302820; --text:#41362b; --muted:#655647; --accent:#913e26; --on-accent:#fff8ed;
   --accent-hover:#81351e; --hover:#e2d5bf; --control-border:#81705c;
+}
+:root[data-palette="mist"] {
+  color-scheme:light;
+  --canvas:var(--mist-canvas); --panel:oklch(94% .016 205); --field:oklch(91% .021 205); --border:oklch(77% .025 205); --divider:oklch(85% .02 205);
+  --heading:oklch(19% .025 205); --text:var(--mist-text); --muted:oklch(42% .035 205); --accent:var(--mist-accent); --on-accent:oklch(98% .007 205);
+  --accent-hover:oklch(35% .065 202); --hover:oklch(89% .026 205); --control-border:oklch(53% .04 205);
+  --destructive:oklch(43% .137 28);
+}
+:root[data-palette="ochre"] {
+  --canvas:var(--ochre-canvas); --panel:oklch(18% .016 77); --field:oklch(27% .025 77); --border:oklch(40% .033 77); --divider:oklch(32% .027 77);
+  --heading:oklch(97% .016 86); --text:var(--ochre-text); --muted:oklch(75% .044 82); --accent:var(--ochre-accent); --on-accent:oklch(20% .025 77);
+  --accent-hover:oklch(84% .118 84); --hover:oklch(31% .032 77); --control-border:oklch(60% .043 77);
 }
 .appearance{position:relative;display:inline-flex;font:14px var(--sans);color:var(--text)}
 .appearance button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;padding:0;background:none;color:var(--muted);border-radius:4px;cursor:pointer}
