@@ -79,19 +79,22 @@
 .conversation .reply-copy p{white-space:normal}
 .reply-copy > *{margin-block:0 .65em}
 .reply-copy > :last-child{margin-block-end:0}
-.reply-copy :is(h1,h2,h3,h4,h5,h6){font:650 1.08em/1.2 var(--serif);color:var(--heading)}
-.reply-copy h1{font-size:1.45em}
-.reply-copy h2{font-size:1.25em}
+.reply-copy :is(h1,h2,h3,h4,h5,h6){font:650 1rem/1.25 var(--sans);color:var(--heading);letter-spacing:-.015em;margin-block:1em .4em}
+.reply-copy h1{font-size:1.5rem}
+.reply-copy h2{font-size:1.25rem}
+.reply-copy > :first-child{margin-block-start:0}
 .reply-copy a{color:var(--link);text-underline-offset:.12em}
 .reply-copy hr{border:0;border-block-start:1px solid var(--divider)}
-.reply-copy :is(code,pre){font-family:var(--mono);font-size:.82em}
-.reply-copy pre{white-space:pre;overflow:auto;max-width:100%;overflow-wrap:normal;padding:10px 12px;background:var(--field);border:1px solid var(--divider);border-radius:6px}
+.reply-copy code{font:400 .82em var(--mono);font-variant-ligatures:none}
+.reply-copy :not(pre)>code{padding:.08em .3em;border-radius:4px;background:var(--field);color:var(--heading)}
+.reply-copy pre{font:400 .875rem/1.6 var(--mono);white-space:pre;overflow:auto;max-width:100%;overflow-wrap:normal;padding:12px 14px;background:var(--field);border:1px solid var(--divider);border-radius:8px}
 .reply-copy pre code{font-size:inherit}
 .reply-copy blockquote{margin-inline:0;padding-inline-start:.7em;border-inline-start:1px solid var(--control-border)}
 .reply-copy ul,.reply-copy ol{padding-inline-start:24px}
 .reply-copy li+li{margin-block-start:.18em}
-.reply-copy table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
-.reply-copy :is(td,th){padding:4px 8px;border:1px solid var(--divider)}
+.reply-copy table{display:block;max-width:100%;overflow:auto;overflow-wrap:normal;border-collapse:collapse;font:400 .875rem/1.45 var(--sans);font-variant-numeric:tabular-nums}
+.reply-copy :is(th,td){padding:8px 12px;border-block-end:1px solid var(--divider);text-align:start}
+.reply-copy th{background:var(--field);color:var(--heading);font-weight:650}
 .compose-box{gap:3px;padding:4px;background:var(--menu);border:1px solid var(--control-border);box-shadow:none;border-radius:13px}
 .compose-box:focus-within{border-color:var(--focus)}
 #draft{padding:11px 5px;font:400 1rem/22px var(--sans);letter-spacing:0}
