@@ -34,7 +34,6 @@ Unchecked items are not shipped. Items under **Explore** are open questions, not
 - [ ] Redesign how links look.
 - [ ] Animate outgoing messages when they’re sent.
 - [ ] Animate incoming messages when they arrive.
-- [ ] Integrate the logo.
 - [ ] Rethink the header.
 - [ ] Remove the placeholder text from empty chats.
 - [ ] Reconsider the line beneath the message input.
