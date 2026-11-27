@@ -735,15 +735,13 @@ class ChannelSocket:
             payload = params.get('payload')
             op = params.get('operation')
             if not isinstance(payload, dict) or not (
-                op == 'rename' and payload.keys() == {'title'} and isinstance(payload['title'], str)
+                op == 'rename' and payload.keys() == {'title'} and valid_label(payload['title'], 100)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
                 or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
                     isinstance(value, str) and len(value) <= 2000 and
                     (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))
                     for value in payload.values())
             ):
-                raise Refusal('invalid_params')
-            if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
                 raise Refusal('invalid_params')
         if method == 'topic.read':
             event = params.get('event')

@@ -43,6 +43,8 @@ Creating or opening a topic does not create an execution session. The first send
 
 Matrix-derived topics show only the native Channels conversation. The private service does not run or mount the Telegram history reader and serves no imported history over HTTP or WebSocket. The topic metadata publisher stays active. Removing the viewer does not delete stored records.
 
+`matrix_projection.py` publishes metadata only. Its former `--history` and `--history-counts` modes are no longer available.
+
 ## Release boundary
 
 Pair a private state directory with exactly one stock Webapp/profile. Back it up with that profile; never replace a used registry with an empty file. Do not roll an old single-session UI over a used registry: it cannot reconstruct linked topics. No import of historical Channels chat stores is required. The previous Node release (`298cc02`) and older rollout handoffs describe a different architecture.

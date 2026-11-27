@@ -1,8 +1,6 @@
-"""Read-only projections of the authorized Matrix directory, routes and current text."""
+"""Read-only metadata projection of the authorized Matrix directory and routes."""
 import argparse
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
-from functools import lru_cache
 import hashlib
 import json
 import math
@@ -12,7 +10,6 @@ import sqlite3
 import sys
 import time
 import unicodedata
-import uuid
 
 
 CHAT = '-1003793107358'
@@ -24,29 +21,6 @@ MAX_DIRECTORY_BYTES = 2 << 20
 MAX_THREADS = 512
 MAX_ROUTES = 4096
 MAX_LOCAL = 2048  # bound the complete index (local IDs, pins and recency) below 1 MiB
-PAGE_ROWS = 24
-SCAN_ROWS = 128
-INPUT_BYTES = 32 * 1024
-TEXT_CHARS = 2000
-
-
-def _gateway_owner(owner, message_id, thread):
-    # gateway/run_turn_prepare: verify the namespace of a keyed delivery when
-    # the writer supplied its UUIDv5 stamp. Keyless turns receive UUIDv4.
-    if not isinstance(owner, str) or len(owner) != 36:
-        return False
-    try:
-        value = uuid.UUID(owner)
-    except ValueError:
-        return False
-    if str(value) != owner:
-        return False
-    if message_id is None:
-        return value.version == 4
-    if not isinstance(message_id, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', message_id):
-        return False
-    return any(value == uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(
-        ['telegram', profile, None, CHAT, str(thread), message_id])) for profile in (None, 'default'))
 
 
 def _thread(value):
@@ -106,7 +80,7 @@ def _directory(profile):
 _ROUTES = '''
 WITH scoped AS (
     SELECT session_key, substr(session_key, length(:prefix)+1) AS tail, entry_json AS e
-    FROM gateway_routing WHERE scope=:scope AND (session_key=:key OR session_key GLOB :pattern)
+    FROM gateway_routing WHERE scope=:scope AND session_key GLOB :pattern
 ), lanes AS (
     SELECT *, instr(tail, ':') AS split FROM scoped
 )
@@ -184,18 +158,15 @@ def _snapshot(profile):
         db.execute('PRAGMA temp_store=MEMORY')
         deadline = time.monotonic() + 5
         db.set_progress_handler(lambda: time.monotonic() >= deadline, 8192)
-        db.create_function('matrix_gateway_owner', 3, _gateway_owner, deterministic=True)
         db.execute('BEGIN')
         yield db
 
 
-def _routes(db, profile, names, thread=None):
-    key = PREFIX + ('' if thread is None else str(thread))
-    pattern = PREFIX + '*' if thread is None else key + ':*'
+def _routes(db, profile, names):
     routes = {}
     for i, (slot, per_user, sid) in enumerate(db.execute(_ROUTES, {
-            'scope': str(profile / 'sessions'), 'prefix': PREFIX, 'key': key,
-            'pattern': pattern, 'chat': CHAT, 'limit': MAX_ROUTES + 1})):
+            'scope': str(profile / 'sessions'), 'prefix': PREFIX, 'pattern': PREFIX + '*',
+            'chat': CHAT, 'limit': MAX_ROUTES + 1})):
         if i >= MAX_ROUTES:
             raise ValueError('too many routes')
         n = _thread(slot)
@@ -280,249 +251,6 @@ def project(profile: Path):
     return _project(profile)[0]
 
 
-# gateway/session_recovery._session_create_kwargs creates an empty reset target,
-# with both these markers. Compression/branch publish copies of earlier turns
-# WITHOUT a reliable per-row "introduced here" bit (even timestamps can be
-# minted anew). Refuse those targets, not merely their flagged summary rows.
-# The parent subquery is metadata-only. It never selects a transcript.
-_SEGMENT = '''
-SELECT s.started_at,s.transcript_revision,s.rewind_count,s.parent_session_id,
-       json_extract(g.entry_json,'$.created_at')
-FROM sessions s JOIN gateway_routing g ON g.scope=:scope AND g.session_key=s.session_key
-WHERE s.id=:sid AND s.created_source='telegram'
-    AND (model_config IS NULL OR json_type(model_config)='object')
-    AND NOT EXISTS (SELECT 1 FROM json_each(s.model_config)
-                    WHERE key IN ('_compressed_from','_branched_from','_delegate_from','_chat_adopted'))
-    AND NOT EXISTS (SELECT 1 FROM json_each(s.model_config) GROUP BY key HAVING count(*)>1)
-    AND (s.parent_session_id IS NULL AND json_type(s.model_config,'$._reset_from') IS NULL
-        OR s.parent_session_id!=s.id AND json_extract(s.model_config,'$._reset_from')=s.parent_session_id
-        AND EXISTS (SELECT 1 FROM sessions p WHERE p.id=s.parent_session_id
-            AND p.ended_at IS NOT NULL AND p.end_reason IN
-                ('session_reset','session_switch','daily','idle','suspended','resume_pending_expired')
-            AND p.session_key=s.session_key AND p.source='telegram' AND p.chat_type='group'
-            AND p.chat_id=s.chat_id AND p.thread_id=s.thread_id
-            AND p.profile_name='default' AND p.transport_profile='default'
-            AND json_extract(p.origin_json,'$.platform')='telegram'
-            AND NOT EXISTS (SELECT 1 FROM json_tree(p.origin_json) WHERE key IS NOT NULL
-                            GROUP BY parent,key HAVING count(*)>1)
-            AND json_extract(p.origin_json,'$.chat_type')='group'
-            AND json_extract(p.origin_json,'$.chat_id')=s.chat_id
-            AND json_extract(p.origin_json,'$.thread_id')=s.thread_id
-            AND coalesce(json_extract(p.origin_json,'$.profile'),'default')='default'))
-'''
-
-
-def _segment(db, sid, profile):
-    row = db.execute(_SEGMENT, {'sid':sid, 'scope':str(profile/'sessions')}).fetchone()
-    if not row or not isinstance(row[4], str):
-        return None
-    # _route_create / reset_session stamp the ID and entry from the same
-    # datetime; the session INSERT follows. switch_session re-stamps the peer
-    # columns but sets a *new* created_at AFTER that target's birth. Recovery
-    # synthesizes created_at from started_at rounded to the nearest µs. Neither
-    # is original-route evidence, even when the ID's seconds happen to match.
-    try:
-        created = datetime.fromisoformat(row[4])
-        # The deployed gateway clock is UTC. Never guess a historic timezone
-        # (even if a familiar offset would make the values line up).
-        absolute = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
-        delay = row[0] - absolute.timestamp()
-        if created.strftime('%Y%m%d_%H%M%S') != sid[:15] or not math.isfinite(delay) or delay <= 1e-6:
-            return None
-        peer_only = delay > 60
-        if peer_only and created.tzinfo is not None:
-            return None
-    except (ValueError, TypeError, OverflowError, OSError):
-        return None
-    return row, peer_only
-
-
-# A legacy naive creation clock alone cannot authorize a whole transcript.
-# Allow only a user row independently stamped by this topic's actual
-# Telegram delivery. _CANDIDATE verifies every gateway_input_owner via
-# matrix_gateway_owner. No inference from a neighboring user to an assistant.
-_KEYED = ''' AND m.role='user' AND m.platform_message_id IS NOT NULL AND
-    CASE WHEN json_valid(m.display_metadata) THEN
-        json_type(m.display_metadata,'$.gateway_input_owner')='text' END'''
-
-# Only plain active, original display rows. Stock display_order is the first
-# physical occurrence (possibly still NULL on legacy rows: never backfill it).
-# display_metadata is a closed schema, validated inside SQLite; no metadata
-# value is materialized in the reader. Unlike stock resume/compaction display,
-# do not unwrap carriers, consult withheld/typed_ask fields, or render media.
-_CANDIDATE = '''
-m.role IN ('user','assistant') AND m.active=1 AND m.compacted=0 AND m._compressed_summary=0
-AND m.observed=0 AND m.display_kind IS NULL
-AND m.tool_calls IS NULL AND m.tool_call_id IS NULL AND m.tool_name IS NULL
-AND m.effect_disposition IS NULL AND m.tool_call_uid IS NULL AND m.tool_call_uids IS NULL
-AND m.absorbed_message_uids IS NULL AND (m.display_order IS NULL OR m.display_order=m.id)
-AND (m.finish_reason IS NULL OR m.finish_reason IN ('stop','end_turn','completed'))
-AND (m.display_metadata IS NULL OR CASE WHEN length(CAST(m.display_metadata AS BLOB))<=1024
-        AND json_valid(m.display_metadata) THEN json_type(m.display_metadata)='object'
-    AND NOT EXISTS (SELECT 1 FROM json_each(m.display_metadata) j
-        WHERE NOT (m.role='user' AND (
-            j.key='gateway_input_owner' AND j.type='text'
-                AND matrix_gateway_owner(j.value,m.platform_message_id,:thread)
-            OR j.key='reply_expected' AND j.type='true')))
-    AND NOT EXISTS (SELECT 1 FROM json_each(m.display_metadata) GROUP BY key HAVING count(*)>1) END)
-AND typeof(m.content)='text' AND length(CAST(m.content AS BLOB)) BETWEEN 1 AND :bytes
--- Stock commentary can cause display_content to differ from the persisted
--- assistant content. Omit unknown/non-final provider records; no sidecar is
--- ever returned to Python. Refuse large records instead of parsing them.
-AND (m.codex_message_items IS NULL OR CASE WHEN length(CAST(m.codex_message_items AS BLOB))<=:bytes
-    AND json_valid(m.codex_message_items)
-    THEN json_type(m.codex_message_items)='array' AND NOT EXISTS (
-        SELECT 1 FROM json_each(m.codex_message_items) j
-        WHERE CASE WHEN j.type='object' THEN NOT (
-            coalesce(json_extract(j.value,'$.type'),'')='message'
-            AND coalesce(json_extract(j.value,'$.role'),'')='assistant'
-            AND coalesce(json_extract(j.value,'$.phase'),'final') IN ('final','final_answer'))
-        ELSE 1 END) END)
-'''
-
-_MARKUP = re.compile(r'[\[\]{}<>\\]|```|://|[A-Za-z0-9+/_=-]{64,}|(?:^|[^\w])(?:~?/|[A-Za-z]:\\)\S|'
-                     r'(?i:\b(?:data|file|media|attachment):|\bBearer\s+|\b(?:www\.|https?:)|'
-                     r'\b(?:api (?:call )?failed|provider authentication failed|non-retryable error|'
-                     r'error code\s*:|http\s*[45]\d\d\b|unexpected status\s+\d+)|'
-                     r'\b(?:system|developer|tool|reasoning|analysis|thinking)\s*:|'
-                     r'\bassistant\s+to=|\bgateway_input_owner\b|'
-                     r'\b(?:NO[_ ]REPLY|SILENT|HEARTBEAT_OK)\b|静默|沉默|审核)|'
-                     r'agent:main:|local-[a-f0-9]{64}|\b[0-9]{8}_[0-9]{6}_[a-f0-9]{6,12}\b')
-_SYSTEM_COPY = (
-    'Continue from the compressed conversation context above.',
-    "You've reached the maximum number of tool-calling iterations allowed.",
-    'Your previous turn indicated a tool call but none was included.',
-    'You just executed tool calls but returned an empty response.',
-    'This turn did not complete. Some actions may already have run;',
-    'Your request was not processed. Send it again if you still want me to carry it out.',
-    'An automated delivery was interrupted and was not run again.',
-    'Operation interrupted: waiting for model response (',
-)
-
-
-@lru_cache(maxsize=1)
-def _redactor():
-    # The shape passes used by the stock forced egress scrub. No process-local
-    # vault registry exists here; do not hydrate secrets or read configuration.
-    # -I ignores PYTHONPATH; trust only the deployed, read-only stock code,
-    # never import a module beside the database or from a supplied profile.
-    sys.path.insert(0, '/opt/hermes')
-    try:
-        from agent.redact import redact_credential_shapes
-    finally:
-        sys.path.pop(0)
-    return redact_credential_shapes
-
-
-def _viewer_text(raw, sender_length):
-    # Inspect the ENTIRE bounded value before truncation. Never split a secret
-    # at the display boundary, keep a partially masked token, or stringify a
-    # structured body. The reserved stock prefix is a NUL (legacy: controls).
-    if any(c not in '\n\t' and unicodedata.category(c) in ('Cc','Cf','Cs') for c in raw):
-        return None
-    if _redactor()(raw, force=True, redact_url_credentials=True) != raw:
-        return None
-    # gateway/session.label_shared_sender: drop only the exact persisted peer
-    # label as compared inside SQL. No name/id is sent as a display field.
-    text = raw[sender_length:].strip()
-    if (not text or _MARKUP.search(text) or CHAT in text or text.startswith(_SYSTEM_COPY)
-            or text.startswith('"') and text.endswith('"')):
-        return None
-    return text if len(text) <= TEXT_CHARS else text[:TEXT_CHARS-1] + '…'
-
-
-def _page(db, sid, thread, before, peer_only):
-    # Bound physical work, not just visible results: a tool-only interval
-    # yields an advancing empty page, without decoding a single tool body.
-    where = 'AND m.id < :before' if before else ''
-    params = {'sid':sid, 'thread':thread, 'before':before, 'bytes':INPUT_BYTES}
-    ids = [key for key, in db.execute(f'''SELECT m.id FROM messages m WHERE m.session_id=:sid
-        {where} ORDER BY m.id DESC LIMIT {SCAN_ROWS+1}''', params)]
-    if not ids:
-        return [], 0
-    floor = ids[min(SCAN_ROWS,len(ids))-1]
-    rows = db.execute(f'''
-        SELECT m.id,m.role,m.content,
-            CASE WHEN m.role='user' AND substr(m.content,1,length(label))=label THEN length(label) ELSE 0 END
-        FROM messages m CROSS JOIN (
-            SELECT '[' || json_extract(origin_json,'$.user_name') || '] ' AS label
-            FROM sessions WHERE id=:sid)
-        WHERE m.session_id=:sid AND m.id BETWEEN :floor AND :ceiling
-        AND {_CANDIDATE} {_KEYED if peer_only else ''}
-        ORDER BY m.id DESC''', {**params, 'floor':floor, 'ceiling':ids[0]})
-    last = floor if len(ids)>SCAN_ROWS else 0
-    messages = []
-    for key, role, content, sender_length in rows:
-        text = _viewer_text(content, sender_length)
-        if text:
-            messages.append({'role':role, 'text':text, 'order':key})
-            if len(messages) == PAGE_ROWS:
-                last = key if key>ids[-1] else 0
-                break
-    messages.reverse()
-    return messages, last
-
-
-def history(profile, thread, before=0, epoch=''):
-    if (type(thread) is not int or not 0 < thread < 2**31 or type(before) is not int
-            or not 0 <= before < 2**63 or not isinstance(epoch, str)
-            or not (epoch == '' if before == 0 else re.fullmatch(r'[0-9a-f]{64}', epoch))):
-        raise ValueError('invalid position')
-    profile = profile.resolve(strict=True)
-    with _snapshot(profile) as db:
-        names = _directory(profile)
-        sid = _routes(db, profile, names, thread).get(thread) if names.get(thread) else None
-        segment = _segment(db, sid, profile) if sid else None
-        if not segment:
-            raise ValueError('unproven segment')
-        birth, peer_only = segment
-        if peer_only and not db.execute('SELECT 1 FROM messages m WHERE m.session_id=:sid AND '+
-                _CANDIDATE+_KEYED+' LIMIT 1', {'sid':sid, 'thread':thread, 'bytes':INPUT_BYTES}).fetchone():
-            raise ValueError('no independently proven rows')
-        # Stock conversation_revision for this physical target only; includes
-        # appends, rewinds and in-place content / display metadata rewrites.
-        state = (profile / 'state.db').stat()
-        active = db.execute('SELECT count(*),max(id) FROM messages WHERE session_id=? AND active=1',
-                            (sid,)).fetchone()
-        identity = [str(profile), state.st_dev, state.st_ino, thread, sid, names[thread], *birth, peer_only, *active]
-        current = hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
-        if before and epoch != current:
-            raise ValueError('source changed')
-        messages, cursor = _page(db, sid, thread, before, peer_only)
-        return {'messages':messages, 'before':cursor, 'epoch':current}
-
-
-def history_counts(profile):
-    profile = profile.resolve(strict=True)
-    with _snapshot(profile) as db:
-        names = _directory(profile)
-        routes = _routes(db, profile, names)
-        mapped = topics = empty = total = first = peer_topics = 0
-        for n, sid in routes.items():
-            if not sid or not names[n]:
-                continue
-            mapped += 1
-            segment = _segment(db, sid, profile)
-            if not segment:
-                continue
-            _, peer_only = segment
-            count, = db.execute('SELECT count(*) FROM messages m WHERE m.session_id=:sid AND '+
-                                _CANDIDATE+(_KEYED if peer_only else ''),
-                                {'sid':sid, 'thread':n, 'bytes':INPUT_BYTES}).fetchone()
-            if count:
-                topics += 1
-                peer_topics += peer_only
-                total += count
-                if n == 8:
-                    first = len(_page(db, sid, n, 0, peer_only)[0])
-            elif not peer_only:
-                empty += 1
-        return {'directory_threads':len(names), 'mapped_topics':mapped, 'denied_mapped_topics':mapped-topics-empty,
-                'topics_without_candidate_rows':empty,
-                'topics_with_candidate_rows':topics, 'candidate_rows':total,
-                'peer_only_topics':peer_topics, 'initiating_thread_first_page_rows':first}
-
-
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         # argparse normally quotes an invalid argument, possibly private.
@@ -534,25 +262,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry-run', action='store_true', help='only counts and approved benign sample names (default)')
     mode.add_argument('--project', action='store_true', help='private publisher only: emit projected JSON')
-    mode.add_argument('--history', nargs=3, metavar=('THREAD', 'BEFORE', 'EPOCH'),
-                      help='private broker only: emit one exact projected page')
-    mode.add_argument('--history-counts', action='store_true', help='aggregate coverage only; no text emitted')
     parser.add_argument('profile', type=Path, nargs='?', default=Path('/opt/data'))
     args = parser.parse_args()
-    if args.history or args.history_counts:
-        try:
-            if args.history_counts:
-                result = history_counts(args.profile)
-            else:
-                thread, before, epoch = args.history
-                result = history(args.profile, int(thread), int(before), '' if epoch == '-' else epoch)
-            frame = json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()
-        except Exception:
-            # No SQLite exception, private path, bad value, or partial
-            # page on either pipe. No fallback to a native history RPC.
-            return 1
-        sys.stdout.buffer.write(frame + b'\n')
-        return 0
     try:
         result, directory_count, missing = _project(args.profile)
     except (OSError, ValueError, KeyError, TypeError, RecursionError, sqlite3.Error):
