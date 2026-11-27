@@ -13,10 +13,11 @@ async function request(action, subscription) {
 }
 
 function paint(message = '') {
-  toggle.textContent = enabled ? 'Disable notifications' : 'Enable notifications';
-  toggle.disabled = busy || !registration || (!enabled && Notification.permission === 'denied');
-  status.textContent = message || (enabled ? 'Enabled on this device.' :
-    Notification.permission === 'denied' ? 'Notifications are blocked in your browser settings.' : '');
+  toggle.setAttribute('aria-checked', String(enabled));
+  toggle.setAttribute('aria-disabled', String(busy));
+  toggle.disabled = !registration || (!enabled && Notification.permission === 'denied');
+  status.textContent = message || (Notification.permission === 'denied'
+    ? 'Notifications are blocked in your browser settings.' : '');
 }
 
 export async function loadPushSettings() {
@@ -57,6 +58,7 @@ toggle.onclick = async () => {
       const sub = await registration.pushManager.getSubscription();
       if (sub) {
         await request('disable', {endpoint: sub.endpoint});
+        enabled = false;
         await sub.unsubscribe();
       }
       enabled = false;

@@ -106,12 +106,68 @@ function replyProse(text) {
   return prose;
 }
 
+const toolLabels = {
+  web_search: ['Searching the web', 'Web search'],
+  web_extract: ['Opening a web page', 'Open web page'],
+  read_file: ['Reading a file', 'Read file'],
+  search_files: ['Searching files', 'Search files'],
+  write_file: ['Writing a file', 'Write file'],
+  terminal: ['Running a command', 'Run command'],
+  image_generate: ['Generating an image', 'Generate image'],
+  video_generate: ['Generating a video', 'Generate video'],
+};
+const labelsForTool = name => Object.hasOwn(toolLabels, name) ? toolLabels[name] : null;
+function activityRow({calls, live}) {
+  if (live) {
+    const active = calls.findLast(call => call.state === 'running');
+    const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
+    const status = node('p', `tool-trace tool-live${active ? ' tool-active' : ''}`);
+    if (label) {
+      const text = node('span', 'tool-wave');
+      for (const [index, word] of `${label}…`.split(' ').entries()) {
+        if (index) text.append(' ');
+        const part = node('span', '', word);
+        part.style.animationDelay = `${index * 100}ms`;
+        text.append(part);
+      }
+      status.append(text);
+    } else status.textContent = 'Working on the reply…';
+    status.setAttribute('role', 'status');
+    return status;
+  }
+  const trace = node('details', 'tool-trace');
+  const failed = calls.filter(call => call.state === 'failed').length;
+  const summary = node('summary');
+  summary.append(node('span', 'tool-title', 'Tool activity'),
+    node('span', 'tool-count', `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`));
+  if (failed) summary.append(node('span', 'tool-count tool-failed', `${failed} failed`));
+  const list = node('ol');
+  list.setAttribute('role', 'list');
+  for (const call of calls) {
+    const name = call.name.replaceAll('_', ' ');
+    const label = labelsForTool(call.name)?.[1] ?? name.charAt(0).toUpperCase() + name.slice(1);
+    const item = node('li', '', `${label} `);
+    if (call.state === 'failed') item.append(node('span', 'tool-failed', 'Failed'));
+    if (call.state === 'unrecorded') item.append(node('span', '', 'No result recorded'));
+    list.append(item);
+  }
+  trace.append(summary, list);
+  return trace;
+}
+
 function sameMessage(a, b) {
   if (a.role === 'separator' || b.role === 'separator') return a.role === b.role && a.content === b.content;
+  if (a.role === 'activity' || b.role === 'activity') {
+    return a.role === b.role && a.live === b.live && a.calls.length === b.calls.length &&
+      a.calls.every((call, i) => call.name === b.calls[i].name && call.state === b.calls[i].state);
+  }
   return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
+    (a.fileNames?.length ?? 0) === (b.fileNames?.length ?? 0) &&
+    (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
 function messageRow(message, id) {
+  if (message.role === 'activity') return activityRow(message);
   if (message.role === 'separator') {
     const boundary = node('div', 'context-separator', message.content);
     boundary.dataset.id = id;
@@ -132,6 +188,7 @@ function messageRow(message, id) {
   if (message.text) {
     article.append(message.role === 'assistant' ? replyProse(message.text) : node('p', '', message.text));
   }
+  for (const name of message.fileNames ?? []) article.append(node('p', 'file-note', `Attached: ${name}`));
   for (const file of message.files) {
     const url = fileURL(file.url);
     if (!url) continue;
@@ -279,7 +336,7 @@ function fileRow(id, file, url) {
 function renderFiles() {
   const next = new Map();
   for (const [id, {message}] of rows) {
-    if (message.role === 'separator') continue;
+    if (message.role === 'separator' || message.role === 'activity') continue;
     message.files.forEach((file, index) => {
       const url = fileURL(file.url);
       if (!url) return;
@@ -307,7 +364,7 @@ function renderSearch() {
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
   const found = [];
   for (const [id, {message}] of rows) {
-    if (message.role === 'separator') continue;
+    if (message.role === 'separator' || message.role === 'activity') continue;
     const hit = pattern.exec(message.text);
     if (!hit) continue;
     const end = hit.index + hit[0].length;

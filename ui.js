@@ -1,4 +1,4 @@
-import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES} from './hermes-client.js';
+import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
 import {clearView, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
@@ -55,7 +55,7 @@ function markDelivery(id, submissionId, admitted = false) {
 }
 
 function clearDraft(id) {
-  for (const item of drafts.get(id)?.images ?? []) URL.revokeObjectURL(item.url);
+  for (const item of drafts.get(id)?.images ?? []) if (item.url) URL.revokeObjectURL(item.url);
   drafts.delete(id);
   if (current?.id === id) {
     draft.value = '';
@@ -70,16 +70,19 @@ function renderDraftImages() {
   for (const item of composition?.images ?? []) {
     const chip = document.createElement('div');
     chip.className = 'draft-image';
-    const thumb = document.createElement('img');
-    thumb.alt = '';
-    thumb.src = item.url;
-    thumb.onerror = () => {
-      item.invalid = true;
-      if (current === owner && composition.images.includes(item)) {
-        notices.set(operationKey(owner.id), 'This image can’t be previewed. Remove it to send the draft.');
-        controls();
-      }
-    };
+    if (item.url) {
+      const thumb = document.createElement('img');
+      thumb.alt = '';
+      thumb.src = item.url;
+      thumb.onerror = () => {
+        item.invalid = true;
+        if (current === owner && composition.images.includes(item)) {
+          notices.set(operationKey(owner.id), 'This image can’t be previewed. Remove it to send the draft.');
+          controls();
+        }
+      };
+      chip.append(thumb);
+    }
     const name = document.createElement('span');
     name.textContent = item.file.name;
     const remove = document.createElement('button');
@@ -90,14 +93,14 @@ function renderDraftImages() {
       if (current !== owner || draft.readOnly) return;
       composition.images.splice(composition.images.indexOf(item), 1);
       delete composition.submissionId;
-      URL.revokeObjectURL(item.url);
+      if (item.url) URL.revokeObjectURL(item.url);
       if (!composition.value && !composition.images.length) drafts.delete(owner.id);
       notices.delete(operationKey(owner.id));
       renderDraftImages();
       controls();
       (draftImages.querySelector('button') ?? addImage).focus();
     };
-    chip.append(thumb, name, remove);
+    chip.append(name, remove);
     draftImages.append(chip);
   }
   draftImages.hidden = !draftImages.childElementCount;
@@ -167,7 +170,8 @@ function controls() {
     pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
   text($('#chat-status'), label);
   $('#chat-status').classList.toggle('sr', ready);
-  $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' || pendingStop;
+  $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' ||
+    pendingStop || topic.snapshot.messages.at(-1)?.live === true;
   $('#feed').setAttribute('aria-busy', String(Boolean(topic && ready && !topic.fresh && !topic.readFailed)));
   const deliveryNotice = missingAccepted
     ? 'Hermes accepted the message, but it isn’t in history. Check the thread before resuming. Nothing will be resent.'
@@ -892,12 +896,12 @@ picker.onchange = () => {
   if (!current || pickerOwner !== current || addImage.disabled || !picked.length) return;
   const key = operationKey(current.id);
   const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
-  const failure = composition.images.length + picked.length > IMAGE_LIMIT ? `Choose up to ${IMAGE_LIMIT} images.` :
-    picked.some(file => !IMAGE_TYPES.includes(file.type)) ? 'Choose a PNG, JPEG, GIF or WebP image.' :
-    picked.some(file => file.size === 0 || file.size > IMAGE_BYTES) ? 'Choose images between 1 byte and 5 MiB each.' : '';
+  const failure = composition.images.length + picked.length > IMAGE_LIMIT ? `Choose up to ${IMAGE_LIMIT} attachments.` :
+    picked.some(file => file.size === 0 || file.size > (IMAGE_TYPES.includes(file.type) ? IMAGE_BYTES : FILE_BYTES)) ?
+      'Choose nonempty attachments: up to 5 MiB per image or 16 MiB per file.' : '';
   if (failure) notices.set(key, failure);
   else {
-    for (const file of picked) composition.images.push({file, url: URL.createObjectURL(file)});
+    for (const file of picked) composition.images.push({file, url: IMAGE_TYPES.includes(file.type) ? URL.createObjectURL(file) : null});
     delete composition.submissionId;
     drafts.set(current.id, composition);
     notices.delete(key);

@@ -8,7 +8,7 @@
 .connection-action,#options form[action="/auth/logout"] button{
   border:1px solid var(--control-border);border-radius:6px;padding-inline:12px;color:var(--link);font-size:.875rem;font-weight:600;
 }
-#topics-resume,#resume-sending,#options form[action="/auth/logout"]{margin-block:8px}
+#topics-resume,#resume-sending{margin-block:8px}
 #topics-status:empty{display:none}
 .name-source:not([hidden]){display:block;color:var(--muted);font:500 .75rem/1.35 var(--sans)}
 #notice:not(:empty){font-size:.875rem}
