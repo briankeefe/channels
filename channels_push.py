@@ -60,16 +60,20 @@ class Push:
             serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)).decode().rstrip('=')
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS push_devices (
-                id TEXT PRIMARY KEY, data TEXT NOT NULL, started REAL NOT NULL, messages_since REAL
+                id TEXT PRIMARY KEY, data TEXT NOT NULL, started REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS push_reply_devices (
+                device TEXT PRIMARY KEY, started REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS push_sent (
                 device TEXT NOT NULL, event TEXT NOT NULL, at REAL NOT NULL,
                 PRIMARY KEY (device,event)
             );
         ''')
-        if not any(col[1] == 'messages_since' for col in self.db.execute('PRAGMA table_info(push_devices)')):
-            with self.db:
-                self.db.execute('ALTER TABLE push_devices ADD COLUMN messages_since REAL')
+        # A rolled-back release can remove or recreate a device without this table.
+        with self.db:
+            self.db.execute('''DELETE FROM push_reply_devices WHERE NOT EXISTS
+                (SELECT 1 FROM push_devices d WHERE d.id=device AND d.started<=push_reply_devices.started)''')
 
     def status(self, body):
         action = body.get('action')
@@ -88,10 +92,14 @@ class Push:
             if type(enabled) is not bool:
                 raise ValueError('invalid message preference')
             with self.db:
-                self.db.execute('UPDATE push_devices SET messages_since=CASE WHEN ? '
-                                'THEN coalesce(messages_since, ?) END WHERE id=?', (enabled, time.time(), device))
+                if enabled:
+                    self.db.execute('INSERT OR IGNORE INTO push_reply_devices '
+                                    'SELECT id,? FROM push_devices WHERE id=?', (time.time(), device))
+                else:
+                    self.db.execute('DELETE FROM push_reply_devices WHERE device=?', (device,))
         if action in ('status', 'messages'):
-            row = self.db.execute('SELECT messages_since FROM push_devices WHERE id=?', (device,)).fetchone()
+            row = self.db.execute('SELECT r.device FROM push_devices d LEFT JOIN push_reply_devices r '
+                                  'ON r.device=d.id WHERE d.id=?', (device,)).fetchone()
             return {'enabled': row is not None, 'messages': row is not None and row[0] is not None}
         if action != 'enable':
             raise ValueError('invalid action')
@@ -101,12 +109,13 @@ class Push:
         with self.db:
             self.db.execute('INSERT INTO push_devices(id,data,started) VALUES (?,?,?) '
                             'ON CONFLICT(id) DO UPDATE SET data=excluded.data', (device, json.dumps(sub), time.time()))
-        messages_since, = self.db.execute('SELECT messages_since FROM push_devices WHERE id=?', (device,)).fetchone()
-        return {'enabled': True, 'messages': messages_since is not None}
+        return {'enabled': True, 'messages': self.db.execute(
+            'SELECT 1 FROM push_reply_devices WHERE device=?', (device,)).fetchone() is not None}
 
     def remove(self, device):
         with self.db:
             self.db.execute('DELETE FROM push_devices WHERE id=?', (device,))
+            self.db.execute('DELETE FROM push_reply_devices WHERE device=?', (device,))
             self.db.execute('DELETE FROM push_sent WHERE device=?', (device,))
 
     def send(self, sub, topic, event=None):
@@ -138,7 +147,8 @@ class Push:
         with self.db:
             self.db.execute('DELETE FROM push_sent WHERE at<?', (now - WINDOW,))
         deferred = set()
-        for events, cutoff in ((self.topics.matrix.cron, 'started'), (self.topics.matrix.replies, 'messages_since')):
+        reply_cutoff = '(SELECT r.started FROM push_reply_devices r WHERE r.device=d.id)'
+        for events, cutoff in ((self.topics.matrix.cron, 'd.started'), (self.topics.matrix.replies, reply_cutoff)):
             for sid, event, stamp in reversed(events):
                 if not now - WINDOW < stamp <= now:
                     continue
@@ -152,7 +162,7 @@ class Push:
                     if device in deferred:
                         continue
                     # Another device's provider request may have yielded to a preference change.
-                    sub = self.db.execute(f'SELECT data FROM push_devices WHERE id=? AND {cutoff}<?',
+                    sub = self.db.execute(f'SELECT data FROM push_devices d WHERE id=? AND {cutoff}<?',
                                           (device, stamp)).fetchone()
                     if not sub:
                         continue

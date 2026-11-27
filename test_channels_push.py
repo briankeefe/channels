@@ -94,6 +94,16 @@ class PushTest(IsolatedAsyncioTestCase):
             await push.dispatch()
             self.assertEqual([r.url for r in sent[3:]], [scheduled_only['endpoint']])
 
+        # The previous release can still remove and subscribe devices on rollback.
+        push.status({**scheduled_only, 'action': 'messages', 'messages': True})
+        device, data, started = db.execute('''SELECT d.id,d.data,r.started
+            FROM push_devices d JOIN push_reply_devices r ON r.device=d.id''').fetchone()
+        with db:
+            db.execute('DELETE FROM push_devices WHERE id=?', (device,))
+            db.execute('INSERT INTO push_devices VALUES (?,?,?)', (device, data, started+1))
+        push = Push(push.topics, config)
+        self.assertEqual(push.status({**scheduled_only, 'action': 'status'}), {'enabled': True, 'messages': False})
+
     async def test_unread_counts_mixed_batches_without_recounting_or_stale_clears(self):
         with TemporaryDirectory() as path:
             state = Path(path) / 'links.sqlite'
