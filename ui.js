@@ -11,11 +11,12 @@ const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
 const pin = $('#topic-pin'), review = $('#review-draft');
-const topicEditors = {
-  rename: {button: $('#topic-rename'), form: $('#rename-form'), field: $('#rename-name')},
-  instructions: {button: $('#topic-instructions'), form: $('#instructions-form'), field: $('#topic-instruction-text')},
-  fresh: {button: $('#topic-fresh'), form: $('#fresh-form')},
-};
+const topicEditors = [
+  {kind: 'rename', property: 'name', form: $('#rename-form'), field: $('#rename-name')},
+  {kind: 'instructions', property: 'instructions', form: $('#instructions-form'), field: $('#topic-instruction-text')},
+];
+const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
+const settingsBack = $('#topic-settings-back');
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
@@ -24,7 +25,7 @@ const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
-let topicEdit, settingsOpener, settingsBackPending = false;
+let freshIntent, settingsSave, settingsOpener, settingsBackPending = false;
 let pickerOwner;
 
 function text(element, value) {
@@ -129,11 +130,9 @@ function controls() {
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
   newTopic.disabled = !ready || backPending || Boolean(creation);
-  const intent = topicEdit?.intent;
-  const staleAction = intent && (topic !== intent.view || connection !== intent.owner ||
-    topic.snapshot?.fence !== intent.fence || topic.topic.name !== intent.name ||
-    Boolean(topic.topic.pinned) !== intent.pinned ||
-    (topicEdit.kind === 'instructions' && topic.topic.instructions !== intent.instructions));
+  const staleFresh = freshIntent && (topic !== freshIntent.view || connection !== freshIntent.owner ||
+    topic.snapshot?.fence !== freshIntent.fence || topic.topic.name !== freshIntent.name ||
+    Boolean(topic.topic.pinned) !== freshIntent.pinned);
   openTopicSettings.disabled = !topic;
   pin.disabled = !confirmed;
   text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
@@ -146,20 +145,24 @@ function controls() {
     const freshNote = awaitingHistory ? 'Wait for history before starting fresh.' :
       deliveryPending ? 'Check the previous message before starting fresh.' :
       busy ? 'Wait for the reply to finish before starting fresh.' : '';
-    text($('#topic-settings-context'), topic?.topic.name ?? '');
-    text($('#topic-settings-status'), topicEdit?.saving ? 'Saving…' :
-      staleAction ? 'This topic changed. Discard the edit before trying again.' :
-      topicEdit?.error || actionNote || (key && notices.get(key)) || freshNote);
-    for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
-      const disabled = !confirmed || (kind === 'fresh' && blockedFresh) || settingsBackPending;
-      button.disabled = disabled || Boolean(topicEdit && topicEdit.kind !== kind);
-      if (form.hidden) continue;
-      if (field) {
-        field.readOnly = disabled || Boolean(staleAction);
-        form.querySelector('[data-save-recovery]').hidden = !topicEdit.error && !staleAction;
-        form.querySelector('[data-retry-save]').disabled = field.readOnly || Boolean(topicEdit.saving);
-        form.querySelector('[data-cancel-edit]').disabled = Boolean(topicEdit.saving);
-      } else form.querySelector('[type=submit]').disabled = disabled || Boolean(staleAction);
+    text($('#topic-settings-status'), staleFresh ? 'This topic changed. Cancel and try again.' :
+      actionNote || (key && notices.get(key)) || freshNote);
+    freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
+    freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
+      topicEditors.some(editor => editor.edit);
+    for (const editor of topicEditors) {
+      const {form, field, edit} = editor;
+      const stale = edit && staleTopicEdit(editor);
+      field.readOnly = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(stale || edit?.saving);
+      const note = form.querySelector('.autosave-note');
+      const message = edit?.saving ? 'Saving…' : stale ? 'This setting changed elsewhere. Discard this edit to load the current value.' :
+        edit?.error || '';
+      text(note, message);
+      note.hidden = !message;
+      form.querySelector('[data-save-recovery]').hidden = !stale && !edit?.error;
+      form.querySelector('[data-retry-save]').disabled = field.readOnly ||
+        (editor.kind === 'rename' && !field.value.trim());
+      form.querySelector('[data-cancel-edit]').disabled = Boolean(edit?.saving);
     }
   }
   nameField.disabled = !ready || Boolean(creation);
@@ -237,6 +240,7 @@ function renderTopics() {
   }
   if (focus !== document.activeElement && focus?.isConnected && topicRows.contains(focus)) focus.focus({preventScroll: true});
   updateCurrentRow();
+  if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
 function setTitle(name) {
@@ -307,7 +311,7 @@ function visit(id) {
 window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
-  if (!topicSettings.hidden && topicEditors[topicEdit?.kind]?.field &&
+  if (!topicSettings.hidden && topicEditors.some(editor => editor.edit) &&
       location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
     history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
     void backFromTopicSettings();
@@ -589,13 +593,15 @@ function showTopicSettings() {
   menu.hidePopover();
   topicSettings.hidden = false;
   app.inert = true;
+  syncTopicFields();
   topicSettings.querySelector('.settings-scroll').scrollTop = 0;
   settingsTitle.focus({preventScroll: true});
   controls();
 }
 function closeTopicSettings(restoreFocus) {
   if (topicSettings.hidden) return;
-  endTopicEdit();
+  for (const editor of topicEditors) editor.edit = null;
+  closeFreshConfirmation();
   topicSettings.hidden = true;
   app.inert = false;
   if (restoreFocus) {
@@ -612,98 +618,128 @@ openTopicSettings.onclick = () => {
 };
 async function backFromTopicSettings() {
   if (settingsBackPending) return;
-  const edit = topicEdit;
-  if (edit && topicEditors[edit.kind].field && !await saveTopicEdit(edit)) return;
+  if (!(await saveTopicEdits()) || topicEditors.some(editor => editor.edit)) return;
   if (settingsBackPending || topicSettings.hidden) return;
   settingsBackPending = true;
   controls();
   history.back();
 }
-$('#topic-settings-back').onclick = backFromTopicSettings;
+settingsBack.onclick = backFromTopicSettings;
 topicSettings.onkeydown = event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
     event.preventDefault();
-    if (topicEdit?.kind === 'fresh') endTopicEdit(true);
+    if (freshIntent) closeFreshConfirmation(true);
     else void backFromTopicSettings();
   }
 };
-function endTopicEdit(restoreFocus = false) {
-  if (!topicEdit) return;
-  const {button, form} = topicEditors[topicEdit.kind];
-  topicEdit = null;
-  form.hidden = true;
-  form.reset();
-  button.setAttribute('aria-expanded', 'false');
-  if (restoreFocus) (button.disabled ? settingsTitle : button).focus({preventScroll: true});
-  controls();
+function syncTopicFields() {
+  for (const editor of topicEditors) {
+    if (!editor.edit) {
+      const value = current.topic[editor.property];
+      if (editor.field.value !== value) editor.field.value = value;
+      editor.saved = value;
+    }
+  }
 }
-function saveTopicEdit(edit) {
+function staleTopicEdit({edit, property}) {
+  return current !== edit.view || current.snapshot?.fence !== edit.fence ||
+    current.topic[property] !== edit.previous;
+}
+function saveTopicEdit(editor) {
+  const {edit, field, kind} = editor;
+  if (!edit) return true;
   if (edit.saving) return edit.saving;
-  const {kind, intent} = edit;
-  const {field, form} = topicEditors[kind];
   const value = field.value.trim();
-  if (value === (kind === 'rename' ? intent.name : intent.instructions)) {
-    endTopicEdit(form.contains(document.activeElement));
+  if (value === edit.previous) {
+    editor.edit = null;
+    syncTopicFields();
+    controls();
     return true;
   }
-  if (field.readOnly || (kind === 'rename' && !value)) {
-    edit.error = !value && kind === 'rename' ? 'Enter a topic name.' : 'Couldn’t save yet. Check the connection and try again.';
-    controls();
-    return false;
-  }
-  edit.error = '';
-  edit.saving = changeTopic(kind, intent, value).then(saved => {
-    edit.saving = null;
-    if (topicEdit !== edit) return false;
-    if (saved) endTopicEdit(form.contains(document.activeElement) || document.activeElement === document.body);
-    else {
+  const pending = settingsSave;
+  const save = Promise.resolve(pending).then(async () => {
+    if (editor.edit !== edit) return false;
+    if (staleTopicEdit(editor) || phase !== 'ready' || current.readFailed || operations.has(operationKey(current.id))) {
+      edit.error = 'Couldn’t save yet. Try again when connected.';
+      return false;
+    }
+    if (kind === 'rename' && !value) {
+      edit.error = 'Enter a topic name.';
+      return false;
+    }
+    if (!await changeTopic(kind, captureTopicAction(), value)) {
       edit.error = 'Save wasn’t confirmed. Your edit is still here.';
-      controls();
+      return false;
     }
-    return saved;
+    if (editor.edit === edit) {
+      editor.edit = null;
+      editor.saved = field.value = value;
+    }
+    return true;
+  }).finally(() => {
+    edit.saving = null;
+    if (settingsSave === save) settingsSave = null;
+    controls();
   });
+  edit.saving = settingsSave = save;
   controls();
-  return edit.saving;
+  return save;
 }
-for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
-  const cancel = form.querySelector('[data-cancel-edit]');
-  button.onclick = () => {
-    if (topicEdit) {
-      if (field) void saveTopicEdit(topicEdit);
-      else endTopicEdit(true);
-      return;
-    }
-    const intent = captureTopicAction();
-    topicEdit = {kind, intent};
-    if (field) field.value = kind === 'rename' ? intent.name : intent.instructions;
-    form.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
-    (field ?? cancel).focus();
-    if (kind === 'rename') field.select();
+async function saveTopicEdits() {
+  const results = await Promise.all(topicEditors.map(saveTopicEdit));
+  return results.every(Boolean);
+}
+for (const editor of topicEditors) {
+  const {form, field} = editor;
+  field.oninput = () => {
+    editor.edit ??= {view: current, fence: current.snapshot.fence, previous: editor.saved};
+    editor.edit.error = '';
     controls();
   };
-  cancel.onclick = () => endTopicEdit(true);
-  if (field) {
-    field.onblur = event => {
-      const edit = topicEdit;
-      if (edit?.kind === kind && !edit.error && !form.contains(event.relatedTarget)) void saveTopicEdit(edit);
-    };
-    form.querySelector('[data-retry-save]').onclick = () => void saveTopicEdit(topicEdit);
-  }
+  field.onblur = event => {
+    const next = event.relatedTarget;
+    if (next !== settingsBack && next !== freshButton && !editor.edit?.error && !form.contains(next)) {
+      void saveTopicEdit(editor);
+    }
+  };
   form.onsubmit = event => {
     event.preventDefault();
-    if (topicEdit?.kind !== kind) return;
-    if (field) {
-      void saveTopicEdit(topicEdit);
-      return;
-    }
-    if (form.querySelector('[type=submit]').disabled) return;
-    const {intent} = topicEdit;
-    endTopicEdit();
-    void backFromTopicSettings();
-    void changeTopic(kind, intent);
+    void saveTopicEdit(editor);
+  };
+  form.querySelector('[data-retry-save]').onclick = () => void saveTopicEdit(editor);
+  form.querySelector('[data-cancel-edit]').onclick = () => {
+    editor.edit = null;
+    syncTopicFields();
+    controls();
+    field.focus();
   };
 }
+function closeFreshConfirmation(restoreFocus = false) {
+  freshIntent = null;
+  freshForm.hidden = true;
+  freshButton.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) (freshButton.disabled ? settingsTitle : freshButton).focus({preventScroll: true});
+  controls();
+}
+const cancelFresh = freshForm.querySelector('[data-cancel-edit]');
+freshButton.onclick = async () => {
+  if (freshIntent) return closeFreshConfirmation(true);
+  if (!await saveTopicEdits() || freshButton.disabled || topicSettings.hidden) return;
+  freshIntent = captureTopicAction();
+  freshForm.hidden = false;
+  freshButton.setAttribute('aria-expanded', 'true');
+  cancelFresh.focus();
+  controls();
+};
+cancelFresh.onclick = () => closeFreshConfirmation(true);
+freshForm.onsubmit = event => {
+  event.preventDefault();
+  if (!freshIntent || freshForm.querySelector('[type=submit]').disabled) return;
+  const intent = freshIntent;
+  closeFreshConfirmation();
+  void backFromTopicSettings();
+  void changeTopic('fresh', intent);
+};
 newTopic.onclick = () => {
   if (newTopic.disabled || taskDialog.open) return;
   nameField.value = '';

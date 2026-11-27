@@ -12,7 +12,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - List only registered Channels topics, not standalone Hermes sessions. Keep established topic bookmarks and treat a new topic as sessionless until its first send.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
 - An accent badge counts unread replies and scheduled results independently of pins and the open-topic highlight. Show 1–9, then an unnumbered dot above 9 while retaining the count for assistive technology. Clear it once the latest unread message loads in the foreground.
-- Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Pin, Stop, and compact Files remain quick actions. Topic settings is a full-screen view. Rename and Instructions autosave when leaving the field; failed saves retain the edit. Start fresh still requires inline confirmation. Returning to chat preserves its draft and scroll position.
+- Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Pin, Stop, and compact Files remain quick actions. Topic settings is a full-screen view with directly editable name and instructions fields. Changes autosave when leaving the field; failed saves retain the edit. Start fresh still requires inline confirmation. Returning to chat preserves its draft and scroll position.
 - Before the first topic list arrives, show static row placeholders. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
 
 ## Search

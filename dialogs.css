@@ -35,12 +35,10 @@
 #topic-instruction-text{display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical}
 #topic-settings-title{margin:0 0 6px;color:var(--heading);font:500 1.75rem/1.15 var(--serif)}
 #topic-settings-title:focus{outline:none}
-#topic-settings-context{color:var(--muted)}
 #topic-settings-status:not(:empty){margin:0 0 16px;color:var(--muted);font-size:.875rem}
 #topic-settings .settings-row h2{font:normal 1.35rem/1.2 var(--serif);color:var(--heading)}
 #topic-settings .settings-row button{border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
-#topic-settings form{margin-top:12px}
-#topic-settings form label{display:block;margin-bottom:6px;font-weight:650}
+#fresh-form{margin-top:12px}
 #rename-name{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
 #topic-settings .dialog-actions{margin-top:12px}
 #fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}

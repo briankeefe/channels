@@ -116,28 +116,24 @@
 <main id="topic-settings" class="settings-page" aria-labelledby="topic-settings-title" hidden>
   <header class="settings-bar"><div><button type="button" id="topic-settings-back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Topic</span></div></header>
   <div class="settings-scroll"><div class="settings-measure">
-    <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1><p id="topic-settings-context"></p></div>
+    <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1><p>Changes save when you leave a field.</p></div>
     <p id="topic-settings-status" role="status"></p>
     <section class="settings-row">
-      <div><h2>Topic name</h2><p>Renaming keeps the same bookmark.</p></div>
+      <div><h2><label for="rename-name">Topic name</label></h2><p id="rename-note">Renaming keeps the same bookmark.</p></div>
       <div>
-        <button type="button" id="topic-rename" aria-controls="rename-form" aria-expanded="false">Rename topic</button>
-        <form id="rename-form" hidden>
-          <label for="rename-name">Name</label>
-          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-save-note">
-          <p class="autosave-note" id="rename-save-note">Saves when you leave this field.</p>
+        <form id="rename-form">
+          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note rename-save-note">
+          <p class="autosave-note" id="rename-save-note" role="status" hidden></p>
           <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
         </form>
       </div>
     </section>
     <section class="settings-row">
-      <div><h2>Instructions</h2><p>Included in each new message to Hermes, even after Start fresh.</p></div>
+      <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
       <div>
-        <button type="button" id="topic-instructions" aria-controls="instructions-form" aria-expanded="false">Edit instructions</button>
-        <form id="instructions-form" hidden>
-          <label for="topic-instruction-text">Instructions (optional)</label>
-          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-save-note"></textarea>
-          <p class="autosave-note" id="instructions-save-note">Saves when you leave this field.</p>
+        <form id="instructions-form">
+          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-note instructions-save-note"></textarea>
+          <p class="autosave-note" id="instructions-save-note" role="status" hidden></p>
           <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
         </form>
       </div>
