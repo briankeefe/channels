@@ -210,7 +210,7 @@ def model_families(inventory):
                             if wire not in wire_settings:
                                 wire_settings.append(wire)
                                 levels.append(level)
-            families[family] = {'label': f'{brand} {family.upper() if family == "gpt" else family.title()}',
+            families[family] = {'label': family.upper() if family == 'gpt' else family.title(), 'brand': brand,
                                 'model': model, 'provider': provider, 'levels': levels}
     return families
 
@@ -808,7 +808,7 @@ class ChannelSocket:
             raise Refusal('profile_mismatch')
         if method == 'topic.model-options':
             families = await self.available_families()
-            return {'families': [{'id': key, 'label': choice['label'], 'levels': choice['levels']}
+            return {'families': [{'id': key, 'label': choice['label'], 'brand': choice['brand'], 'levels': choice['levels']}
                                  for key, choice in families.items()],
                     'app_default': self.topics.model_settings('')}
         if method == 'app.model-default':

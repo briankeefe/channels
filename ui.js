@@ -17,6 +17,15 @@ const modelFields = (scope, defaultLabel) => ({
 });
 const topicModel = {...modelFields('topic', 'App default'), kind: 'model', property: 'model'};
 const appModel = modelFields('app', 'Hermes default');
+for (const {field} of [topicModel, appModel]) {
+  // Keep the radio focused while the save temporarily blocks another selection.
+  field.onclick = event => {
+    if (field.getAttribute('aria-disabled') === 'true') event.preventDefault();
+  };
+  field.onkeydown = event => {
+    if (field.getAttribute('aria-disabled') === 'true' && event.key.startsWith('Arrow')) event.preventDefault();
+  };
+}
 const topicEditors = [
   {kind: 'rename', property: 'name', form: $('#rename-form'), field: $('#rename-name')},
   {kind: 'instructions', property: 'instructions', form: $('#instructions-form'), field: $('#topic-instruction-text')},
@@ -156,12 +165,13 @@ function controls() {
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
     for (const editor of topicEditors) {
-      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(editor.edit?.saving);
-      if (editor === topicModel) controlModel(editor, locked);
-      else editor.field.readOnly = locked;
+      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending;
+      const saving = Boolean(editor.edit?.saving);
+      if (editor === topicModel) controlModel(editor, locked, saving);
+      else editor.field.readOnly = locked || saving;
     }
   }
-  if (settings.open) controlModel(appModel, !ready || Boolean(appModelView?.saving));
+  if (settings.open) controlModel(appModel, !ready, Boolean(appModelView?.saving));
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
@@ -583,14 +593,19 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
+function chosenFamily(field) {
+  return field.querySelector(':checked')?.value ?? '';
+}
+
 function readModel({field, effort}) {
-  return JSON.stringify([field.value, effort.value]);
+  return JSON.stringify([chosenFamily(field), effort.value]);
 }
 
 function renderEfforts(picker, selected = '') {
   const {field, effort, options, defaultLabel} = picker;
-  const levels = options?.families.find(choice => choice.id === field.value)?.levels ?? [];
-  effort.replaceChildren(new Option(field.value ? 'Hermes default' : defaultLabel, ''),
+  const family = chosenFamily(field);
+  const levels = options?.families.find(choice => choice.id === family)?.levels ?? [];
+  effort.replaceChildren(new Option(family ? 'Hermes default' : defaultLabel, ''),
     ...levels.map(level => new Option(effortLabels[level], level)));
   if (selected && !levels.includes(selected)) {
     const option = new Option('Saved level unavailable', selected);
@@ -600,24 +615,54 @@ function renderEfforts(picker, selected = '') {
   effort.value = selected;
 }
 
+function familyCard(field, label, id, selected, disabled = false, name = label) {
+  const card = document.createElement('label');
+  card.className = 'family-card';
+  const input = document.createElement('input');
+  Object.assign(input, {type: 'radio', name: field.id, value: id, checked: id === selected, disabled});
+  input.setAttribute('aria-label', name);
+  const check = document.createElement('span');
+  check.className = 'family-card-check';
+  check.setAttribute('aria-hidden', 'true');
+  check.textContent = '✓';
+  card.append(input, label, check);
+  return card;
+}
+
 function renderModel(picker, value) {
   const {field, options, defaultLabel} = picker;
   const [family, effort] = JSON.parse(value);
   const families = options?.families ?? [];
-  field.replaceChildren(new Option(defaultLabel, ''), ...families.map(choice => new Option(choice.label, choice.id)));
-  if (family && !families.some(choice => choice.id === family)) {
-    const option = new Option('Saved family unavailable', family);
-    option.disabled = true;
-    field.add(option);
+  field.replaceChildren(familyCard(field, defaultLabel, '', family));
+  const groups = new Map();
+  for (const choice of families) {
+    let grid = groups.get(choice.brand);
+    if (!grid) {
+      const group = document.createElement('div'), heading = document.createElement('p');
+      group.className = 'family-card-group';
+      group.setAttribute('role', 'group');
+      heading.id = `${field.id}-${choice.brand.toLowerCase()}`;
+      heading.textContent = choice.brand;
+      group.setAttribute('aria-labelledby', heading.id);
+      grid = document.createElement('div');
+      grid.className = 'family-card-grid';
+      groups.set(choice.brand, grid);
+      group.append(heading, grid);
+      field.append(group);
+    }
+    grid.append(familyCard(field, choice.label, choice.id, family, false, `${choice.brand} ${choice.label}`));
   }
-  field.value = family;
+  if (family && !families.some(choice => choice.id === family)) {
+    field.append(familyCard(field, 'Saved family unavailable', family, family, true));
+  }
   renderEfforts(picker, effort);
 }
 
-function controlModel(picker, locked) {
+function controlModel(picker, locked, saving) {
   const {field, effort, options} = picker;
   field.disabled = locked || !options;
-  effort.disabled = field.disabled || !field.value || effort.options.length === 1;
+  field.setAttribute('aria-disabled', String(saving));
+  effort.disabled = field.disabled || saving || !chosenFamily(field) || effort.options.length === 1;
 }
 
 async function loadModelOptions(picker, view) {
@@ -643,7 +688,7 @@ async function loadModelOptions(picker, view) {
     const [defaultFamily, defaultEffort] = options.app_default;
     const inherited = options.families.find(choice => choice.id === defaultFamily);
     text(picker.status, !options.families.length ? 'No Codex or Claude families available. Check provider sign-in in Hermes.' :
-      picker === topicModel && inherited ? `App default: ${inherited.label}${defaultEffort ? ` · ${effortLabels[defaultEffort]}` : ''}` : '');
+      picker === topicModel && inherited ? `App default: ${inherited.brand} ${inherited.label}${defaultEffort ? ` · ${effortLabels[defaultEffort]}` : ''}` : '');
   } catch {
     if (picker.request === request) text(picker.status, 'Couldn’t check signed-in providers. Reopen settings to try again.');
   } finally {
@@ -1122,6 +1167,7 @@ function saveAppModel(view) {
     try {
       view.saved = await owner.client.appModelDefault({family, effort, previous: view.saved});
       view.changed = true;
+      if (appModelView === view) text($('#app-settings-toast'), '');
       return true;
     } catch (error) {
       if (appModelView !== view) return false;
