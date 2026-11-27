@@ -19,3 +19,12 @@ test('formats assistant Markdown without loading remote media or rendering raw H
   assert.equal((html.match(/<a\b/g) ?? []).length, 1);
   assert.doesNotMatch(html, /<(?:img|iframe)\b/);
 });
+
+test('keeps table alignment under the app CSP without inline styles', () => {
+  const html = renderReplyMarkdown('| Item | Count | State |\n| :--- | ---: | :---: |\n| Test | 42 | Pass |');
+  assert.ok(html.includes('<th class="align-right" scope="col">Count</th>'));
+  assert.ok(html.includes('<td class="align-left">Test</td>'));
+  assert.ok(html.includes('<td class="align-right">42</td>'));
+  assert.ok(html.includes('<td class="align-center">Pass</td>'));
+  assert.doesNotMatch(html, /style=/);
+});

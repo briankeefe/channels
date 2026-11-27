@@ -571,6 +571,26 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
+function sizeTopicForms(event) {
+  const surface = taskDialog.open ? taskDialog : !topicSettings.hidden && topicSettings;
+  if (!surface) return;
+  const viewport = window.visualViewport;
+  if (viewport?.scale === 1) {
+    surface.style.setProperty('--task-top', `${viewport.offsetTop}px`);
+    surface.style.setProperty('--task-height', `${viewport.height}px`);
+  } else {
+    surface.style.removeProperty('--task-top');
+    surface.style.removeProperty('--task-height');
+  }
+  const instructions = topicEditors[1].field;
+  if (surface === topicSettings && event?.type !== 'scroll' && document.activeElement === instructions) {
+    instructions.scrollIntoView({block: 'nearest'});
+  }
+}
+// Some mobile browsers resize or pan only the visual viewport when the keyboard opens.
+window.visualViewport?.addEventListener('resize', sizeTopicForms);
+window.visualViewport?.addEventListener('scroll', sizeTopicForms);
+
 function showTopicSettings() {
   if (!topicSettings.hidden) return;
   if (taskDialog.open) taskDialog.close();
@@ -580,6 +600,7 @@ function showTopicSettings() {
   settingsChanged = false;
   text($('#settings-toast'), '');
   topicSettings.hidden = false;
+  sizeTopicForms();
   app.inert = true;
   syncTopicFields();
   topicSettings.querySelector('.settings-scroll').scrollTop = 0;
@@ -751,6 +772,7 @@ newTopic.onclick = () => {
   nameField.value = '';
   text(taskError, '');
   taskDialog.showModal();
+  sizeTopicForms();
   controls();
   nameField.focus();
 };

@@ -35,6 +35,8 @@
 #scheduled-jobs-list strong{color:var(--heading)}
 #scheduled-jobs-list p{margin:3px 0;font-size:.875rem;color:var(--muted)}
 #topic-instruction-text{display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical}
+#topic-settings{--visible-top:var(--task-top,0px);--visible-height:var(--task-height,100dvh)}
+#topic-instruction-text{max-block-size:max(4.5rem,calc(var(--visible-height) * .45));scroll-margin-block:6px}
 #topic-settings-title{margin:0 0 6px;color:var(--heading);font:500 1.75rem/1.15 var(--serif)}
 #topic-settings-title:focus{outline:none}
 #topic-settings-status:not(:empty){margin:0 0 16px;color:var(--muted);font-size:.875rem}
