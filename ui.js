@@ -25,7 +25,7 @@ const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
-let freshIntent, settingsSave, settingsOpener, settingsBackPending = false;
+let freshIntent, settingsSave, settingsOpener, settingsChanged, settingsBackPending = false;
 let pickerOwner;
 
 function text(element, value) {
@@ -577,6 +577,8 @@ function showTopicSettings() {
   if (settings.open) settings.close();
   $('#image-preview').close();
   menu.hidePopover();
+  settingsChanged = false;
+  text($('#settings-toast'), '');
   topicSettings.hidden = false;
   app.inert = true;
   syncTopicFields();
@@ -593,6 +595,7 @@ function closeTopicSettings(restoreFocus) {
   if (restoreFocus) {
     (settingsOpener?.getClientRects().length ? settingsOpener : overflow).focus({preventScroll: true});
     if (current?.topic.unread) refreshCurrent();
+    if (settingsChanged) showSettingsToast('Changes saved.', true);
   }
   settingsOpener = null;
 }
@@ -604,8 +607,14 @@ openTopicSettings.onclick = () => {
 };
 async function backFromTopicSettings() {
   if (settingsBackPending) return;
-  if (!(await saveTopicEdits()) || topicEditors.some(editor => editor.edit)) return;
-  if (settingsBackPending || topicSettings.hidden) return;
+  const saved = await saveTopicEdits();
+  if (topicSettings.hidden) return;
+  if (!saved || topicEditors.some(editor => editor.edit)) {
+    const error = topicEditors.find(editor => editor.edit?.error)?.edit.error;
+    showSettingsToast(error || 'Couldn’t save changes. Your edits are still here.');
+    return;
+  }
+  if (settingsBackPending) return;
   settingsBackPending = true;
   controls();
   history.back();
@@ -632,10 +641,16 @@ function staleTopicEdit({edit, property}) {
     current.topic[property] !== edit.previous;
 }
 let settingsToastTimer;
-function showSettingsToast(message) {
+function showSettingsToast(message, success = false) {
   const toast = $('#settings-toast');
   clearTimeout(settingsToastTimer);
+  toast.dataset.result = success ? 'success' : 'failure';
   toast.textContent = message;
+  for (const animation of toast.getAnimations()) animation.cancel();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    toast.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'translateY(0)'}],
+      {duration: 200, easing: 'cubic-bezier(.22, 1, .36, 1)'});
+  }
   settingsToastTimer = setTimeout(() => { toast.textContent = ''; }, 5000);
 }
 function saveTopicEdit(editor) {
@@ -652,27 +667,24 @@ function saveTopicEdit(editor) {
   const pending = settingsSave;
   const save = Promise.resolve(pending).then(async () => {
     if (editor.edit !== edit) return false;
+    edit.error = '';
     if (staleTopicEdit(editor)) {
       edit.conflict = true;
-      showSettingsToast('This setting changed elsewhere. Edit the field again to retry.');
+      edit.error = 'This setting changed elsewhere. Edit the field again to retry.';
       return false;
     }
     if (phase !== 'ready' || current.readFailed || operations.has(operationKey(current.id))) {
-      showSettingsToast('Couldn’t save yet. Your edit is still here.');
       return false;
     }
     if (kind === 'rename' && !value) {
-      showSettingsToast('Enter a topic name.');
+      edit.error = 'Couldn’t save changes. Enter a topic name.';
       return false;
     }
-    if (!await changeTopic(kind, captureTopicAction(), value)) {
-      if (editor.edit === edit) showSettingsToast('Couldn’t confirm the save. Your edit is still here.');
-      return false;
-    }
+    if (!await changeTopic(kind, captureTopicAction(), value)) return false;
     if (editor.edit === edit) {
       editor.edit = null;
       editor.saved = field.value = value;
-      showSettingsToast(kind === 'rename' ? 'Topic name saved.' : 'Instructions saved.');
+      settingsChanged = true;
     }
     return true;
   }).finally(() => {

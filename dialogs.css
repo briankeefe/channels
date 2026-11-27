@@ -8,11 +8,13 @@
 .settings-bar button{justify-self:start;font-size:.9rem;font-weight:650}
 #options .settings-bar .back{padding-inline:6px;color:var(--text)}
 #settings-toast{
- position:fixed;z-index:10;inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) auto;
- max-width:min(22rem,calc(100vw - 32px));margin:0;padding:10px 14px;pointer-events:none;
- background:var(--panel);color:var(--text);border:1px solid var(--divider);border-radius:8px;
+ position:fixed;z-index:10;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;
+ width:max-content;max-width:min(22rem,calc(100% - 32px));margin-inline:auto;padding:10px 14px;pointer-events:none;
+ background:var(--toast-bg);color:var(--toast-text);border:1px solid currentColor;border-radius:8px;text-align:center;
  box-shadow:0 3px 18px #0004;font:400 .875rem/1.4 var(--sans);
 }
+#settings-toast[data-result=success]{--toast-bg:oklch(25% .055 151);--toast-text:oklch(91% .10 151)}
+#settings-toast[data-result=failure]{--toast-bg:oklch(26% .075 24);--toast-text:oklch(91% .075 24)}
 #settings-toast:empty{padding:0;border:0;box-shadow:none}
 .settings-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:16px calc(24px + env(safe-area-inset-bottom))}
 .settings-measure{padding-block:clamp(28px,5.5vh,48px) calc(24px + env(safe-area-inset-bottom))}
