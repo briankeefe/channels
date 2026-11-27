@@ -61,11 +61,15 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 
 **Topic actions → Topic instructions** saves optional guidance on the topic. It survives **Start fresh** and is included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box and save to stop including it. The example placeholder is never sent.
 
+**Topic actions → Model and thinking** selects a Codex or Claude family for this topic’s future messages, including after **Start fresh**. Channels only lists families from the signed-in stock Hermes inventory. Hermes’s first listed standard model in the family determines the available thinking levels. **Hermes default** keeps the profile’s behavior; if a saved selection becomes unavailable, sending keeps the draft and asks you to revisit the setting.
+
+The picker uses stock `model.options` and per-admission `prompt.submit.model_override`. Run the proxy with the matching stock Hermes Python environment so it can use Hermes’s Codex and Anthropic thinking mappings without reading provider credentials or changing the profile’s default.
+
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
 
 Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Channels attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
+Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, delete/restore and approval prompts are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
 
 ### Scheduled results
 

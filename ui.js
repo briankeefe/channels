@@ -10,6 +10,9 @@ const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const editInstructions = $('#topic-instructions'), instructionField = $('#topic-instruction-text');
+const editModel = $('#topic-model'), familyField = $('#topic-family'), effortField = $('#topic-effort');
+const modelStatus = $('#topic-model-status');
+const effortLabels = {none: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max'};
 const rename = $('#topic-rename'), pin = $('#topic-pin'), fresh = $('#topic-fresh'), review = $('#review-draft');
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
@@ -128,8 +131,9 @@ function controls() {
   const staleAction = taskDialog.open && actionView && (current !== actionView.view || connection !== actionView.owner ||
     topic?.snapshot?.fence !== actionView.fence || topic.topic.name !== actionView.name ||
     Boolean(topic.topic.pinned) !== actionView.pinned ||
-    (kind === 'instructions' && topic.topic.instructions !== actionView.instructions));
-  rename.disabled = pin.disabled = editInstructions.disabled = !confirmed || Boolean(staleAction);
+    (kind === 'instructions' && topic.topic.instructions !== actionView.instructions) ||
+    (kind === 'model' && (topic.topic.family !== actionView.family || topic.topic.effort !== actionView.effort)));
+  rename.disabled = pin.disabled = editInstructions.disabled = editModel.disabled = !confirmed || Boolean(staleAction);
   text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
   stop.disabled = rename.disabled || !busy || pendingStop;
   fresh.disabled = rename.disabled || busy || deliveryPending;
@@ -141,7 +145,11 @@ function controls() {
   text($('#action-note'), actionNote);
   nameField.disabled = (kind !== 'create' && kind !== 'rename') || !ready || Boolean(creation);
   instructionField.disabled = kind !== 'instructions' || editInstructions.disabled;
+  familyField.disabled = kind !== 'model' || !taskDialog.open || editModel.disabled || actionView.modelLoading;
+  effortField.disabled = familyField.disabled || effortField.options.length === 1;
   taskSubmit.disabled = kind === 'fresh' ? fresh.disabled : kind === 'instructions' ? instructionField.disabled :
+    kind === 'model' ? familyField.disabled || familyField.selectedOptions[0]?.disabled ||
+      effortField.selectedOptions[0]?.disabled || (familyField.value === actionView.family && effortField.value === actionView.effort) :
     nameField.disabled || !nameField.value.trim() || (kind === 'rename' && rename.disabled);
   if (kind !== 'create' && taskDialog.open) text(taskError, taskSubmit.disabled ? actionNote : '');
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
@@ -548,7 +556,47 @@ window.addEventListener('pageshow', event => {
 
 function captureTopicAction() {
   return {view: current, owner: connection, fence: current.snapshot.fence,
-    name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
+    name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions,
+    family: current.topic.family, effort: current.topic.effort};
+}
+
+function renderEfforts(intent, selected = '') {
+  const levels = intent.families.find(choice => choice.id === familyField.value)?.levels ?? [];
+  effortField.replaceChildren(new Option('Hermes default', ''), ...levels.map(level => new Option(effortLabels[level], level)));
+  if (selected && !levels.includes(selected)) {
+    const option = new Option('Saved level unavailable', selected);
+    option.disabled = true;
+    effortField.append(option);
+  }
+  effortField.value = selected;
+}
+
+async function loadModelOptions(intent) {
+  intent.modelLoading = true;
+  intent.families = [];
+  familyField.replaceChildren(new Option('Hermes default', ''));
+  renderEfforts(intent);
+  text(modelStatus, 'Checking signed-in providers…');
+  controls();
+  let status = '';
+  try {
+    intent.families = await intent.owner.client.modelOptions();
+    if (!intent.families.length) status = 'No Codex or Claude families available. Check provider sign-in in Hermes.';
+  } catch {
+    status = 'Couldn’t check signed-in providers. Reopen to try again.';
+  }
+  if (!taskDialog.open || actionView !== intent) return;
+  intent.modelLoading = false;
+  for (const choice of intent.families) familyField.add(new Option(choice.label, choice.id));
+  if (intent.family && !intent.families.some(choice => choice.id === intent.family)) {
+    const option = new Option('Saved family unavailable', intent.family);
+    option.disabled = true;
+    familyField.add(option);
+  }
+  familyField.value = intent.family;
+  renderEfforts(intent, intent.effort);
+  text(modelStatus, status);
+  controls();
 }
 
 function openTask(kind) {
@@ -556,24 +604,34 @@ function openTask(kind) {
   menu.hidePopover();
   taskDialog.dataset.kind = kind;
   const isFresh = kind === 'fresh', isRename = kind === 'rename', isInstructions = kind === 'instructions';
+  const isModel = kind === 'model';
   // Freeze the reviewed context at dialog entry, not while the menu is browsing live state.
   actionView = kind === 'create' ? null : captureTopicAction();
-  const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : isInstructions ? 'Topic instructions' : 'New topic';
+  const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : isInstructions ? 'Topic instructions' :
+    isModel ? 'Model and thinking' : 'New topic';
   text($('#topic-task-title'), title);
   const note = isFresh ? (actionView.view.snapshot.messages.length
     ? `In “${actionView.name}”, Hermes won’t receive earlier messages as conversation history. You can still scroll back to them here. This can’t be undone.`
     : `Start a new context in “${actionView.name}”. There are no earlier messages here.`)
     : isRename ? 'Change the topic name everywhere. Its bookmark stays the same.'
     : isInstructions ? 'Applies with each new message, even after Start fresh. Included in Hermes history.'
+    : isModel ? 'Applies to new replies in this topic, even after Start fresh.'
     : 'Start a separate conversation in your workspace.';
   text($('#topic-task-note'), note);
-  $('#create-fields').hidden = isFresh || isInstructions;
+  $('#create-fields').hidden = isFresh || isInstructions || isModel;
   $('#instruction-fields').hidden = !isInstructions;
+  $('#model-fields').hidden = !isModel;
   nameField.value = isRename ? actionView.name : '';
   instructionField.value = isInstructions ? actionView.instructions : '';
-  text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : isInstructions ? 'Save instructions' : 'Create topic');
+  text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : isInstructions ? 'Save instructions' :
+    isModel ? 'Save settings' : 'Create topic');
   text(taskError, '');
   taskDialog.showModal();
+  if (isModel) {
+    $('#topic-task-title').focus();
+    void loadModelOptions(actionView);
+    return;
+  }
   controls();
   if (isFresh) $('#topic-cancel').focus();
   else if (isInstructions) instructionField.focus();
@@ -585,6 +643,9 @@ function openTask(kind) {
 newTopic.onclick = () => { if (!newTopic.disabled) openTask('create'); };
 rename.onclick = () => { if (!rename.disabled) openTask('rename'); };
 editInstructions.onclick = () => { if (!editInstructions.disabled) openTask('instructions'); };
+editModel.onclick = () => { if (!editModel.disabled) openTask('model'); };
+familyField.onchange = () => { renderEfforts(actionView); controls(); };
+effortField.onchange = controls;
 fresh.onclick = () => { if (!fresh.disabled) openTask('fresh'); };
 pin.onclick = () => {
   if (pin.disabled) return;
@@ -601,7 +662,7 @@ $('#topic-form').onsubmit = async event => {
   const name = (kind === 'instructions' ? instructionField.value : nameField.value).trim();
   if (kind !== 'create') {
     taskDialog.close();
-    await changeTopic(kind, actionView, name);
+    await changeTopic(kind, actionView, kind === 'model' ? [familyField.value, effortField.value] : name);
     return;
   }
   const start = {owner: connection, account, hash: location.hash, current};
@@ -632,7 +693,7 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name) {
+async function changeTopic(kind, {view, owner, fence, pinned, instructions, family, effort}, name) {
   const id = view.id, actor = account, key = operationKey(id);
   operations.set(key, kind);
   notices.delete(key);
@@ -641,13 +702,17 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
     else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
+    else if (kind === 'model') await owner.client.setModel(id, ...name, [family, effort], fence);
     else await owner.client.freshTopic(id, fence);
     if (account === actor && kind !== 'fresh') {
       notices.set(key, kind === 'instructions' ? 'Topic instructions saved.' :
+        kind === 'model' ? 'Model settings saved.' :
         kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
     }
-  } catch {
-    if (account === actor) notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
+  } catch (error) {
+    if (account === actor) notices.set(key, kind === 'model' && ['topic_model_unavailable', 'model_options_unavailable'].includes(error.reason)
+      ? 'Model settings weren’t saved. Check Model and thinking in Topic actions.'
+      : 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
   } finally {
     operations.delete(key);
     if (account === actor) {
@@ -683,7 +748,7 @@ async function chatAction(action) {
   } catch (error) {
     if (submissionId && error?.notSubmitted === true && account === actor) {
       markDelivery(id, null);
-      notices.set(key, error.imageNotice ??
+      notices.set(key, error.modelNotice ?? error.imageNotice ??
         'Not sent. Your draft is intact. Check the current conversation before trying again.');
     } else if (!submissionId && account === actor) {
       notices.set(key, 'Stop wasn’t confirmed. Check the current reply before trying again.');

@@ -33,6 +33,11 @@
 #scheduled-jobs-list strong{color:var(--heading)}
 #scheduled-jobs-list p{margin:3px 0;font-size:.875rem;color:var(--muted)}
 #topic-instruction-text{display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical}
+#model-fields select{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans)}
+#model-fields select+label{margin-top:12px}
+#model-fields select:disabled{opacity:.65}
+#topic-model-status{margin:8px 0 0}
+#topic-model-status:empty{display:none}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}

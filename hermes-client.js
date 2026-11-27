@@ -273,9 +273,9 @@ export class HermesClient {
   }
 
   #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread,
-    unread_count: unreadCount = 0, instructions = ''}) {
+    unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = ''}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
-    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions};
+    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, family, effort};
   }
 
   async readTopic(id, event) {
@@ -295,6 +295,12 @@ export class HermesClient {
   renameTopic(id, name, fence) { return this.#metadata(id, fence, 'rename', {title: name}); }
   pinTopic(id, pinned, fence) { return this.#metadata(id, fence, 'sidebar', {pinned}); }
   setInstructions(id, text, previous, fence) { return this.#metadata(id, fence, 'instructions', {text, previous}); }
+  setModel(id, family, effort, previous, fence) { return this.#metadata(id, fence, 'model', {family, effort, previous}); }
+
+  async modelOptions() {
+    const {families} = await this.#call(await this.#connected(), 'topic.model-options');
+    return families;
+  }
 
   async freshTopic(id, fence) {
     return this.#call(await this.#connected(), 'topic.fresh', {session_id: id, expected_target: fence});
@@ -522,6 +528,10 @@ export class HermesClient {
       receipt = await this.#call(link, 'prompt.submit', {session_id, topic_id: id, expected_target: fence,
         text, submission_id: submissionId, ...(uploads && {images: uploads})});
     } catch (error) {
+      if (error.reason === 'topic_model_unavailable' || error.reason === 'model_options_unavailable') {
+        error.notSubmitted = true;
+        error.modelNotice = 'Not sent. Check Model and thinking in Topic actions. Your draft is intact.';
+      }
       if (uploads && (error.reason === 'invalid_params' || error.reason === 'invalid_images')) {
         error.notSubmitted = true;
         error.imageNotice = 'Hermes didn’t accept the images. Your draft is intact. Try again or remove an image.';
