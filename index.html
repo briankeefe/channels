@@ -107,6 +107,7 @@
   <div id="topic-actions" popover="auto" role="group" aria-label="Topic actions">
     <div class="topic-action-list">
       <button type="button" id="topic-rename"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>Rename topic</button>
+      <button type="button" id="topic-instructions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4"/></svg>Topic instructions</button>
       <button type="button" id="topic-pin"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span>Pin topic</span></button>
       <button type="button" id="topic-fresh"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7"/></svg>Start fresh</button>
       <button id="stop" type="button" hidden disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
@@ -130,6 +131,10 @@
     <form id="topic-form">
       <div id="create-fields">
         <label for="topic-name">Channel name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
+      </div>
+      <div id="instruction-fields" hidden>
+        <label for="topic-instruction-text">Instructions (optional)</label>
+        <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="topic-task-note topic-error" disabled></textarea>
       </div>
       <p id="topic-error" role="status"></p>
       <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" disabled>Create topic</button></div>

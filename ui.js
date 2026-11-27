@@ -9,6 +9,7 @@ const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), ov
 const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
+const editInstructions = $('#topic-instructions'), instructionField = $('#topic-instruction-text');
 const rename = $('#topic-rename'), pin = $('#topic-pin'), fresh = $('#topic-fresh'), review = $('#review-draft');
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
@@ -123,10 +124,12 @@ function controls() {
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
   newTopic.disabled = !ready || backPending || Boolean(creation);
+  const kind = taskDialog.dataset.kind;
   const staleAction = taskDialog.open && actionView && (current !== actionView.view || connection !== actionView.owner ||
     topic?.snapshot?.fence !== actionView.fence || topic.topic.name !== actionView.name ||
-    Boolean(topic.topic.pinned) !== actionView.pinned);
-  rename.disabled = pin.disabled = !confirmed || Boolean(staleAction);
+    Boolean(topic.topic.pinned) !== actionView.pinned ||
+    (kind === 'instructions' && topic.topic.instructions !== actionView.instructions));
+  rename.disabled = pin.disabled = editInstructions.disabled = !confirmed || Boolean(staleAction);
   text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
   stop.disabled = rename.disabled || !busy || pendingStop;
   fresh.disabled = rename.disabled || busy || deliveryPending;
@@ -136,9 +139,9 @@ function controls() {
     awaitingHistory ? 'Wait for history before starting fresh.' :
     deliveryPending ? 'Check the previous message before starting fresh.' : busy ? 'Wait for the reply to finish before starting fresh.' : '';
   text($('#action-note'), actionNote);
-  const kind = taskDialog.dataset.kind;
-  nameField.disabled = kind === 'fresh' || !ready || Boolean(creation);
-  taskSubmit.disabled = kind === 'fresh' ? fresh.disabled :
+  nameField.disabled = (kind !== 'create' && kind !== 'rename') || !ready || Boolean(creation);
+  instructionField.disabled = kind !== 'instructions' || editInstructions.disabled;
+  taskSubmit.disabled = kind === 'fresh' ? fresh.disabled : kind === 'instructions' ? instructionField.disabled :
     nameField.disabled || !nameField.value.trim() || (kind === 'rename' && rename.disabled);
   if (kind !== 'create' && taskDialog.open) text(taskError, taskSubmit.disabled ? actionNote : '');
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
@@ -539,30 +542,35 @@ window.addEventListener('pageshow', event => {
 
 function captureTopicAction() {
   return {view: current, owner: connection, fence: current.snapshot.fence,
-    name: current.topic.name, pinned: Boolean(current.topic.pinned)};
+    name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
 function openTask(kind) {
   if (taskDialog.open) return;
   menu.hidePopover();
   taskDialog.dataset.kind = kind;
-  const isFresh = kind === 'fresh', isRename = kind === 'rename';
+  const isFresh = kind === 'fresh', isRename = kind === 'rename', isInstructions = kind === 'instructions';
   // Freeze the reviewed context at dialog entry, not while the menu is browsing live state.
-  actionView = isFresh || isRename ? captureTopicAction() : null;
-  const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : 'New topic';
+  actionView = kind === 'create' ? null : captureTopicAction();
+  const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : isInstructions ? 'Topic instructions' : 'New topic';
   text($('#topic-task-title'), title);
   const note = isFresh ? (actionView.view.snapshot.messages.length
     ? `In “${actionView.name}”, Hermes won’t receive earlier messages as conversation history. You can still scroll back to them here. This can’t be undone.`
     : `Start a new context in “${actionView.name}”. There are no earlier messages here.`)
-    : isRename ? 'Change the topic name everywhere. Its bookmark stays the same.' : 'Start a separate conversation in your workspace.';
+    : isRename ? 'Change the topic name everywhere. Its bookmark stays the same.'
+    : isInstructions ? 'Applies with each new message, even after Start fresh. Included in Hermes history.'
+    : 'Start a separate conversation in your workspace.';
   text($('#topic-task-note'), note);
-  $('#create-fields').hidden = isFresh;
+  $('#create-fields').hidden = isFresh || isInstructions;
+  $('#instruction-fields').hidden = !isInstructions;
   nameField.value = isRename ? actionView.name : '';
-  text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : 'Create topic');
+  instructionField.value = isInstructions ? actionView.instructions : '';
+  text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : isInstructions ? 'Save instructions' : 'Create topic');
   text(taskError, '');
   taskDialog.showModal();
   controls();
   if (isFresh) $('#topic-cancel').focus();
+  else if (isInstructions) instructionField.focus();
   else {
     nameField.focus();
     if (isRename) nameField.select();
@@ -570,6 +578,7 @@ function openTask(kind) {
 }
 newTopic.onclick = () => { if (!newTopic.disabled) openTask('create'); };
 rename.onclick = () => { if (!rename.disabled) openTask('rename'); };
+editInstructions.onclick = () => { if (!editInstructions.disabled) openTask('instructions'); };
 fresh.onclick = () => { if (!fresh.disabled) openTask('fresh'); };
 pin.onclick = () => {
   if (pin.disabled) return;
@@ -582,7 +591,8 @@ nameField.oninput = controls;
 $('#topic-form').onsubmit = async event => {
   event.preventDefault();
   if (taskSubmit.disabled || !taskDialog.open) return;
-  const kind = taskDialog.dataset.kind, name = nameField.value.trim();
+  const kind = taskDialog.dataset.kind;
+  const name = (kind === 'instructions' ? instructionField.value : nameField.value).trim();
   if (kind !== 'create') {
     taskDialog.close();
     await changeTopic(kind, actionView, name);
@@ -616,7 +626,7 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned}, name) {
+async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name) {
   const id = view.id, actor = account, key = operationKey(id);
   operations.set(key, kind);
   notices.delete(key);
@@ -624,9 +634,11 @@ async function changeTopic(kind, {view, owner, fence, pinned}, name) {
   try {
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
+    else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
     else await owner.client.freshTopic(id, fence);
     if (account === actor && kind !== 'fresh') {
-      notices.set(key, kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
+      notices.set(key, kind === 'instructions' ? 'Topic instructions saved.' :
+        kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
     }
   } catch {
     if (account === actor) notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');

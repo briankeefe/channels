@@ -428,6 +428,7 @@ class Topics:
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL DEFAULT 0, empty_target TEXT NOT NULL,
                 UNIQUE(chat_id, thread)
             );
+            CREATE TABLE IF NOT EXISTS topic_instructions (topic TEXT PRIMARY KEY, text TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS topics (
                 id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, name_source TEXT NOT NULL,
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL, empty_target TEXT NOT NULL,
@@ -484,12 +485,13 @@ class Topics:
 
     def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
-                     last_active_at=recent, unread=event)
-                for root, title, source, pin, recent, event in self.db.execute('''
+                     last_active_at=recent, unread=event, instructions=instructions)
+                for root, title, source, pin, recent, event, instructions in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
-                        CASE WHEN u.seen=0 THEN u.event END
+                        CASE WHEN u.seen=0 THEN u.event END, COALESCE(i.text,'')
                     FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
+                    LEFT JOIN topic_instructions i ON i.topic=t.id
                 ''')]
 
     def create(self, title, request):
@@ -632,6 +634,17 @@ class ChannelSocket:
                     if params['operation'] == 'rename':
                         db.execute("UPDATE topics SET title=?,name_source='custom' WHERE id=?",
                                    (params['payload']['title'].strip(), root))
+                    elif params['operation'] == 'instructions':
+                        payload = params['payload']
+                        previous = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
+                        if payload['previous'] != (previous[0] if previous else ''):
+                            raise Refusal('stale_topic')
+                        instructions = payload['text'].strip()
+                        if instructions:
+                            db.execute('INSERT INTO topic_instructions VALUES (?,?) ON CONFLICT(topic) '
+                                       'DO UPDATE SET text=excluded.text', (root, instructions))
+                        else:
+                            db.execute('DELETE FROM topic_instructions WHERE topic=?', (root,))
                     else:
                         db.execute('UPDATE topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
                 result = {'session_id': root}
@@ -661,6 +674,10 @@ class ChannelSocket:
                     if 'images' in params:
                         params['attachments'] = topics.images.admission(params.pop('images'),
                             params.get('submission_id'), '1' if text.strip() else '0')
+                    instructions = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
+                    if instructions and (text.strip() or params.get('attachments')):
+                        message = text if text.strip() else 'Please look at the attached image(s).'
+                        params['text'] = f'Topic instructions:\n{instructions[0]}\n\nMessage:\n{message}'
                 result = await self.call(method, params)
                 if method == 'prompt.submit':
                     with db:
@@ -712,6 +729,10 @@ class ChannelSocket:
             if not isinstance(payload, dict) or not (
                 op == 'rename' and payload.keys() == {'title'} and isinstance(payload['title'], str)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
+                or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
+                    isinstance(value, str) and len(value) <= 2000 and
+                    (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))
+                    for value in payload.values())
             ):
                 raise Refusal('invalid_params')
             if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
