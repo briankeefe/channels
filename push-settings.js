@@ -1,7 +1,8 @@
 const section = document.querySelector('#notifications');
-const toggle = document.querySelector('#notification-toggle');
+const switches = section.querySelectorAll('[role="switch"]');
 const status = document.querySelector('#notification-status');
-let registration, publicKey, enabled = false, busy = false;
+const off = {scheduled: false, replies: false};
+let registration, publicKey, settings = off, busy = false;
 
 async function request(action, subscription) {
   const response = await fetch('/api/notifications', {method: 'POST', cache: 'no-store',
@@ -13,23 +14,27 @@ async function request(action, subscription) {
 }
 
 function paint(message = '') {
-  toggle.setAttribute('aria-checked', String(enabled));
-  toggle.setAttribute('aria-disabled', String(busy));
-  toggle.disabled = !registration || (!enabled && Notification.permission === 'denied');
-  status.textContent = message || (Notification.permission === 'denied'
-    ? 'Notifications are blocked in your browser settings.' : '');
+  const denied = window.Notification?.permission === 'denied';
+  for (const control of switches) {
+    const enabled = settings[control.dataset.kind];
+    control.setAttribute('aria-checked', String(enabled));
+    control.setAttribute('aria-disabled', String(busy));
+    control.disabled = !registration || (!enabled && denied);
+  }
+  status.textContent = message || (denied ? 'Notifications are blocked in your browser settings.' : '');
 }
 
 export async function loadPushSettings() {
   if (busy) return;
   busy = true;
-  toggle.disabled = true;
+  paint();
+  let message = '';
   try {
     const configuration = await request('key');
+    section.hidden = !configuration;
     if (!configuration) return;
-    section.hidden = false;
     if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-      status.textContent = 'Not available in this browser. On iPhone or iPad, open Channels from your Home Screen.';
+      message = 'Not available in this browser. On iPhone or iPad, open Channels from your Home Screen.';
       return;
     }
     publicKey = Uint8Array.from(atob(configuration.publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -37,40 +42,34 @@ export async function loadPushSettings() {
     registration = await Promise.race([navigator.serviceWorker.ready,
       new Promise((_, reject) => setTimeout(reject, 8000))]);
     const sub = await registration.pushManager.getSubscription();
-    enabled = sub ? (await request('status', sub.toJSON())).enabled : false;
-    busy = false;
-    paint();
+    settings = sub ? await request('status', sub.toJSON()) : off;
   } catch {
     registration = undefined;
     section.hidden = false;
-    status.textContent = 'Could not check notifications. Reopen Settings to try again.';
+    message = 'Could not check notifications. Reopen Settings to try again.';
   } finally {
     busy = false;
+    paint(message);
   }
 }
 
-toggle.onclick = async () => {
-  if (busy || !registration) return;
+for (const control of switches) control.onclick = async () => {
+  if (busy || !registration || control.disabled) return;
+  const kind = control.dataset.kind, enabled = !settings[kind];
   busy = true;
   paint();
+  let error = '';
   try {
-    if (enabled) {
-      const sub = await registration.pushManager.getSubscription();
-      if (sub) {
-        await request('disable', {endpoint: sub.endpoint});
-        enabled = false;
-        await sub.unsubscribe();
-      }
-      enabled = false;
-    } else {
-      const sub = await registration.pushManager.subscribe({applicationServerKey: publicKey, userVisibleOnly: true});
-      await request('enable', sub.toJSON());
-      enabled = true;
+    let sub = await registration.pushManager.getSubscription();
+    if (!sub && enabled) {
+      sub = await registration.pushManager.subscribe({applicationServerKey: publicKey, userVisibleOnly: true});
     }
-    busy = false;
-    paint();
+    settings = sub ? await request('set', {...sub.toJSON(), kind, enabled}) : off;
+    if (sub && !settings.scheduled && !settings.replies) await sub.unsubscribe();
   } catch {
+    if (Notification.permission !== 'denied') error = 'Could not update notifications. Try again.';
+  } finally {
     busy = false;
-    paint(Notification.permission === 'denied' ? '' : 'Could not update notifications. Try again.');
+    paint(error);
   }
 };

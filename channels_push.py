@@ -1,4 +1,4 @@
-"""Opt-in, content-free delivery for native Hermes cron notes."""
+"""Opt-in, content-free delivery for Hermes replies and cron notes."""
 import asyncio
 import base64
 import binascii
@@ -16,6 +16,8 @@ TOKEN = re.compile(r'[A-Za-z0-9_-]+')
 TOPIC = re.compile(r'(?:topic-[a-f0-9]{32}|local-[a-f0-9]{64})')
 MAX_DEVICES = 16
 WINDOW = 900
+# Keep the existing scheduled cutoff column; no finite event can pass it when off.
+SCHEDULED_OFF = float('inf')
 
 
 def key(value, size):
@@ -62,35 +64,57 @@ class Push:
             CREATE TABLE IF NOT EXISTS push_devices (
                 id TEXT PRIMARY KEY, data TEXT NOT NULL, started REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS push_reply_devices (
+                device TEXT PRIMARY KEY, started REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS push_sent (
                 device TEXT NOT NULL, event TEXT NOT NULL, at REAL NOT NULL,
                 PRIMARY KEY (device,event)
             );
+            CREATE TRIGGER IF NOT EXISTS push_remove_reply_device AFTER DELETE ON push_devices
+            BEGIN
+                DELETE FROM push_reply_devices WHERE device=old.id;
+            END;
         ''')
 
     def status(self, body):
         action = body.get('action')
         if action == 'key':
             return {'publicKey': self.public}
-        if action == 'disable':
-            endpoint = body.get('endpoint')
-            if not isinstance(endpoint, str) or len(endpoint) > 2048:
-                raise ValueError('invalid endpoint')
-            self.remove(hashlib.sha256(endpoint.encode()).hexdigest())
-            return {}
+        if action not in ('status', 'set'):
+            raise ValueError('invalid action')
         sub = subscription(body)
         device = hashlib.sha256(sub['endpoint'].encode()).hexdigest()
-        exists = self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone()
-        if action == 'status':
-            return {'enabled': bool(exists)}
-        if action != 'enable':
-            raise ValueError('invalid action')
-        if not exists and self.db.execute('SELECT count(*) FROM push_devices').fetchone()[0] >= MAX_DEVICES:
-            raise ValueError('too many subscribed devices')
-        with self.db:
-            self.db.execute('INSERT INTO push_devices VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
-                            (device, json.dumps(sub), time.time()))
-        return {'enabled': True}
+        if action == 'set':
+            kind, enabled = body['kind'], body['enabled']
+            if kind not in ('scheduled', 'replies') or type(enabled) is not bool:
+                raise ValueError('invalid notification preference')
+            now = time.time()
+            with self.db:
+                if enabled:
+                    if not self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone() and (
+                            self.db.execute('SELECT count(*) FROM push_devices').fetchone()[0] >= MAX_DEVICES):
+                        raise ValueError('too many subscribed devices')
+                    self.db.execute('INSERT INTO push_devices(id,data,started) VALUES (?,?,?) '
+                                    'ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+                                    (device, json.dumps(sub), SCHEDULED_OFF))
+                if kind == 'scheduled':
+                    self.db.execute('UPDATE push_devices SET started=? WHERE id=? AND (started=?)=?',
+                                    (now if enabled else SCHEDULED_OFF, device, SCHEDULED_OFF, enabled))
+                elif enabled:
+                    self.db.execute('INSERT OR IGNORE INTO push_reply_devices VALUES (?,?)', (device, now))
+                else:
+                    self.db.execute('DELETE FROM push_reply_devices WHERE device=?', (device,))
+                state = self.preferences(device)
+                if not any(state.values()):
+                    self.remove(device)
+                return state
+        return self.preferences(device)
+
+    def preferences(self, device):
+        row = self.db.execute('SELECT d.started,r.device FROM push_devices d LEFT JOIN push_reply_devices r '
+                              'ON r.device=d.id WHERE d.id=?', (device,)).fetchone()
+        return {'scheduled': bool(row and row[0] != SCHEDULED_OFF), 'replies': bool(row and row[1] is not None)}
 
     def remove(self, device):
         with self.db:
@@ -126,33 +150,41 @@ class Push:
         with self.db:
             self.db.execute('DELETE FROM push_sent WHERE at<?', (now - WINDOW,))
         deferred = set()
-        for sid, event, stamp in reversed(self.topics.matrix.cron):
-            if not now - WINDOW < stamp <= now:
-                continue
-            row = self.db.execute('''SELECT topic FROM segments WHERE segment=? UNION ALL
-                SELECT id FROM topics WHERE id=? LIMIT 1''', (sid, sid)).fetchone()
-            if not row or not TOPIC.fullmatch(row[0]):
-                continue
-            for device, data in self.db.execute('''SELECT id,data FROM push_devices d WHERE started<? AND NOT EXISTS
-                    (SELECT 1 FROM push_sent s WHERE s.device=d.id AND s.event=?)''', (stamp, event)).fetchall():
-                if device in deferred or not self.db.execute('SELECT 1 FROM push_devices WHERE id=?', (device,)).fetchone():
+        reply_cutoff = '(SELECT r.started FROM push_reply_devices r WHERE r.device=d.id)'
+        for events, cutoff in ((self.topics.matrix.cron, 'd.started'), (self.topics.matrix.replies, reply_cutoff)):
+            for sid, event, stamp in reversed(events):
+                if not now - WINDOW < stamp <= now:
                     continue
-                code = await asyncio.to_thread(self.send, json.loads(data), row[0], event)
-                if code in (404, 410):
-                    self.remove(device)
-                elif 200 <= code < 300 or (400 <= code < 500 and code != 429):
-                    with self.db:
-                        self.db.execute('INSERT OR IGNORE INTO push_sent SELECT id,?,? FROM push_devices WHERE id=?',
-                                        (event, stamp, device))
-                else:
-                    deferred.add(device)
+                row = self.db.execute('''SELECT t.id FROM topics t
+                    WHERE t.id=coalesce((SELECT topic FROM segments WHERE segment=?),?)''', (sid, sid)).fetchone()
+                if not row or not TOPIC.fullmatch(row[0]):
+                    continue
+                devices = self.db.execute(f'''SELECT id FROM push_devices d WHERE {cutoff}<? AND NOT EXISTS
+                        (SELECT 1 FROM push_sent s WHERE s.device=d.id AND s.event=?)''', (stamp, event)).fetchall()
+                for device, in devices:
+                    if device in deferred:
+                        continue
+                    # Another device's provider request may have yielded to a preference change.
+                    sub = self.db.execute(f'SELECT data FROM push_devices d WHERE id=? AND {cutoff}<?',
+                                          (device, stamp)).fetchone()
+                    if not sub:
+                        continue
+                    code = await asyncio.to_thread(self.send, json.loads(sub[0]), row[0], event)
+                    if code in (404, 410):
+                        self.remove(device)
+                    elif 200 <= code < 300 or (400 <= code < 500 and code != 429):
+                        with self.db:
+                            self.db.execute('INSERT OR IGNORE INTO push_sent SELECT id,?,? FROM push_devices WHERE id=?',
+                                            (event, stamp, device))
+                    else:
+                        deferred.add(device)
 
     async def run(self):
         while True:
             try:
                 await self.dispatch()
             except Exception:
-                logging.getLogger(__name__).warning('Scheduled push delivery cycle failed')
+                logging.getLogger(__name__).warning('Web Push delivery cycle failed')
             await asyncio.sleep(15)
 
     async def handle(self, request):
