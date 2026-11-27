@@ -551,15 +551,19 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
-function sizeTopicDialog() {
+function sizeTopicDialog(event) {
   if (!taskDialog.open) return;
   const viewport = window.visualViewport;
+  taskDialog.toggleAttribute('data-short', (viewport?.scale === 1 ? viewport.height : innerHeight) < 440);
   if (viewport?.scale === 1) {
     taskDialog.style.setProperty('--task-top', `${viewport.offsetTop}px`);
     taskDialog.style.setProperty('--task-height', `${viewport.height}px`);
   } else {
     taskDialog.style.removeProperty('--task-top');
     taskDialog.style.removeProperty('--task-height');
+  }
+  if (event?.type !== 'scroll' && document.activeElement === instructionField) {
+    instructionField.scrollIntoView({block: 'nearest'});
   }
 }
 // Some mobile browsers shrink or pan only the visual viewport when the keyboard opens.
@@ -592,8 +596,10 @@ function openTask(kind) {
   sizeTopicDialog();
   controls();
   if (isFresh) $('#topic-cancel').focus();
-  else if (isInstructions) instructionField.focus();
-  else {
+  else if (isInstructions) {
+    instructionField.focus();
+    instructionField.scrollIntoView({block: 'nearest'});
+  } else {
     nameField.focus();
     if (isRename) nameField.select();
   }
