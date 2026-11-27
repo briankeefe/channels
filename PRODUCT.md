@@ -39,6 +39,8 @@ Unchecked items are not shipped. Items under **Explore** are open questions, not
 - [ ] Remove the placeholder text from empty chats.
 - [ ] Reconsider the line beneath the message input.
 - [ ] Add more themes.
+- [ ] Make it easy to choose a model family per topic (e.g., Astra, Sol, Terra, Luna). Support equivalent family-level choices across major providers without listing individual model versions. Show only families from providers signed into Hermes.
+- [ ] Let users choose a thinking level per topic, showing only levels supported by the selected model family.
 
 ### Explore
 
