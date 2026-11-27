@@ -11,6 +11,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Use the HC mark and a single compact Channels label in the Topics header and desktop rail; keep the shared header height and existing actions.
 - List only registered Channels topics, not standalone Hermes sessions. Keep established topic bookmarks and treat a new topic as sessionless until its first send.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
+- An accent dot marks an unread scheduled result independently of pins and the open-topic highlight. Clear it once the matching note loads in the foreground.
 - Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. The menu reflects current topic state as history loads. Rename and Start fresh still open separate dialogs that keep the reviewed topic state fixed.
 - Before the first topic list arrives, show static row placeholders. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
 

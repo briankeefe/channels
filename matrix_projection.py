@@ -212,8 +212,8 @@ def _cron_notes(db):
         SELECT session_id,timestamp,display_metadata
         FROM messages WHERE id>(SELECT coalesce(max(id),0)-8192 FROM messages)
         AND display_kind='internal_notification' AND length(display_metadata)<=4096
-        AND timestamp>? ORDER BY id DESC
-    ''', (time.time()-900,))
+        ORDER BY id DESC
+    ''')
     notes = []
     for sid, stamp, raw in rows:
         if not isinstance(sid, str) or not LOCAL_ID.fullmatch(sid):

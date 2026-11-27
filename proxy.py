@@ -65,6 +65,7 @@ RPC = {
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
     'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
     'topic.history': {'session_id'},
+    'topic.read_scheduled': {'session_id', 'event'},
     'topic.fresh': {'session_id', 'expected_target'},
     'topic.initialize': {'session_id', 'expected_target'},
     'topic.metadata': {'session_id', 'expected_target', 'operation', 'payload'},
@@ -423,6 +424,9 @@ class Topics:
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL, empty_target TEXT NOT NULL,
                 thread INTEGER UNIQUE, create_request TEXT UNIQUE
             );
+            CREATE TABLE IF NOT EXISTS scheduled_unread (
+                topic TEXT PRIMARY KEY, event TEXT NOT NULL, stamp REAL NOT NULL, seen INTEGER NOT NULL
+            );
         ''')
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO registry_owner VALUES(1,?)', (self.profile,))
@@ -437,6 +441,7 @@ class Topics:
                 key = (secrets.token_bytes(32),)
                 self.db.execute('INSERT INTO image_authority VALUES(1,?)', key)
         self.images = ImageAttachments(profile, key[0])
+        self.unread_changes = set()
         self.refresh()
         self.lock = asyncio.Lock()
         self.peers = set()
@@ -453,15 +458,29 @@ class Topics:
                     ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
                 ''', ((thread, title, source) for thread, (title, source) in index.rows.items()))
+                for sid, event, stamp in index.cron:
+                    row = self.db.execute('''
+                        INSERT INTO scheduled_unread
+                        SELECT t.id, ?, ?, 0 FROM topics t
+                        WHERE t.id=coalesce((SELECT topic FROM segments WHERE segment=?),?)
+                        ON CONFLICT(topic) DO UPDATE SET event=excluded.event,stamp=excluded.stamp,seen=0
+                        WHERE (excluded.stamp,excluded.event)>(scheduled_unread.stamp,scheduled_unread.event)
+                            AND excluded.event!=scheduled_unread.event
+                        RETURNING topic
+                    ''', (event, stamp, sid, sid)).fetchone()
+                    if row:
+                        self.unread_changes.add(row[0])
             self.imported_stamp = index.stamp
         return True
 
     def rows(self):
-        return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin), last_active_at=recent)
-                for root, title, source, pin, recent in self.db.execute('''
+        return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
+                     last_active_at=recent, unread_scheduled=event)
+                for root, title, source, pin, recent, event in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
-                        (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0))
-                    FROM topics t
+                        (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
+                        CASE WHEN u.seen=0 THEN u.event END
+                    FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
                 ''')]
 
     def create(self, title, request):
@@ -491,6 +510,14 @@ class Topics:
 
     def hidden(self, sid):
         return self.db.execute('SELECT 1 FROM segments WHERE segment=?', (sid,)).fetchone() is not None
+
+    async def watch_unread(self):
+        while True:
+            self.refresh()
+            changed, self.unread_changes = self.unread_changes, set()
+            for root in changed:
+                await self.changed(root)
+            await asyncio.sleep(15)
 
     async def changed(self, root, *, created=False):
         frame = {'jsonrpc': '2.0', 'method': 'topic.changed', 'params': {'session_id': root}}
@@ -680,6 +707,16 @@ class ChannelSocket:
                 raise Refusal('invalid_params')
             if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
                 raise Refusal('invalid_params')
+        if method == 'topic.read_scheduled':
+            event = params.get('event')
+            if not isinstance(event, str) or not re.fullmatch(SUBMISSION, event):
+                raise Refusal('invalid_params')
+            with self.topics.db:
+                updated = self.topics.db.execute(
+                    'UPDATE scheduled_unread SET seen=1 WHERE topic=? AND event=? AND seen=0', (root, event))
+            if updated.rowcount:
+                await self.topics.changed(root)
+            return {}
         if method == 'topic.history':
             segments = self.topics.history(root)
             self.children.update((child, root) for child in segments if child != root)
@@ -767,13 +804,15 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
         async with ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
                                  skip_auto_headers={'Accept-Encoding'}, timeout=ClientTimeout(total=None, sock_connect=5, sock_read=60),
                                  trace_configs=[trace]) as client:
-            dispatcher = asyncio.create_task(notifications.run()) if notifications else None
+            tasks = [asyncio.create_task(topics.watch_unread())] if matrix else []
+            if notifications:
+                tasks.append(asyncio.create_task(notifications.run()))
             try:
                 yield
             finally:
-                if dispatcher:
-                    dispatcher.cancel()
-                    await asyncio.gather(dispatcher, return_exceptions=True)
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
                 topics.close()
     client = topics = notifications = None
     app.cleanup_ctx.append(clients)

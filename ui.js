@@ -201,6 +201,7 @@ function renderTopics() {
     text(source, label);
     source.hidden = !label;
     button.querySelector('.pin-mark').hidden = !topic.pinned;
+    button.querySelector('.unread-mark').hidden = !topic.unread;
     const row = button.parentElement;
     if (row === cursor) cursor = cursor.nextElementSibling;
     else topicRows.insertBefore(row, cursor);
@@ -302,10 +303,12 @@ async function refreshTopics() {
       owner.listDirty = false;
       const listing = await owner.client.listTopics();
       if (connection !== owner || owner.listDirty) continue;
+      const previousUnread = current?.topic.unread;
       topics = new Map(listing.map(topic => [String(topic.id), topic]));
       topicsNote = '';
       if (!backPending) applyLocation();
       renderTopics();
+      if (current?.topic.unread && current.topic.unread !== previousUnread) refreshCurrent();
     }
   } catch {
     if (connection === owner) {
@@ -347,6 +350,11 @@ async function readCurrent(owner) {
         if (target.fresh && target.scheduled !== undefined) {
           revealScheduled(snapshot.messages, target.scheduled);
           delete target.scheduled;
+        }
+        const unread = target.topic.unread;
+        if (target.fresh && unread && !document.hidden && !settings.open &&
+            snapshot.messages.some(row => row.role === 'cron' && row.event === unread)) {
+          void owner.client.readScheduled(target.id, unread).catch(() => {});
         }
       } catch {
         if (connection !== owner || current !== target) continue;
@@ -506,7 +514,11 @@ function reconnectIfNeeded() {
 }
 window.addEventListener('online', reconnectIfNeeded);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) reconnectIfNeeded();
+  if (!document.hidden) {
+    reconnectIfNeeded();
+    refreshTopics();
+    refreshCurrent();
+  }
 });
 window.addEventListener('offline', disconnected);
 window.addEventListener('pagehide', () => {
@@ -812,7 +824,10 @@ jobsPanel.ontoggle = async () => {
     if (!owner.signal.aborted) text(status, 'Could not load jobs. Close and reopen this list to retry.');
   }
 };
-settings.addEventListener('close', () => { jobsPanel.open = false; });
+settings.addEventListener('close', () => {
+  jobsPanel.open = false;
+  if (current?.topic.unread) refreshCurrent();
+});
 
 $('#app-gear').onclick = () => { settings.showModal(); void loadPushSettings(); };
 $('#app-back').onclick = () => settings.close();

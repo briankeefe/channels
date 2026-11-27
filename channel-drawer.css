@@ -4,6 +4,7 @@
 .topic-row,.deleted-topic{display:flex;align-items:center;gap:4px}
 #new-topic{width:44px;margin-inline-start:auto;color:var(--link)}
 .channel-item{display:flex;flex:1;min-width:44px;align-items:center;gap:8px;min-height:54px;padding:6px;border-radius:4px;color:var(--heading)}
+.unread-mark{flex:none;inline-size:8px;block-size:8px;border-radius:50%;background:var(--accent)}
 #topics-status,#topics-empty{font:normal .875rem/1.45 var(--sans);color:var(--muted)}
 #topics-status:not(:empty),#topics-empty{padding:8px 16px}
 #topics-skeleton i{width:18px;height:12px;border-radius:3px;background:var(--divider)}

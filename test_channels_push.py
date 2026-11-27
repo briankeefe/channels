@@ -2,6 +2,8 @@ import base64
 import json
 import sqlite3
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -12,6 +14,7 @@ from requests import Response
 
 from channels_push import Push
 from matrix_projection import _cron_notes
+from proxy import ChannelSocket, Topics
 
 
 def encode(data):
@@ -62,3 +65,29 @@ class PushTest(IsolatedAsyncioTestCase):
             push.status({'action': 'disable', 'endpoint': enabled['endpoint']})
             await push.dispatch()
             self.assertEqual(len(sent), 1)
+
+    async def test_stale_read_cannot_clear_new_scheduled_note(self):
+        with TemporaryDirectory() as path:
+            state = Path(path) / 'links.sqlite'
+            topics = Topics(state, None, Path(path))
+            topic = topics.create('Media', 'x')['session_id']
+            session = 'local-' + 'a'*64
+            topics.db.execute('INSERT INTO segments VALUES (?,?,0)', (topic, session))
+            topics.db.commit()
+            first, second = 'b'*32, 'c'*32
+            stamp = time.time()
+            topics.matrix = SimpleNamespace(refresh=lambda: True, stamp=1, rows={},
+                                            cron=[(session, second, stamp), (session, first, stamp-1)])
+            topics.refresh()
+            socket = ChannelSocket(None, None, topics)
+            socket.profile = path
+            socket.listed.add(topic)
+            await socket.dispatch('topic.read_scheduled', {'session_id': topic, 'event': first})
+            self.assertEqual(topics.rows()[0]['unread_scheduled'], second)
+            await socket.dispatch('topic.read_scheduled', {'session_id': topic, 'event': second})
+            topics.close()
+            topics = Topics(state, None, Path(path))
+            try:
+                self.assertIsNone(topics.rows()[0]['unread_scheduled'])
+            finally:
+                topics.close()

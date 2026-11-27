@@ -61,11 +61,13 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, scheduling, general file uploads, all-topic search, unread counts, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
+Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, per-message unread counts, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
 
 ### Scheduled results
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
+
+An accent dot marks unread scheduled results in the topic list. Opening the topic in the foreground clears the dot once the latest scheduled note loads. Read state is shared across your signed-in devices.
 
 Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
 
