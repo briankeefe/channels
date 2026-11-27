@@ -88,29 +88,27 @@ Run `python -m unittest test_channels_push` in the proxy environment for the pro
 
 ## Rendered UI regression
 
-The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). Run [the browser test](native-timeline.browser.mjs) against the disposable stock fixture, not the live service. From this checkout in the Channels workspace, with the fixture tools and stock install present:
+The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). The [runner](e2e/run.py) starts a disposable, password-gated stock Hermes on loopback, with a fresh profile and SQLite registry per check. It uses synthetic topics and a local deterministic model, with no production URL or credentials.
 
 ```sh
-for device in phone desktop; do
-  env -i HOME="$PWD" PATH=/usr/local/bin:/usr/bin:/bin \
-    /opt/hermes/.venv/bin/python -IBu ../proof/native_timeline_acceptance.py \
-    "$device" . || exit
-done
+# Linux, Python 3.11+, Node 22+, npm and uv. Use a separate stock checkout.
+git clone --branch v0.23.4 --depth 1 https://github.com/NousResearch/hermes-agent.git /tmp/channels-e2e-hermes
+uv sync --project /tmp/channels-e2e-hermes --locked --extra web --extra sms  # sms supplies the proxy's aiohttp dependency
+
+export PLAYWRIGHT_BROWSERS_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/channels-e2e-playwright"
+npm --prefix e2e ci
+npm --prefix e2e exec -- playwright install --only-shell chromium
+python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner supplies local Chromium and Playwright, uses stock password sign-in, seeds only synthetic records, and removes each fixture profile. Each run prints the receipt path.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. The default command yields four JSON receipts and screenshots, one set per suite and device. Use `--suite native-timeline|accepted-history` or `--device phone|desktop` to narrow a run.
+
+- [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
+- [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
+
+On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 
 Run `node reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`; optionally set `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The test creates synthetic topics and verifies both cold-start and in-conversation recovery on phone and desktop.
 
 For image or attachment-control changes, run `../proof/paperclip_measure.py . phone` and `../proof/paperclip_measure.py . desktop` with the same stock venv and clean environment. The fixture measures the paperclip’s painted bounds and keyboard target; it also checks the actual model image parts, stock tool output, exact inline bytes and reload, upload refusal and draft recovery.
-
-The [delivery regression](accepted-history.browser.mjs) uses the same stock password sign-in and reads exact terminal receipt and transcript IDs independently. It withholds notifications and transcript rows or drops one admission acknowledgment at the browser boundary. Run it for phone and desktop against a candidate:
-
-```sh
-for device in phone desktop; do
-  env -i HOME="$PWD" PATH=/usr/local/bin:/usr/bin:/bin \
-    /opt/hermes/.venv/bin/python -IBu ../proof/accepted_history_acceptance.py \
-    "$device" candidate . accepted-history.browser.mjs || exit
-done
-```
 
