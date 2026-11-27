@@ -147,16 +147,19 @@ function controls() {
       deliveryPending ? 'Check the previous message before starting fresh.' :
       busy ? 'Wait for the reply to finish before starting fresh.' : '';
     text($('#topic-settings-context'), topic?.topic.name ?? '');
-    text($('#topic-settings-status'), staleAction ? 'This topic changed. Cancel the edit and try again.' :
-      actionNote || (key && notices.get(key)) || freshNote);
+    text($('#topic-settings-status'), topicEdit?.saving ? 'Saving…' :
+      staleAction ? 'This topic changed. Discard the edit before trying again.' :
+      topicEdit?.error || actionNote || (key && notices.get(key)) || freshNote);
     for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
       const disabled = !confirmed || (kind === 'fresh' && blockedFresh) || settingsBackPending;
       button.disabled = disabled || Boolean(topicEdit && topicEdit.kind !== kind);
-      if (!form.hidden) {
-        if (field) field.readOnly = disabled || Boolean(staleAction);
-        form.querySelector('[type=submit]').disabled = disabled || Boolean(staleAction) ||
-          (kind === 'rename' && !field.value.trim());
-      }
+      if (form.hidden) continue;
+      if (field) {
+        field.readOnly = disabled || Boolean(staleAction);
+        form.querySelector('[data-save-recovery]').hidden = !topicEdit.error && !staleAction;
+        form.querySelector('[data-retry-save]').disabled = field.readOnly || Boolean(topicEdit.saving);
+        form.querySelector('[data-cancel-edit]').disabled = Boolean(topicEdit.saving);
+      } else form.querySelector('[type=submit]').disabled = disabled || Boolean(staleAction);
     }
   }
   nameField.disabled = !ready || Boolean(creation);
@@ -304,6 +307,12 @@ function visit(id) {
 window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
+  if (!topicSettings.hidden && topicEditors[topicEdit?.kind]?.field &&
+      location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
+    history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
+    void backFromTopicSettings();
+    return;
+  }
   applyLocation(true);
   if (!current) refreshTopics();
   controls();
@@ -601,8 +610,11 @@ openTopicSettings.onclick = () => {
   history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
   showTopicSettings();
 };
-function backFromTopicSettings() {
+async function backFromTopicSettings() {
   if (settingsBackPending) return;
+  const edit = topicEdit;
+  if (edit && topicEditors[edit.kind].field && !await saveTopicEdit(edit)) return;
+  if (settingsBackPending || topicSettings.hidden) return;
   settingsBackPending = true;
   controls();
   history.back();
@@ -611,8 +623,8 @@ $('#topic-settings-back').onclick = backFromTopicSettings;
 topicSettings.onkeydown = event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
     event.preventDefault();
-    if (topicEdit) endTopicEdit(true);
-    else backFromTopicSettings();
+    if (topicEdit?.kind === 'fresh') endTopicEdit(true);
+    else void backFromTopicSettings();
   }
 };
 function endTopicEdit(restoreFocus = false) {
@@ -625,10 +637,42 @@ function endTopicEdit(restoreFocus = false) {
   if (restoreFocus) (button.disabled ? settingsTitle : button).focus({preventScroll: true});
   controls();
 }
+function saveTopicEdit(edit) {
+  if (edit.saving) return edit.saving;
+  const {kind, intent} = edit;
+  const {field, form} = topicEditors[kind];
+  const value = field.value.trim();
+  if (value === (kind === 'rename' ? intent.name : intent.instructions)) {
+    endTopicEdit(form.contains(document.activeElement));
+    return true;
+  }
+  if (field.readOnly || (kind === 'rename' && !value)) {
+    edit.error = !value && kind === 'rename' ? 'Enter a topic name.' : 'Couldn’t save yet. Check the connection and try again.';
+    controls();
+    return false;
+  }
+  edit.error = '';
+  edit.saving = changeTopic(kind, intent, value).then(saved => {
+    edit.saving = null;
+    if (topicEdit !== edit) return false;
+    if (saved) endTopicEdit(form.contains(document.activeElement) || document.activeElement === document.body);
+    else {
+      edit.error = 'Save wasn’t confirmed. Your edit is still here.';
+      controls();
+    }
+    return saved;
+  });
+  controls();
+  return edit.saving;
+}
 for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
   const cancel = form.querySelector('[data-cancel-edit]');
   button.onclick = () => {
-    if (topicEdit) return endTopicEdit(true);
+    if (topicEdit) {
+      if (field) void saveTopicEdit(topicEdit);
+      else endTopicEdit(true);
+      return;
+    }
     const intent = captureTopicAction();
     topicEdit = {kind, intent};
     if (field) field.value = kind === 'rename' ? intent.name : intent.instructions;
@@ -639,15 +683,25 @@ for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
     controls();
   };
   cancel.onclick = () => endTopicEdit(true);
-  form.oninput = controls;
+  if (field) {
+    field.onblur = event => {
+      const edit = topicEdit;
+      if (edit?.kind === kind && !edit.error && !form.contains(event.relatedTarget)) void saveTopicEdit(edit);
+    };
+    form.querySelector('[data-retry-save]').onclick = () => void saveTopicEdit(topicEdit);
+  }
   form.onsubmit = event => {
     event.preventDefault();
-    if (topicEdit?.kind !== kind || form.querySelector('[type=submit]').disabled) return;
-    const {intent} = topicEdit, value = field?.value.trim();
+    if (topicEdit?.kind !== kind) return;
+    if (field) {
+      void saveTopicEdit(topicEdit);
+      return;
+    }
+    if (form.querySelector('[type=submit]').disabled) return;
+    const {intent} = topicEdit;
     endTopicEdit();
-    if (kind === 'fresh') backFromTopicSettings();
-    else settingsTitle.focus({preventScroll: true});
-    void changeTopic(kind, intent, value);
+    void backFromTopicSettings();
+    void changeTopic(kind, intent);
   };
 }
 newTopic.onclick = () => {
@@ -712,8 +766,10 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
       notices.set(key, kind === 'instructions' ? 'Topic instructions saved.' :
         kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
     }
+    return true;
   } catch {
     if (account === actor) notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
+    return false;
   } finally {
     operations.delete(key);
     if (account === actor) {

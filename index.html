@@ -114,7 +114,7 @@
   </div>
 </div>
 <main id="topic-settings" class="settings-page" aria-labelledby="topic-settings-title" hidden>
-  <header class="settings-bar"><div><button type="button" id="topic-settings-back">‹&ensp;Back</button><span>Topic</span></div></header>
+  <header class="settings-bar"><div><button type="button" id="topic-settings-back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Topic</span></div></header>
   <div class="settings-scroll"><div class="settings-measure">
     <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1><p id="topic-settings-context"></p></div>
     <p id="topic-settings-status" role="status"></p>
@@ -124,8 +124,9 @@
         <button type="button" id="topic-rename" aria-controls="rename-form" aria-expanded="false">Rename topic</button>
         <form id="rename-form" hidden>
           <label for="rename-name">Name</label>
-          <input id="rename-name" required autocomplete="off">
-          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary">Save name</button></div>
+          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-save-note">
+          <p class="autosave-note" id="rename-save-note">Saves when you leave this field.</p>
+          <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
         </form>
       </div>
     </section>
@@ -135,8 +136,9 @@
         <button type="button" id="topic-instructions" aria-controls="instructions-form" aria-expanded="false">Edit instructions</button>
         <form id="instructions-form" hidden>
           <label for="topic-instruction-text">Instructions (optional)</label>
-          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain."></textarea>
-          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary">Save instructions</button></div>
+          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-save-note"></textarea>
+          <p class="autosave-note" id="instructions-save-note">Saves when you leave this field.</p>
+          <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
         </form>
       </div>
     </section>
