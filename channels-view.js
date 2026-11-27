@@ -162,6 +162,8 @@ function sameMessage(a, b) {
       a.calls.every((call, i) => call.name === b.calls[i].name && call.state === b.calls[i].state);
   }
   return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
+    (a.fileNames?.length ?? 0) === (b.fileNames?.length ?? 0) &&
+    (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
 function messageRow(message, id) {
@@ -186,6 +188,7 @@ function messageRow(message, id) {
   if (message.text) {
     article.append(message.role === 'assistant' ? replyProse(message.text) : node('p', '', message.text));
   }
+  for (const name of message.fileNames ?? []) article.append(node('p', 'file-note', `Attached: ${name}`));
   for (const file of message.files) {
     const url = fileURL(file.url);
     if (!url) continue;

@@ -15,6 +15,7 @@ const TYPES = {
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 export const IMAGE_LIMIT = 3;
 export const IMAGE_BYTES = 5 * 1024 * 1024;
+export const FILE_BYTES = 16 * 1024 * 1024;
 const RELEVANT = new Set([
   'message.start', 'message.complete', 'session.info', 'session.title', 'session.updated', 'session.replay_gap',
   'tool.start', 'tool.complete',
@@ -61,28 +62,28 @@ function isCronNote(row) {
 export const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
   byte => byte.toString(16).padStart(2, '0')).join('');
 
-async function uploadImages(link, images, submissionId, hasCaption) {
-  const uploads = [];
-  for (const {file} of images) {
-    const response = await fetch(`/media/uploads/${submissionId}/${hasCaption ? 1 : 0}`, {
-      method: 'POST', body: file, headers: {'Content-Type': file.type},
+async function uploadAttachments(link, attachments, submissionId, hasCaption) {
+  const images = [], files = [];
+  for (const {file, url} of attachments) {
+    const response = await fetch(url ? `/media/uploads/${submissionId}/${hasCaption ? 1 : 0}` :
+      `/media/file-uploads/${submissionId}`, {
+      method: 'POST', body: file, headers: url ? {'Content-Type': file.type} :
+        {'X-Attachment-Name': encodeURIComponent(file.name)},
       mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
       signal: AbortSignal.any([link.abort.signal, AbortSignal.timeout(TIMEOUT)]),
     });
     if (!response.ok) {
-      const error = new Error(`Image upload failed (${response.status}).`);
+      const error = new Error(`Attachment upload failed (${response.status}).`);
       error.imageNotice = response.status === 401 || response.status === 403 ?
-        'Sign in to upload images. Your draft is intact.' :
-        response.status === 415 || response.status === 413 ?
-          'This image couldn’t be accepted. Choose a supported image up to 5 MiB. Your draft is intact.' :
-          'Image upload failed. Your draft is intact. Try again or remove the image.';
+        'Sign in to upload attachments. Your draft is intact.' :
+        'Attachment upload failed. Your draft is intact. Try again or remove the attachment.';
       throw error;
     }
     const {upload} = await response.json();
-    if (typeof upload !== 'string' || upload.length > 200) throw new Error('Invalid image upload receipt.');
-    uploads.push(upload);
+    if (typeof upload !== 'string' || upload.length > 4161) throw new Error('Invalid attachment receipt.');
+    (url ? images : files).push(upload);
   }
-  return uploads;
+  return {...(images.length && {images}), ...(files.length && {files})};
 }
 
 export function generatedFilesFromTurn(result, profile) {
@@ -525,6 +526,7 @@ export class HermesClient {
         if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;
+          if (Array.isArray(row.channel_file_names)) message.fileNames = row.channel_file_names;
         }
         rows.set(row.row_id, {row, message});
         messages.push(message);
@@ -575,6 +577,7 @@ export class HermesClient {
           exact.row_ids.includes(user) && exact.row_ids.includes(reply) &&
           (!entry.user || entry.user === user) && (!entry.reply || entry.reply === reply)) {
         const files = generatedFilesFromTurn(result, receipt.ref.profile_id);
+        if (Array.isArray(result.channel_files)) files.push(...result.channel_files);
         const calls = receiptTools(result);
         if (files.length || calls.length) proof = {user, reply, files, calls};
       }
@@ -588,15 +591,15 @@ export class HermesClient {
     return read.done;
   }
 
-  async send(id, text, submissionId, fence, images, onSubmit) {
+  async send(id, text, submissionId, fence, attachments, onSubmit) {
     let link, topic, uploads;
     try {
       link = await this.#connected();
-      if (images.length) {
+      if (attachments.length) {
         try {
-          uploads = await uploadImages(link, images, submissionId, Boolean(text));
+          uploads = await uploadAttachments(link, attachments, submissionId, Boolean(text));
         } catch (error) {
-          error.imageNotice ??= 'Image upload failed. Your draft is intact. Try again or remove the image.';
+          error.imageNotice ??= 'Attachment upload failed. Your draft is intact. Try again or remove the attachment.';
           throw error;
         }
       }
@@ -616,11 +619,11 @@ export class HermesClient {
     let receipt;
     try {
       receipt = await this.#call(link, 'prompt.submit', {session_id, topic_id: id, expected_target: fence,
-        text, submission_id: submissionId, ...(uploads && {images: uploads})});
+        text, submission_id: submissionId, ...uploads});
     } catch (error) {
-      if (uploads && (error.reason === 'invalid_params' || error.reason === 'invalid_images')) {
+      if (uploads && ['invalid_params', 'invalid_images', 'invalid_files'].includes(error.reason)) {
         error.notSubmitted = true;
-        error.imageNotice = 'Hermes didn’t accept the images. Your draft is intact. Try again or remove an image.';
+        error.imageNotice = 'Hermes didn’t accept the attachments. Your draft is intact.';
       }
       throw error;
     }

@@ -26,17 +26,35 @@
 .settings-row>div{min-width:0}
 .settings-row h3{font:normal 1.35rem/1.2 var(--serif);color:var(--heading);margin:0}
 .settings-row>div:first-child p{margin:6px 0 0;font-size:.85rem;max-width:23ch}
+#app-settings #notifications{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 16px}
+#notifications>div:first-child p{max-width:none}
+#notification-toggle{display:grid;place-items:center;border-radius:6px}
+#notification-toggle span{
+  display:flex;align-items:center;width:44px;height:24px;padding:3px;border:1px solid var(--control-border);
+  border-radius:999px;background:var(--field);color:var(--text)
+}
+#notification-toggle span::before{content:'';width:16px;height:16px;border-radius:50%;background:currentColor}
+#notification-toggle[aria-checked=true] span{justify-content:flex-end;border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+#notification-status{grid-column:1/-1;margin:0}
+@media(forced-colors:active){
+  #notification-toggle span{forced-color-adjust:none;background:Canvas;color:CanvasText;border-color:ButtonText}
+  #notification-toggle[aria-checked=true] span{background:Highlight;color:HighlightText;border-color:Highlight}
+}
 #scheduled-jobs summary{cursor:pointer;min-height:44px;align-content:center;color:var(--link)}
 #scheduled-jobs-status:empty,#scheduled-jobs-list:empty{display:none}
 #scheduled-jobs-list{margin:0;padding:0;list-style:none}
 #scheduled-jobs-list li{border-block-start:1px solid var(--divider);padding-block:10px;overflow-wrap:anywhere}
 #scheduled-jobs-list strong{color:var(--heading)}
 #scheduled-jobs-list p{margin:3px 0;font-size:.875rem;color:var(--muted)}
-#topic-instruction-text{display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical}
+#topic-instruction-text{
+  display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;
+  background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical;
+  max-block-size:max(4.5rem,calc(var(--task-height,100dvh) * .22));scroll-margin-block:6px
+}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
-#account:not(:has(form)){display:none}
+#account button{justify-self:start}
 #options form[action="/logout"]{margin-top:10px;padding:0;border:0}
 #options form[action="/logout"] small{display:block;margin:8px 0;color:var(--muted)}
 #options #alerts{width:100%}
