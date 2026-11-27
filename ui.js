@@ -615,34 +615,39 @@ function renderEfforts(picker, selected = '') {
   effort.value = selected;
 }
 
-function familyCard(field, label, id, selected, disabled = false, name = label, mark = '↳') {
+function familyOption(field, label, id, selected, disabled = false) {
   const card = document.createElement('label');
-  card.className = 'family-card';
   const input = document.createElement('input');
   Object.assign(input, {type: 'radio', name: field.id, value: id, checked: id === selected, disabled});
-  input.setAttribute('aria-label', name);
-  const sample = document.createElement('span');
-  sample.className = 'family-sample';
-  sample.setAttribute('aria-hidden', 'true');
-  sample.textContent = mark;
-  card.append(input, sample, label);
+  card.append(input, label);
   return card;
+}
+
+function updateFamilySummary({field, options, defaultLabel}) {
+  const family = chosenFamily(field);
+  const inherited = !family && field === topicModel.field && options?.app_default[0];
+  const choice = options?.families.find(item => item.id === (family || inherited));
+  const summary = field.previousElementSibling;
+  text(summary.querySelector('strong'), choice ? `${choice.brand} ${choice.label}` :
+    options && (family || inherited) ? 'Saved family unavailable' : defaultLabel);
+  if (field === topicModel.field) {
+    const effort = inherited && effortLabels[options.app_default[1]];
+    text(summary.querySelector('small'), inherited ? (effort ? `App default · ${effort} thinking` : 'App default') : '');
+  }
 }
 
 function renderModel(picker, value) {
   const {field, options, defaultLabel} = picker;
   const [family, effort] = JSON.parse(value);
   const families = options?.families ?? [];
-  field.replaceChildren(familyCard(field, defaultLabel, '', family));
-  const showProvider = new Set(families.map(choice => choice.brand)).size > 1;
-  for (const choice of families) {
-    const name = `${choice.brand} ${choice.label}`;
-    field.append(familyCard(field, showProvider ? name : choice.label, choice.id, family, false, name,
-      choice.label.slice(0, 3).toUpperCase()));
+  field.replaceChildren(familyOption(field, defaultLabel, '', family));
+  for (const {brand, label, id} of families) {
+    field.append(familyOption(field, `${brand} ${label}`, id, family));
   }
   if (family && !families.some(choice => choice.id === family)) {
-    field.append(familyCard(field, 'Saved family unavailable', family, family, true, undefined, '×'));
+    field.append(familyOption(field, 'Saved family unavailable', family, family, true));
   }
+  updateFamilySummary(picker);
   renderEfforts(picker, effort);
 }
 
@@ -654,6 +659,7 @@ function controlModel(picker, locked, saving) {
 }
 
 async function loadModelOptions(picker, view) {
+  picker.field.parentElement.open = false;
   picker.options = null;
   const request = picker.request = {};
   const owner = connection;
@@ -673,10 +679,7 @@ async function loadModelOptions(picker, view) {
       view.saved = options.app_default;
       renderModel(picker, JSON.stringify(view.saved));
     }
-    const [defaultFamily, defaultEffort] = options.app_default;
-    const inherited = options.families.find(choice => choice.id === defaultFamily);
-    text(picker.status, !options.families.length ? 'No Codex or Claude families available. Check provider sign-in in Hermes.' :
-      picker === topicModel && inherited ? `App default: ${inherited.brand} ${inherited.label}${defaultEffort ? ` · ${effortLabels[defaultEffort]}` : ''}` : '');
+    text(picker.status, options.families.length ? '' : 'No Codex or Claude families available. Check provider sign-in in Hermes.');
   } catch {
     if (picker.request === request) text(picker.status, 'Couldn’t check signed-in providers. Reopen settings to try again.');
   } finally {
@@ -837,6 +840,7 @@ for (const editor of topicEditors) {
   if (editor === topicModel) {
     field.onchange = () => {
       renderEfforts(editor);
+      updateFamilySummary(editor);
       startEdit();
       void saveTopicEdit(editor);
     };
@@ -1178,6 +1182,7 @@ function saveAppModel(view) {
 }
 appModel.field.onchange = () => {
   renderEfforts(appModel);
+  updateFamilySummary(appModel);
   void saveAppModel(appModelView);
 };
 appModel.effort.onchange = () => void saveAppModel(appModelView);
