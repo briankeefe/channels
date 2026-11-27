@@ -1,0 +1,7 @@
+{
+  "name": "channels-e2e",
+  "private": true,
+  "dependencies": {
+    "playwright": "1.59.1"
+  }
+}
