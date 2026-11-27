@@ -63,6 +63,8 @@ STAGING = ('cache/images', 'image_cache')
 RPC = {
     'runtime.describe': set(),
     'topic.list': set(),
+    'topic.model-options': set(),
+    'app.model-default': {'family', 'effort', 'previous'},
     'topic.create': {'title', 'request_id'},
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
@@ -166,6 +168,60 @@ def scheduled_jobs(raw, topics):
 class Refusal(Exception):
     def __init__(self, reason):
         self.error = {'code': -32001, 'message': reason.replace('_', ' '), 'data': {'reason': reason}}
+
+
+def valid_model_settings(payload):
+    return (isinstance(payload, dict) and payload.keys() == {'family', 'effort', 'previous'}
+            and isinstance(payload['previous'], list) and len(payload['previous']) == 2
+            and all(isinstance(value, str) and len(value) <= 16
+                    for value in (payload['family'], payload['effort'], *payload['previous']))
+            and (payload['family'] or not payload['effort']))
+
+
+def model_families(inventory):
+    # Use the stock runtime's mappings, not the Webapp's generic effort ladder.
+    # These functions map model IDs to wire settings; neither reads credentials.
+    from agent.anthropic_adapter import _thinking_kwargs
+    from agent.reasoning_effort import codex_supported_efforts
+
+    families = {}
+    for row in inventory['providers']:
+        provider = row.get('slug')
+        if provider not in ('openai-codex', 'anthropic') or row.get('authenticated') is not True:
+            continue
+        if row.get('is_user_defined'):
+            continue
+        unavailable = set(row.get('unavailable_models') or [])
+        for model in row.get('models', []):
+            if model in unavailable:
+                continue
+            if provider == 'openai-codex':
+                match = re.fullmatch(r'gpt-\d+(?:\.\d+)*(?:-(astra|sol|terra|luna))?', model)
+                family = (match[1] or 'gpt') if match else None
+                brand = 'Codex'
+            else:
+                match = re.fullmatch(r'claude-(opus|sonnet|haiku|fable|mythos)(?:-[0-9][0-9.-]*)?(?:-latest)?', model)
+                family = match[1] if match else None
+                brand = 'Claude'
+            if not family or family in families:
+                continue
+            levels = []
+            if (row.get('capabilities') or {}).get(model, {}).get('reasoning') is not False:
+                if provider == 'openai-codex':
+                    levels = list(codex_supported_efforts(model))
+                else:
+                    wire_settings = []
+                    for level in ('none', 'low', 'medium', 'high', 'xhigh', 'max'):
+                        wire = _thinking_kwargs({'enabled': level != 'none', 'effort': level}, model, 16384)
+                        if wire and (level != 'none' or wire.get('thinking', {}).get('type') == 'disabled'):
+                            if level == 'xhigh' and wire.get('output_config', {}).get('effort') == 'max':
+                                continue  # Show the actual level, not an alias for Max.
+                            if wire not in wire_settings:
+                                wire_settings.append(wire)
+                                levels.append(level)
+            families[family] = {'label': family.upper() if family == 'gpt' else family.title(), 'brand': brand,
+                                'model': model, 'provider': provider, 'levels': levels}
+    return families
 
 
 def image_matches(mime, data):
@@ -516,6 +572,9 @@ class Topics:
                 UNIQUE(chat_id, thread)
             );
             CREATE TABLE IF NOT EXISTS topic_instructions (topic TEXT PRIMARY KEY, text TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS topic_models (
+                topic TEXT PRIMARY KEY, family TEXT NOT NULL, effort TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS file_inputs (
                 session TEXT NOT NULL, submission TEXT NOT NULL, refs TEXT NOT NULL,
                 PRIMARY KEY(session, submission)
@@ -582,14 +641,17 @@ class Topics:
 
     def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
-                     last_active_at=recent, unread=event, unread_count=count, instructions=instructions)
-                for root, title, source, pin, recent, event, count, instructions in self.db.execute('''
+                     last_active_at=recent, unread=event, unread_count=count, instructions=instructions,
+                     model_family=family, reasoning_effort=effort)
+                for root, title, source, pin, recent, event, count, instructions, family, effort in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
                         CASE WHEN u.seen=0 THEN u.event END,
-                        CASE WHEN u.seen=0 THEN u.unread_count ELSE 0 END, COALESCE(i.text,'')
+                        CASE WHEN u.seen=0 THEN u.unread_count ELSE 0 END, COALESCE(i.text,''),
+                        COALESCE(m.family,''), COALESCE(m.effort,'')
                     FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
                     LEFT JOIN topic_instructions i ON i.topic=t.id
+                    LEFT JOIN topic_models m ON m.topic=t.id
                 ''')]
 
     def create(self, title, request):
@@ -616,6 +678,9 @@ class Topics:
         if row is None:
             raise Refusal('topic_not_listed')
         return row[0]
+
+    def model_settings(self, root):
+        return self.db.execute('SELECT family,effort FROM topic_models WHERE topic=?', (root,)).fetchone() or ('', '')
 
     def hidden(self, sid):
         return self.db.execute('SELECT 1 FROM segments WHERE segment=?', (sid,)).fetchone() is not None
@@ -672,6 +737,35 @@ class ChannelSocket:
             exc.error = frame['error']
             raise exc
         return frame['result']
+
+    async def available_families(self):
+        try:
+            return model_families(await self.call('model.options', {'explicit_only': True}))
+        except (ImportError, AttributeError, KeyError, Refusal, asyncio.TimeoutError) as exc:
+            raise Refusal('model_options_unavailable') from exc
+
+    async def model_override(self, family, effort):
+        if not family:
+            return None
+        choice = (await self.available_families()).get(family)
+        if not choice or (effort and effort not in choice['levels']):
+            raise Refusal('topic_model_unavailable')
+        return {'model': choice['model'], 'provider': choice['provider'],
+                **({'reasoning': effort} if effort else {})}
+
+    async def save_model_settings(self, root, payload):
+        topics = self.topics
+        if tuple(payload['previous']) != topics.model_settings(root):
+            raise Refusal('stale_topic')
+        family, effort = payload['family'], payload['effort']
+        await self.model_override(family, effort)
+        with topics.db:
+            if family:
+                topics.db.execute('INSERT INTO topic_models VALUES (?,?,?) ON CONFLICT(topic) '
+                                  'DO UPDATE SET family=excluded.family, effort=excluded.effort',
+                                  (root, family, effort))
+            else:
+                topics.db.execute('DELETE FROM topic_models WHERE topic=?', (root,))
 
     async def import_web_topics(self):
         # Only Channels creations and roots explicitly rotated in Channels have
@@ -743,6 +837,8 @@ class ChannelSocket:
                                        'DO UPDATE SET text=excluded.text', (root, instructions))
                         else:
                             db.execute('DELETE FROM topic_instructions WHERE topic=?', (root,))
+                    elif params['operation'] == 'model':
+                        await self.save_model_settings(root, params['payload'])
                     else:
                         db.execute('UPDATE topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
                 result = {'session_id': root}
@@ -769,6 +865,12 @@ class ChannelSocket:
                     text = params.get('text')
                     if not isinstance(text, str):
                         raise Refusal('invalid_params')
+                    preference = topics.model_settings(root)
+                    if not preference[0]:
+                        preference = topics.model_settings('')  # App default, never a topic ID.
+                    override = await self.model_override(*preference)
+                    if override:
+                        params['model_override'] = override
                     if 'images' in params:
                         params['attachments'] = topics.images.admission(params.pop('images'),
                             params.get('submission_id'), '1' if text.strip() else '0')
@@ -815,6 +917,19 @@ class ChannelSocket:
             self.profile = (await self.call('runtime.describe', {})).get('profile_id')
         if self.profile != self.topics.profile:
             raise Refusal('profile_mismatch')
+        if method == 'topic.model-options':
+            families = await self.available_families()
+            return {'families': [{'id': key, 'label': choice['label'], 'brand': choice['brand'], 'levels': choice['levels']}
+                                 for key, choice in families.items()],
+                    'app_default': self.topics.model_settings('')}
+        if method == 'app.model-default':
+            if not params:
+                return {'app_default': self.topics.model_settings('')}
+            if not valid_model_settings(params):
+                raise Refusal('invalid_params')
+            async with self.topics.lock:
+                await self.save_model_settings('', params)
+            return {'app_default': self.topics.model_settings('')}
         if method == 'topic.list':
             self.topics.refresh()
             await self.import_web_topics()
@@ -848,6 +963,7 @@ class ChannelSocket:
             if not isinstance(payload, dict) or not (
                 op == 'rename' and payload.keys() == {'title'} and valid_label(payload['title'], 100)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
+                or op == 'model' and valid_model_settings(payload)
                 or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
                     isinstance(value, str) and len(value) <= 2000 and
                     (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))

@@ -63,12 +63,16 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 
 Open **Topic actions → Topic settings** to edit the name or instructions directly, or to start fresh. Names and instructions save automatically when you leave the field. Instructions survive **Start fresh** and are included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box to stop including them. The example placeholder is never sent.
 
+**App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a Codex or Claude family and its supported thinking level for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Channels lists only families from signed-in providers in stock Hermes. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
+
+The picker uses stock `model.options` and per-admission `prompt.submit.model_override`. Run the proxy with the matching stock Hermes Python environment so it can use Hermes’s Codex and Anthropic thinking mappings without reading provider credentials or changing the profile’s default.
+
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
 
 Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Channels attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
 Links in assistant replies use the current palette, show the keyboard focus ring, and wrap long URLs on narrow screens. They open in a new tab. Under **App settings → Message links**, enable **Underline message links** to always underline them in this browser. The setting is off by default.
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. General reply downloads require a standalone `MEDIA:` line in a completed reply naming a file directly inside `$HERMES_HOME/cache/generated/files`. Channels verifies the persisted turn and returns an attachment-only download; it does not publish a general filesystem route. The old Runs queue, all-topic search, delete/restore, approval prompts and model picker are not wired.
+Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. General reply downloads require a standalone `MEDIA:` line in a completed reply naming a file directly inside `$HERMES_HOME/cache/generated/files`. Channels verifies the persisted turn and returns an attachment-only download; it does not publish a general filesystem route. The old Runs queue, all-topic search, delete/restore and approval prompts are not wired.
 
 ### Scheduled results
 

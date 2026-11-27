@@ -7,15 +7,15 @@
 .settings-bar span,.settings-intro .kicker{font:11px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .settings-bar button{justify-self:start;font-size:.9rem;font-weight:650}
 #options .settings-bar .back{padding-inline:6px;color:var(--text)}
-#settings-toast{
+:is(#settings-toast,#app-settings-toast){
  position:fixed;z-index:10;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;
  width:max-content;max-width:min(22rem,calc(100% - 32px));margin-inline:auto;padding:10px 14px;pointer-events:none;
  background:var(--toast-bg);color:var(--toast-text);border:1px solid currentColor;border-radius:8px;text-align:center;
  box-shadow:0 3px 18px #0004;font:400 .875rem/1.4 var(--sans);
 }
-#settings-toast[data-result=success]{--toast-bg:oklch(25% .055 151);--toast-text:oklch(91% .10 151)}
-#settings-toast[data-result=failure]{--toast-bg:oklch(26% .075 24);--toast-text:oklch(91% .075 24)}
-#settings-toast:empty{padding:0;border:0;box-shadow:none}
+:is(#settings-toast,#app-settings-toast)[data-result=success]{--toast-bg:oklch(25% .055 151);--toast-text:oklch(91% .10 151)}
+:is(#settings-toast,#app-settings-toast)[data-result=failure]{--toast-bg:oklch(26% .075 24);--toast-text:oklch(91% .075 24)}
+:is(#settings-toast,#app-settings-toast):empty{padding:0;border:0;box-shadow:none}
 .settings-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:16px calc(24px + env(safe-area-inset-bottom))}
 .settings-measure{padding-block:clamp(28px,5.5vh,48px) calc(24px + env(safe-area-inset-bottom))}
 .settings-intro{padding-bottom:clamp(20px,4vh,28px)}
@@ -62,6 +62,27 @@
 #fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
+#app-model-fields h3 label,.model-settings h2 label{margin:0;font:inherit;color:inherit}
+.model-settings select{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans)}
+.model-settings select:disabled{opacity:.65}
+.model-settings-status{margin:0 0 16px;color:var(--muted);font-size:.875rem}
+.model-settings-status:empty{display:none}
+.family-picker summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:12px;min-height:46px;padding:8px 12px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);cursor:pointer}
+.family-picker summary::-webkit-details-marker{display:none}
+.family-picker summary strong{font-weight:650;overflow-wrap:anywhere}
+.family-picker summary small{grid-column:1;color:var(--muted)}
+.family-picker summary small:empty{display:none}
+.family-picker summary::after{content:'';grid-column:2;grid-row:1 / span 2;align-self:center;width:.45rem;height:.45rem;border-right:1px solid;border-bottom:1px solid;transform:rotate(45deg)}
+.family-picker[open] summary::after{transform:rotate(225deg)}
+.family-picker fieldset{min-width:0;margin:6px 0 0;padding:0;border:1px solid var(--control-border);border-radius:6px}
+.family-picker label,#options .family-picker label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:6px 12px;color:var(--text);font:normal .9rem/1.3 var(--sans);cursor:pointer}
+.family-picker label+label{border-top:1px solid var(--divider)}
+.family-picker label:has(:checked){background:var(--field);font-weight:650}
+.family-picker label:has(:disabled){opacity:.65;cursor:default}
+.family-picker input{flex:none;margin:0;accent-color:var(--accent)}
+@media(min-width:741px) and (min-height:601px){
+ .model-settings :is(.family-picker,select){max-inline-size:20rem}
+}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
 #account button{justify-self:start}
 #options form[action="/logout"]{margin-top:10px;padding:0;border:0}

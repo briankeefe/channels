@@ -134,6 +134,20 @@
         </form>
       </div>
     </section>
+    <div id="topic-model-fields" class="model-settings">
+      <div class="settings-row">
+        <div><h2 id="topic-family-title">Model family</h2><p>Override the app default for this topic.</p></div>
+        <details class="family-picker">
+          <summary aria-labelledby="topic-family-title topic-family-current" aria-describedby="topic-family-source"><strong id="topic-family-current">App default</strong><small id="topic-family-source"></small></summary>
+          <fieldset id="topic-family" aria-labelledby="topic-family-title" aria-describedby="topic-model-status" disabled></fieldset>
+        </details>
+      </div>
+      <div class="settings-row">
+        <div><h2><label for="topic-effort">Thinking level</label></h2><p>Levels depend on the selected family.</p></div>
+        <div><select id="topic-effort" disabled></select></div>
+      </div>
+      <p id="topic-model-status" class="model-settings-status" role="status"></p>
+    </div>
     <section class="settings-row">
       <div><h2>Conversation context</h2><p>Start a new context without deleting this topic’s history.</p></div>
       <div>
@@ -170,9 +184,23 @@
 </dialog>
 <dialog id="options" aria-labelledby="app-title" closedby="closerequest">
   <section id="app-settings" class="settings-page" aria-labelledby="app-title">
-    <header class="settings-bar"><div><button type="button" id="app-back" class="back">‹&ensp;Back</button><span>Workspace</span></div></header>
+    <header class="settings-bar"><div><button type="button" id="app-back" class="back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Workspace</span></div></header>
     <div class="settings-scroll"><div class="settings-measure">
       <div class="settings-intro"><div class="kicker">All channels</div><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div>
+      <div id="app-model-fields" class="model-settings">
+        <div class="settings-row">
+          <div><h3 id="app-family-title">Default model family</h3><p>Used in topics without an override.</p></div>
+          <details class="family-picker">
+            <summary aria-labelledby="app-family-title app-family-current"><strong id="app-family-current">Hermes default</strong></summary>
+            <fieldset id="app-family" aria-labelledby="app-family-title" aria-describedby="app-model-status" disabled></fieldset>
+          </details>
+        </div>
+        <div class="settings-row">
+          <div><h3><label for="app-effort">Default thinking level</label></h3><p>Levels depend on the selected family.</p></div>
+          <div><select id="app-effort" disabled></select></div>
+        </div>
+        <p id="app-model-status" class="model-settings-status" role="status"></p>
+      </div>
       <section class="settings-row"><div><h3>Appearance</h3><p>Choose the palette for every channel in this browser.</p></div>
         <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
       </section>
@@ -201,6 +229,7 @@
       </form>
     </div></div>
   </section>
+  <div id="app-settings-toast" role="status"></div>
 </dialog>
 <p id="settings-toast" role="status"></p>
 </body></html>

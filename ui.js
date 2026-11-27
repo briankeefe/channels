@@ -11,9 +11,25 @@ const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
 const pin = $('#topic-pin'), review = $('#review-draft');
+const effortLabels = {none: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max'};
+const modelFields = (scope, defaultLabel) => ({
+  field: $(`#${scope}-family`), effort: $(`#${scope}-effort`), status: $(`#${scope}-model-status`), defaultLabel,
+});
+const topicModel = {...modelFields('topic', 'App default'), kind: 'model', property: 'model'};
+const appModel = modelFields('app', 'Hermes default');
+for (const {field} of [topicModel, appModel]) {
+  // Keep the radio focused while the save temporarily blocks another selection.
+  field.onclick = event => {
+    if (field.getAttribute('aria-disabled') === 'true') event.preventDefault();
+  };
+  field.onkeydown = event => {
+    if (field.getAttribute('aria-disabled') === 'true' && event.key.startsWith('Arrow')) event.preventDefault();
+  };
+}
 const topicEditors = [
   {kind: 'rename', property: 'name', form: $('#rename-form'), field: $('#rename-name')},
   {kind: 'instructions', property: 'instructions', form: $('#instructions-form'), field: $('#topic-instruction-text')},
+  topicModel,
 ];
 const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
 const settingsBack = $('#topic-settings-back');
@@ -26,6 +42,7 @@ let topics = new Map(), registryKnown = false, routeReady = false, current, conn
 let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
 let freshIntent, settingsSave, settingsOpener, settingsChanged, settingsBackPending = false;
+let appModelView;
 let pickerOwner;
 
 function text(element, value) {
@@ -150,10 +167,14 @@ function controls() {
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
-    for (const {field, edit} of topicEditors) {
-      field.readOnly = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(edit?.saving);
+    for (const editor of topicEditors) {
+      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending;
+      const saving = Boolean(editor.edit?.saving);
+      if (editor === topicModel) controlModel(editor, locked, saving);
+      else editor.field.readOnly = locked || saving;
     }
   }
+  if (settings.open) controlModel(appModel, !ready, Boolean(appModelView?.saving));
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
@@ -453,6 +474,7 @@ function clearAccount() {
   if (taskDialog.open) taskDialog.close();
   closeTopicSettings(false);
   if (settings.open) settings.close();
+  appModelView = null;
   client?.close();
   client = null;
   deliveryMarkers.clear();
@@ -575,6 +597,100 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
+function chosenFamily(field) {
+  return field.querySelector(':checked')?.value ?? '';
+}
+
+function readModel({field, effort}) {
+  return JSON.stringify([chosenFamily(field), effort.value]);
+}
+
+function renderEfforts(picker, selected = '') {
+  const {field, effort, options, defaultLabel} = picker;
+  const family = chosenFamily(field);
+  const levels = options?.families.find(choice => choice.id === family)?.levels ?? [];
+  effort.replaceChildren(new Option(family ? 'Hermes default' : defaultLabel, ''),
+    ...levels.map(level => new Option(effortLabels[level], level)));
+  if (selected && !levels.includes(selected)) {
+    const option = new Option('Saved level unavailable', selected);
+    option.disabled = true;
+    effort.append(option);
+  }
+  effort.value = selected;
+}
+
+function familyOption(field, label, id, selected, disabled = false) {
+  const card = document.createElement('label');
+  const input = document.createElement('input');
+  Object.assign(input, {type: 'radio', name: field.id, value: id, checked: id === selected, disabled});
+  card.append(input, label);
+  return card;
+}
+
+function updateFamilySummary({field, options, defaultLabel}) {
+  const family = chosenFamily(field);
+  const inherited = !family && field === topicModel.field && options?.app_default[0];
+  const choice = options?.families.find(item => item.id === (family || inherited));
+  const summary = field.previousElementSibling;
+  text(summary.querySelector('strong'), choice ? `${choice.brand} ${choice.label}` :
+    options && (family || inherited) ? 'Saved family unavailable' : defaultLabel);
+  if (field === topicModel.field) {
+    const effort = inherited && effortLabels[options.app_default[1]];
+    text(summary.querySelector('small'), inherited ? (effort ? `App default · ${effort} thinking` : 'App default') : '');
+  }
+}
+
+function renderModel(picker, value) {
+  const {field, options, defaultLabel} = picker;
+  const [family, effort] = JSON.parse(value);
+  const families = options?.families ?? [];
+  field.replaceChildren(familyOption(field, defaultLabel, '', family));
+  for (const {brand, label, id} of families) {
+    field.append(familyOption(field, `${brand} ${label}`, id, family));
+  }
+  if (family && !families.some(choice => choice.id === family)) {
+    field.append(familyOption(field, 'Saved family unavailable', family, family, true));
+  }
+  updateFamilySummary(picker);
+  renderEfforts(picker, effort);
+}
+
+function controlModel(picker, locked, saving) {
+  const {field, effort, options} = picker;
+  field.disabled = locked || !options;
+  field.setAttribute('aria-disabled', String(saving));
+  effort.disabled = field.disabled || saving || !chosenFamily(field) || effort.options.length === 1;
+}
+
+async function loadModelOptions(picker, view) {
+  picker.field.parentElement.open = false;
+  picker.options = null;
+  const request = picker.request = {};
+  const owner = connection;
+  renderModel(picker, picker === topicModel ? view.topic.model : '["",""]');
+  text(picker.status, 'Checking signed-in providers…');
+  controls();
+  try {
+    const options = await owner?.client.modelOptions();
+    if (!options) throw new Error();
+    if (picker.request !== request) return;
+    if (owner !== connection) throw new Error();
+    picker.options = options;
+    if (picker === topicModel) {
+      topicModel.saved = current.topic.model;
+      renderModel(picker, topicModel.saved);
+    } else {
+      view.saved = options.app_default;
+      renderModel(picker, JSON.stringify(view.saved));
+    }
+    text(picker.status, options.families.length ? '' : 'No Codex or Claude families available. Check provider sign-in in Hermes.');
+  } catch {
+    if (picker.request === request) text(picker.status, 'Couldn’t check signed-in providers. Reopen settings to try again.');
+  } finally {
+    if (picker.request === request) controls();
+  }
+}
+
 function sizeTopicForms(event) {
   const surface = taskDialog.open ? taskDialog : !topicSettings.hidden && topicSettings;
   if (!surface) return;
@@ -607,6 +723,7 @@ function showTopicSettings() {
   sizeTopicForms();
   app.inert = true;
   syncTopicFields();
+  void loadModelOptions(topicModel, current);
   topicSettings.querySelector('.settings-scroll').scrollTop = 0;
   settingsTitle.focus({preventScroll: true});
   controls();
@@ -614,6 +731,7 @@ function showTopicSettings() {
 function closeTopicSettings(restoreFocus) {
   if (topicSettings.hidden) return;
   for (const editor of topicEditors) editor.edit = null;
+  topicModel.request = null;
   closeFreshConfirmation();
   topicSettings.hidden = true;
   app.inert = false;
@@ -656,7 +774,9 @@ function syncTopicFields() {
   for (const editor of topicEditors) {
     if (!editor.edit) {
       const value = current.topic[editor.property];
-      if (editor.field.value !== value) editor.field.value = value;
+      if (editor === topicModel) {
+        if (editor.saved !== value) renderModel(editor, value);
+      } else if (editor.field.value !== value) editor.field.value = value;
       editor.saved = value;
     }
   }
@@ -666,8 +786,8 @@ function staleTopicEdit({edit, property}) {
     current.topic[property] !== edit.previous;
 }
 let settingsToastTimer;
-function showSettingsToast(message, success = false) {
-  const toast = $('#settings-toast');
+function showSettingsToast(message, success = false, toast = $('#settings-toast')) {
+  text(toast.id === 'settings-toast' ? $('#app-settings-toast') : $('#settings-toast'), '');
   clearTimeout(settingsToastTimer);
   toast.dataset.result = success ? 'success' : 'failure';
   toast.textContent = message;
@@ -682,7 +802,7 @@ function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
   if (!edit) return true;
   if (edit.saving) return edit.saving;
-  const value = field.value.trim();
+  const value = editor === topicModel ? readModel(editor) : field.value.trim();
   if (value === edit.previous) {
     editor.edit = null;
     syncTopicFields();
@@ -705,10 +825,18 @@ function saveTopicEdit(editor) {
       edit.error = 'Couldn’t save changes. Enter a topic name.';
       return false;
     }
-    if (!await changeTopic(kind, captureTopicAction(), value)) return false;
+    if (!await changeTopic(kind, captureTopicAction(), value, edit.previous)) {
+      if (editor === topicModel && editor.edit === edit) {
+        edit.error = 'Couldn’t save model settings. Your selection is still here.';
+        showSettingsToast(edit.error);
+      }
+      return false;
+    }
     if (editor.edit === edit) {
       editor.edit = null;
-      editor.saved = field.value = value;
+      editor.saved = value;
+      if (editor === topicModel) edit.view.topic.model = value;
+      else field.value = value;
       settingsChanged = true;
     }
     return true;
@@ -727,13 +855,27 @@ async function saveTopicEdits() {
 }
 for (const editor of topicEditors) {
   const {form, field} = editor;
-  field.oninput = () => {
+  const startEdit = () => {
     if (!editor.edit || editor.edit.conflict) {
       const previous = editor.edit?.conflict ? current.topic[editor.property] : editor.saved;
       editor.edit = {view: current, fence: current.snapshot.fence, previous};
     }
     controls();
   };
+  if (editor === topicModel) {
+    field.onchange = () => {
+      renderEfforts(editor);
+      updateFamilySummary(editor);
+      startEdit();
+      void saveTopicEdit(editor);
+    };
+    editor.effort.onchange = () => {
+      startEdit();
+      void saveTopicEdit(editor);
+    };
+    continue;
+  }
+  field.oninput = startEdit;
   field.onblur = event => {
     const next = event.relatedTarget;
     if (next !== settingsBack && next !== freshButton) {
@@ -820,7 +962,7 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name) {
+async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name, previous) {
   const id = view.id, actor = account, key = operationKey(id);
   operations.set(key, kind);
   notices.delete(key);
@@ -829,6 +971,7 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
     else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
+    else if (kind === 'model') await owner.client.setModel(id, ...JSON.parse(name), JSON.parse(previous), fence);
     else await owner.client.freshTopic(id, fence);
     if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
     return true;
@@ -872,7 +1015,7 @@ async function chatAction(action) {
   } catch (error) {
     if (submissionId && error?.notSubmitted === true && account === actor) {
       markDelivery(id, null);
-      notices.set(key, error.imageNotice ??
+      notices.set(key, error.modelNotice ?? error.imageNotice ??
         'Not sent. Your draft is intact. Check the current conversation before trying again.');
     } else if (!submissionId && account === actor) {
       notices.set(key, 'Stop wasn’t confirmed. Check the current reply before trying again.');
@@ -1028,12 +1171,73 @@ jobsPanel.ontoggle = async () => {
     if (!owner.signal.aborted) text(status, 'Could not load jobs. Close and reopen this list to retry.');
   }
 };
+function saveAppModel(view) {
+  if (view.saving) return view.saving;
+  const choice = readModel(appModel);
+  if (!view.saved || choice === JSON.stringify(view.saved)) return true;
+  const [family, effort] = JSON.parse(choice);
+  if (phase !== 'ready') {
+    showSettingsToast('Reconnect to save the default. Your selection is still here.', false, $('#app-settings-toast'));
+    return false;
+  }
+  const owner = connection;
+  view.saving = (async () => {
+    try {
+      view.saved = await owner.client.appModelDefault({family, effort, previous: view.saved});
+      view.changed = true;
+      if (appModelView === view) text($('#app-settings-toast'), '');
+      return true;
+    } catch (error) {
+      if (appModelView !== view) return false;
+      if (error.reason === 'stale_topic' && connection === owner) {
+        try {
+          view.saved = await owner.client.appModelDefault();
+          if (choice === JSON.stringify(view.saved)) return true;
+        } catch {}
+      }
+      showSettingsToast(error.reason === 'stale_topic' ? 'The default changed elsewhere. Change your selection or go back to retry.' :
+        'Couldn’t save the default. Your selection is still here.', false, $('#app-settings-toast'));
+      return false;
+    } finally {
+      view.saving = null;
+      controls();
+    }
+  })();
+  controls();
+  return view.saving;
+}
+appModel.field.onchange = () => {
+  renderEfforts(appModel);
+  updateFamilySummary(appModel);
+  void saveAppModel(appModelView);
+};
+appModel.effort.onchange = () => void saveAppModel(appModelView);
+async function backFromAppSettings() {
+  const view = appModelView;
+  if (view && await saveAppModel(view) && appModelView === view && settings.open) settings.close();
+}
+settings.addEventListener('cancel', event => {
+  event.preventDefault();
+  void backFromAppSettings();
+});
 settings.addEventListener('close', () => {
   jobsPanel.open = false;
+  if (settings.open) return;
+  appModel.request = null;
+  if (appModelView?.changed) showSettingsToast('Changes saved.', true);
+  appModelView = null;
   if (current?.topic.unread) refreshCurrent();
 });
 
-$('#app-gear').onclick = () => { settings.showModal(); void loadPushSettings(); };
-$('#app-back').onclick = () => settings.close();
+$('#app-gear').onclick = () => {
+  if (settings.open) return;
+  text($('#settings-toast'), '');
+  text($('#app-settings-toast'), '');
+  const view = appModelView = {};
+  settings.showModal();
+  void loadModelOptions(appModel, view);
+  void loadPushSettings();
+};
+$('#app-back').onclick = backFromAppSettings;
 if (navigator.onLine) void connect();
 else controls();
