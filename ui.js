@@ -142,11 +142,8 @@ function controls() {
     op ? 'Updating topic…' : !confirmed ? 'Checking current history…' : '';
   text($('#action-note'), actionNote);
   if (!topicSettings.hidden) {
-    const freshNote = awaitingHistory ? 'Wait for history before starting fresh.' :
-      deliveryPending ? 'Check the previous message before starting fresh.' :
-      busy ? 'Wait for the reply to finish before starting fresh.' : '';
     text($('#topic-settings-status'), staleFresh ? 'This topic changed. Cancel and try again.' :
-      actionNote || (key && notices.get(key)) || freshNote);
+      !ready || topic?.readFailed ? 'Reconnect before changing this topic.' : '');
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
@@ -155,7 +152,7 @@ function controls() {
       const stale = edit && staleTopicEdit(editor);
       field.readOnly = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(stale || edit?.saving);
       const note = form.querySelector('.autosave-note');
-      const message = edit?.saving ? 'Saving…' : stale ? 'This setting changed elsewhere. Discard this edit to load the current value.' :
+      const message = stale ? 'This setting changed elsewhere. Discard this edit to load the current value.' :
         edit?.error || '';
       text(note, message);
       note.hidden = !message;
@@ -798,13 +795,12 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
     else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
     else await owner.client.freshTopic(id, fence);
-    if (account === actor && kind !== 'fresh') {
-      notices.set(key, kind === 'instructions' ? 'Topic instructions saved.' :
-        kind === 'rename' ? 'Topic renamed.' : pinned ? 'Topic unpinned.' : 'Topic pinned.');
-    }
+    if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
     return true;
   } catch {
-    if (account === actor) notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
+    if (account === actor && (kind === 'pin' || kind === 'fresh')) {
+      notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
+    }
     return false;
   } finally {
     operations.delete(key);
