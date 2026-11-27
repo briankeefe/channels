@@ -204,7 +204,13 @@ function renderTopics() {
     text(source, label);
     source.hidden = !label;
     button.querySelector('.pin-mark').hidden = !topic.pinned;
-    button.querySelector('.unread-mark').hidden = !topic.unread;
+    const badge = button.querySelector('.unread-mark');
+    const count = topic.unreadCount;
+    badge.hidden = !topic.unread;
+    if (topic.unread) {
+      text(badge.querySelector('.unread-count'), count > 0 && count <= 9 ? String(count) : '');
+      text(badge.querySelector('.sr'), count ? `${count} unread` : 'Unread');
+    }
     const row = button.parentElement;
     if (row === cursor) cursor = cursor.nextElementSibling;
     else topicRows.insertBefore(row, cursor);

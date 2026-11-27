@@ -272,9 +272,10 @@ export class HermesClient {
       b.recent - a.recent || byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
-  #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread, instructions = ''}) {
+  #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread,
+    unread_count: unreadCount = 0, instructions = ''}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
-    return {id, name: title, pinned, nameSource, recent, unread, instructions};
+    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions};
   }
 
   async readTopic(id, event) {

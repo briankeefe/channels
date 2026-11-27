@@ -65,13 +65,13 @@ The browser pages through each Channels generation’s transcript and reads veri
 
 Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Channels attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, per-message unread counts, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
+Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. The old Runs queue, general file uploads, all-topic search, delete/restore, approval prompts and model picker are not wired. Without a stock terminal receipt and matching successful output, the UI does not invent an assistant attachment.
 
 ### Scheduled results
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
 
-An accent dot marks unread Hermes replies and scheduled results in the topic list, including replies that finish while Channels is closed. Opening the topic in the foreground clears the dot once the matching message loads. Read state is shared across your signed-in devices. Only scheduled results send push alerts.
+The topic list badge counts unread Hermes replies and scheduled results, including replies that finish while Channels is closed. It shows 1–9 or an unnumbered dot for 10 or more. Opening the topic in the foreground clears the badge once the latest unread message loads. Read state is shared across your signed-in devices. Only scheduled results send push alerts.
 
 Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
 
