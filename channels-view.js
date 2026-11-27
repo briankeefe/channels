@@ -68,6 +68,44 @@ function showImage(file, url) {
 }
 preview.addEventListener('close', () => { if (!preview.open) imageContent.replaceChildren(); });
 
+function replyProse(text) {
+  const prose = node('div', 'reply-copy');
+  prose.innerHTML = renderReplyMarkdown(text);
+  for (const code of prose.querySelectorAll('pre > code')) {
+    const pre = code.parentElement;
+    const language = code.className.startsWith('language-') ? code.className.slice(9) : '';
+    const bar = node('div', 'reply-code-bar');
+    const status = node('span', 'reply-code-status');
+    status.setAttribute('role', 'status');
+    const copy = button('reply-code-copy', 'Copy', async () => {
+      status.textContent = '';
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        status.textContent = 'Copied';
+      } catch {
+        status.textContent = 'Copy unavailable';
+      }
+    });
+    copy.setAttribute('aria-label', 'Copy code');
+    bar.append(node('span', 'reply-code-language', /^(?:sh|bash|shell)$/i.test(language) ? 'Shell' : language || 'Text'), status, copy);
+    const block = node('div', 'reply-code');
+    pre.replaceWith(block);
+    block.append(bar, pre);
+  }
+  for (const table of prose.querySelectorAll('table')) {
+    for (const header of table.tHead.rows[0].cells) {
+      const cells = Array.from(table.rows, row => row.cells[header.cellIndex]);
+      if (cells.every(cell => cell.textContent.trim().length <= 16 && !cell.querySelector('br'))) {
+        for (const cell of cells) cell.classList.add('compact-cell');
+      }
+    }
+    const scroll = node('div', 'reply-table');
+    table.replaceWith(scroll);
+    scroll.append(table);
+  }
+  return prose;
+}
+
 function sameMessage(a, b) {
   if (a.role === 'separator' || b.role === 'separator') return a.role === b.role && a.content === b.content;
   return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
@@ -92,11 +130,7 @@ function messageRow(message, id) {
   article.tabIndex = -1;
   if (scheduled) article.append(node('span', 'meta', author));
   if (message.text) {
-    if (message.role === 'assistant') {
-      const prose = node('div', 'reply-copy');
-      prose.innerHTML = renderReplyMarkdown(message.text);
-      article.append(prose);
-    } else article.append(node('p', '', message.text));
+    article.append(message.role === 'assistant' ? replyProse(message.text) : node('p', '', message.text));
   }
   for (const file of message.files) {
     const url = fileURL(file.url);
