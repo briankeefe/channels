@@ -1,16 +1,25 @@
-// Parser-blocking on purpose: apply only a recognized local palette before paint.
+// Parser-blocking on purpose: apply local appearance preferences before paint.
 (() => {
   const palettes = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'parchment'];
   const preference = 'channels.palette';
+  const underlinePreference = 'channels.underline-message-links';
   let selected = palettes[0];
   try {
     const saved = localStorage.getItem(preference);
     if (palettes.includes(saved)) selected = saved;
+    document.documentElement.toggleAttribute('data-underline-links', localStorage.getItem(underlinePreference) === 'true');
   } catch {} // Storage is optional (for example in private browsing).
   document.documentElement.dataset.palette = selected;
 
 
   document.addEventListener('DOMContentLoaded', () => {
+    const underline = document.getElementById('underline-message-links');
+    underline.checked = document.documentElement.hasAttribute('data-underline-links');
+    underline.addEventListener('change', () => {
+      document.documentElement.toggleAttribute('data-underline-links', underline.checked);
+      try { localStorage.setItem(underlinePreference, String(underline.checked)); } catch {}
+    });
+
     const cards = document.getElementById('palette-cards');
     for (const id of palettes) {
       const label = document.createElement('label');
