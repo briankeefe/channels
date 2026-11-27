@@ -551,6 +551,21 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
+function sizeTopicDialog() {
+  if (!taskDialog.open) return;
+  const viewport = window.visualViewport;
+  if (viewport?.scale === 1) {
+    taskDialog.style.setProperty('--task-top', `${viewport.offsetTop}px`);
+    taskDialog.style.setProperty('--task-height', `${viewport.height}px`);
+  } else {
+    taskDialog.style.removeProperty('--task-top');
+    taskDialog.style.removeProperty('--task-height');
+  }
+}
+// Some mobile browsers shrink or pan only the visual viewport when the keyboard opens.
+window.visualViewport?.addEventListener('resize', sizeTopicDialog);
+window.visualViewport?.addEventListener('scroll', sizeTopicDialog);
+
 function openTask(kind) {
   if (taskDialog.open) return;
   menu.hidePopover();
@@ -574,6 +589,7 @@ function openTask(kind) {
   text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : isInstructions ? 'Save instructions' : 'Create topic');
   text(taskError, '');
   taskDialog.showModal();
+  sizeTopicDialog();
   controls();
   if (isFresh) $('#topic-cancel').focus();
   else if (isInstructions) instructionField.focus();
