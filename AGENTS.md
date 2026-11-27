@@ -20,4 +20,4 @@ For every UI change, capture and save screenshots of the changed states from the
 
 After verification, commit only the changes for your task and push your branch to `origin` before handing off, unless the owner asks you to keep the work local. Report the branch, commit SHA, and verification results. If the push fails, say so.
 
-Use `main` as the normal review target. Do not force-push, push unrelated commits, push or merge directly to `main`, or deploy without explicit approval. The tip of `main` is not proof of what is live.
+Use `main` as the normal review target. Do not force-push, push unrelated commits, or push or merge directly to `main`. After review and merge, verified `main` changes may roll out to the owner's private Poseidon tailnet app on port 8451 without separate rollout approval. Verify the live release and use the established rollback path. Other deployment targets still require explicit approval. The tip of `main` is not proof of what is live.
