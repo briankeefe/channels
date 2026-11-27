@@ -24,6 +24,7 @@ from multidict import CIMultiDict
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
     'index.html', 'ui.js', 'channels-view.js', 'hermes-client.js', 'appearance.js',
+    'reply-markdown.mjs', 'markdown-it.mjs',
     'push-settings.js', 'push-worker.js',
     'style.css', 'appearance.css', 'channel-drawer.css', 'dialogs.css', 'margin-notes.css', 'channels-shell.css',
     'margin-newsreader.woff2', 'margin-commissioner.woff2', 'channels-icon.svg',

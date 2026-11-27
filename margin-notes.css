@@ -76,15 +76,20 @@
 .tool-trace ol{margin:0;padding:0 9px 5px 26px}
 .tool-trace li+li{margin-block-start:4px}
 .tool-trace p{margin:0;padding:0 9px 6px}
-.reply-copy p{white-space:normal}
+.conversation .reply-copy p{white-space:normal}
 .reply-copy > *{margin-block:0 .65em}
 .reply-copy > :last-child{margin-block-end:0}
-.reply-copy :is(h1,h2,h3,h4,h5,h6){font:650 1.12em/1.25 var(--serif)}
+.reply-copy :is(h1,h2,h3,h4,h5,h6){font:650 1.08em/1.2 var(--serif);color:var(--heading)}
+.reply-copy h1{font-size:1.45em}
+.reply-copy h2{font-size:1.25em}
+.reply-copy a{color:var(--link);text-underline-offset:.12em}
+.reply-copy hr{border:0;border-block-start:1px solid var(--divider)}
 .reply-copy :is(code,pre){font-family:var(--mono);font-size:.82em}
-.reply-copy pre{white-space:pre-wrap;padding:10px 12px;background:var(--field);border:1px solid var(--divider);border-radius:6px}
+.reply-copy pre{white-space:pre;overflow:auto;max-width:100%;overflow-wrap:normal;padding:10px 12px;background:var(--field);border:1px solid var(--divider);border-radius:6px}
 .reply-copy pre code{font-size:inherit}
-.reply-copy blockquote{margin-inline:0;padding-inline-start:14px;border-inline-start:2px solid var(--accent)}
+.reply-copy blockquote{margin-inline:0;padding-inline-start:.7em;border-inline-start:1px solid var(--control-border)}
 .reply-copy ul,.reply-copy ol{padding-inline-start:24px}
+.reply-copy li+li{margin-block-start:.18em}
 .reply-copy table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}
 .reply-copy :is(td,th){padding:4px 8px;border:1px solid var(--divider)}
 .compose-box{gap:3px;padding:4px;background:var(--menu);border:1px solid var(--control-border);box-shadow:none;border-radius:13px}

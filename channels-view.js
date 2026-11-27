@@ -1,3 +1,5 @@
+import {renderReplyMarkdown} from './reply-markdown.mjs';
+
 const $ = selector => document.querySelector(selector);
 const screen = $('.screen'), conversation = $('.conversation'), feed = $('#feed'), thread = $('#thread');
 const workspace = $('#workspace'), find = $('#find'), keyword = $('#keyword'), results = $('#results');
@@ -89,7 +91,13 @@ function messageRow(message, id) {
   article.setAttribute('aria-label', author);
   article.tabIndex = -1;
   if (scheduled) article.append(node('span', 'meta', author));
-  if (message.text) article.append(node('p', '', message.text));
+  if (message.text) {
+    if (message.role === 'assistant') {
+      const prose = node('div', 'reply-copy');
+      prose.innerHTML = renderReplyMarkdown(message.text);
+      article.append(prose);
+    } else article.append(node('p', '', message.text));
+  }
   for (const file of message.files) {
     const url = fileURL(file.url);
     if (!url) continue;
