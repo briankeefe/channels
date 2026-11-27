@@ -272,13 +272,13 @@ export class HermesClient {
       b.recent - a.recent || byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
   }
 
-  #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread_scheduled: unread}) {
+  #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
     return {id, name: title, pinned, nameSource, recent, unread};
   }
 
-  async readScheduled(id, event) {
-    await this.#call(await this.#connected(), 'topic.read_scheduled', {session_id: id, event});
+  async readTopic(id, event) {
+    await this.#call(await this.#connected(), 'topic.read', {session_id: id, event});
   }
 
   async createTopic(name) {
@@ -438,6 +438,7 @@ export class HermesClient {
         const text = role === 'assistant' ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd() : row.text;
         const message = {id: row.row_id, role, text, files: []};
         if (role === 'cron') message.event = row.display_metadata?.completion_admission;
+        if (role === 'assistant') message.event = `reply:${row.row_id}`;
         if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;

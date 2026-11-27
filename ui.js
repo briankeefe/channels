@@ -353,8 +353,8 @@ async function readCurrent(owner) {
         }
         const unread = target.topic.unread;
         if (target.fresh && unread && !document.hidden && !settings.open &&
-            snapshot.messages.some(row => row.role === 'cron' && row.event === unread)) {
-          void owner.client.readScheduled(target.id, unread).catch(() => {});
+            snapshot.messages.some(row => row.event === unread)) {
+          void owner.client.readTopic(target.id, unread).catch(() => {});
         }
       } catch {
         if (connection !== owner || current !== target) continue;

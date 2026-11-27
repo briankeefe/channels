@@ -67,7 +67,7 @@ Legacy or messaging histories are not adopted. Search, Files and Jump operate wi
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
 
-An accent dot marks unread scheduled results in the topic list. Opening the topic in the foreground clears the dot once the latest scheduled note loads. Read state is shared across your signed-in devices.
+An accent dot marks unread Hermes replies and scheduled results in the topic list, including replies that finish while Channels is closed. Opening the topic in the foreground clears the dot once the matching message loads. Read state is shared across your signed-in devices. Only scheduled results send push alerts.
 
 Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
 

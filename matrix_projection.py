@@ -232,6 +232,17 @@ def _cron_notes(db):
     return notes
 
 
+def _reply_activity(db, since):
+    # Same bounded tail as cron notes; only reply identity and timing leave Hermes.
+    return [(sid, f'reply:{rowid}', stamp) for sid, rowid, stamp in db.execute('''
+        SELECT session_id,id,timestamp FROM messages
+        WHERE id>(SELECT coalesce(max(id),0)-8192 FROM messages)
+          AND session_id GLOB 'local-*' AND role='assistant' AND active=1
+          AND display_kind IS NULL AND tool_calls IS NULL AND length(trim(content))>0
+          AND timestamp>=? ORDER BY id DESC LIMIT 512
+    ''', (since,)) if LOCAL_ID.fullmatch(sid)]
+
+
 def _project(profile):
     profile = profile.resolve(strict=True)
     names = _directory(profile)
@@ -257,9 +268,10 @@ def _project(profile):
                 if pinned == 1:
                     pins.append(sid)
         notes = _cron_notes(db)
+        replies = _reply_activity(db, generated_at - 86400)
     snapshot = {'version': 2, 'profile_id': str(profile), 'chat_id': CHAT, 'topics': topics,
                 'local': sorted(recent), 'pins': sorted(pins),
-                'recent': recent, 'cron': notes, 'generated_at': generated_at}
+                'recent': recent, 'cron': notes, 'replies': replies, 'generated_at': generated_at}
     return snapshot, len(names), len(names.keys() - routes.keys())
 
 

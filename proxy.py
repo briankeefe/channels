@@ -65,7 +65,7 @@ RPC = {
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
     'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
     'topic.history': {'session_id'},
-    'topic.read_scheduled': {'session_id', 'event'},
+    'topic.read': {'session_id', 'event'},
     'topic.fresh': {'session_id', 'expected_target'},
     'topic.initialize': {'session_id', 'expected_target'},
     'topic.metadata': {'session_id', 'expected_target', 'operation', 'payload'},
@@ -338,6 +338,7 @@ class MatrixIndex:
         self.recent = {}
         self.rows = {}
         self.cron = ()
+        self.replies = ()
 
     def refresh(self):
         if self.path is None:
@@ -382,6 +383,14 @@ class MatrixIndex:
                         for row in cron):
                     return False
                 self.cron = cron
+                replies = data.get('replies', [])
+                if not isinstance(replies, list) or len(replies) > 512 or not all(
+                        isinstance(row, list) and len(row) == 3 and isinstance(row[0], str)
+                        and LOCAL.fullmatch(row[0]) and isinstance(row[1], str)
+                        and re.fullmatch(r'reply:[1-9][0-9]{0,18}', row[1]) and type(row[2]) in (float, int)
+                        for row in replies):
+                    return False
+                self.replies = replies
                 self.generated = float(data['generated_at'])
                 self.pins = pins
                 self.recent = recent
@@ -458,7 +467,7 @@ class Topics:
                     ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
                 ''', ((thread, title, source) for thread, (title, source) in index.rows.items()))
-                for sid, event, stamp in index.cron:
+                for sid, event, stamp in (*index.cron, *index.replies):
                     row = self.db.execute('''
                         INSERT INTO scheduled_unread
                         SELECT t.id, ?, ?, 0 FROM topics t
@@ -475,7 +484,7 @@ class Topics:
 
     def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
-                     last_active_at=recent, unread_scheduled=event)
+                     last_active_at=recent, unread=event)
                 for root, title, source, pin, recent, event in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
@@ -707,9 +716,9 @@ class ChannelSocket:
                 raise Refusal('invalid_params')
             if method == 'topic.metadata' and op == 'rename' and not valid_label(payload['title'], 100):
                 raise Refusal('invalid_params')
-        if method == 'topic.read_scheduled':
+        if method == 'topic.read':
             event = params.get('event')
-            if not isinstance(event, str) or not re.fullmatch(SUBMISSION, event):
+            if not isinstance(event, str) or not re.fullmatch(r'(?:[a-f0-9]{32}|reply:[1-9][0-9]{0,18})', event):
                 raise Refusal('invalid_params')
             with self.topics.db:
                 updated = self.topics.db.execute(

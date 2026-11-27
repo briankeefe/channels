@@ -74,20 +74,20 @@ class PushTest(IsolatedAsyncioTestCase):
             session = 'local-' + 'a'*64
             topics.db.execute('INSERT INTO segments VALUES (?,?,0)', (topic, session))
             topics.db.commit()
-            first, second = 'b'*32, 'c'*32
+            first, second = 'b'*32, 'reply:2'
             stamp = time.time()
             topics.matrix = SimpleNamespace(refresh=lambda: True, stamp=1, rows={},
-                                            cron=[(session, second, stamp), (session, first, stamp-1)])
+                                            cron=[(session, first, stamp-1)], replies=[(session, second, stamp)])
             topics.refresh()
             socket = ChannelSocket(None, None, topics)
             socket.profile = path
             socket.listed.add(topic)
-            await socket.dispatch('topic.read_scheduled', {'session_id': topic, 'event': first})
-            self.assertEqual(topics.rows()[0]['unread_scheduled'], second)
-            await socket.dispatch('topic.read_scheduled', {'session_id': topic, 'event': second})
+            await socket.dispatch('topic.read', {'session_id': topic, 'event': first})
+            self.assertEqual(topics.rows()[0]['unread'], second)
+            await socket.dispatch('topic.read', {'session_id': topic, 'event': second})
             topics.close()
             topics = Topics(state, None, Path(path))
             try:
-                self.assertIsNone(topics.rows()[0]['unread_scheduled'])
+                self.assertIsNone(topics.rows()[0]['unread'])
             finally:
                 topics.close()
