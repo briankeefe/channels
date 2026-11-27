@@ -66,7 +66,7 @@ class PushTest(IsolatedAsyncioTestCase):
             await push.dispatch()
             self.assertEqual(len(sent), 1)
 
-    async def test_stale_read_cannot_clear_new_scheduled_note(self):
+    async def test_unread_counts_mixed_batches_without_recounting_or_stale_clears(self):
         with TemporaryDirectory() as path:
             state = Path(path) / 'links.sqlite'
             topics = Topics(state, None, Path(path))
@@ -74,20 +74,36 @@ class PushTest(IsolatedAsyncioTestCase):
             session = 'local-' + 'a'*64
             topics.db.execute('INSERT INTO segments VALUES (?,?,0)', (topic, session))
             topics.db.commit()
-            first, second = 'b'*32, 'reply:2'
+            first, latest = 'b'*32, 'reply:10'
             stamp = time.time()
-            topics.matrix = SimpleNamespace(refresh=lambda: True, stamp=1, rows={},
-                                            cron=[(session, first, stamp-1)], replies=[(session, second, stamp)])
+            index = SimpleNamespace(refresh=lambda: True, stamp=1, rows={},
+                                    cron=[(session, first, stamp-10)],
+                                    replies=[(session, f'reply:{i}', stamp+i-10) for i in range(10, 1, -1)])
+            topics.matrix = index
             topics.refresh()
+            self.assertEqual(topics.rows()[0]['unread_count'], 10)
+            index.stamp += 1
+            topics.refresh()
+            self.assertEqual(topics.rows()[0]['unread_count'], 10)
             socket = ChannelSocket(None, None, topics)
             socket.profile = path
             socket.listed.add(topic)
             await socket.dispatch('topic.read', {'session_id': topic, 'event': first})
-            self.assertEqual(topics.rows()[0]['unread'], second)
-            await socket.dispatch('topic.read', {'session_id': topic, 'event': second})
+            self.assertEqual(topics.rows()[0]['unread'], latest)
+            self.assertEqual(topics.rows()[0]['unread_count'], 10)
+            await socket.dispatch('topic.read', {'session_id': topic, 'event': latest})
             topics.close()
             topics = Topics(state, None, Path(path))
             try:
                 self.assertIsNone(topics.rows()[0]['unread'])
+                self.assertEqual(topics.rows()[0]['unread_count'], 0)
+                index.stamp += 1
+                topics.matrix = index
+                topics.refresh()
+                self.assertEqual(topics.rows()[0]['unread_count'], 0)
+                index.replies.insert(0, (session, 'reply:11', stamp+1))
+                index.stamp += 1
+                topics.refresh()
+                self.assertEqual(topics.rows()[0]['unread_count'], 1)
             finally:
                 topics.close()

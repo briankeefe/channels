@@ -436,10 +436,14 @@ class Topics:
                 thread INTEGER UNIQUE, create_request TEXT UNIQUE
             );
             CREATE TABLE IF NOT EXISTS scheduled_unread (
-                topic TEXT PRIMARY KEY, event TEXT NOT NULL, stamp REAL NOT NULL, seen INTEGER NOT NULL
+                topic TEXT PRIMARY KEY, event TEXT NOT NULL, stamp REAL NOT NULL, seen INTEGER NOT NULL,
+                unread_count INTEGER NOT NULL DEFAULT 1
             );
         ''')
         with self.db:
+            if not any(column[1] == 'unread_count' for column in self.db.execute('PRAGMA table_info(scheduled_unread)')):
+                # The previous schema retained only the latest event, not its unread predecessors.
+                self.db.execute('ALTER TABLE scheduled_unread ADD COLUMN unread_count INTEGER NOT NULL DEFAULT 1')
             self.db.execute('INSERT OR IGNORE INTO registry_owner VALUES(1,?)', (self.profile,))
             if self.db.execute('SELECT profile FROM registry_owner WHERE singleton=1').fetchone() != (self.profile,):
                 raise ValueError('topic registry belongs to another profile')
@@ -469,12 +473,14 @@ class Topics:
                     ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
                 ''', ((thread, title, source) for thread, (title, source) in index.rows.items()))
-                for sid, event, stamp in (*index.cron, *index.replies):
+                # Both projections arrive newest first. Count every new event before advancing the watermark.
+                for sid, event, stamp in sorted((*index.cron, *index.replies), key=lambda row: (row[2], row[1])):
                     row = self.db.execute('''
-                        INSERT INTO scheduled_unread
+                        INSERT INTO scheduled_unread(topic,event,stamp,seen)
                         SELECT t.id, ?, ?, 0 FROM topics t
                         WHERE t.id=coalesce((SELECT topic FROM segments WHERE segment=?),?)
-                        ON CONFLICT(topic) DO UPDATE SET event=excluded.event,stamp=excluded.stamp,seen=0
+                        ON CONFLICT(topic) DO UPDATE SET event=excluded.event,stamp=excluded.stamp,seen=0,
+                            unread_count=CASE WHEN scheduled_unread.seen=1 THEN 1 ELSE scheduled_unread.unread_count+1 END
                         WHERE (excluded.stamp,excluded.event)>(scheduled_unread.stamp,scheduled_unread.event)
                             AND excluded.event!=scheduled_unread.event
                         RETURNING topic
@@ -486,11 +492,12 @@ class Topics:
 
     def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
-                     last_active_at=recent, unread=event, instructions=instructions)
-                for root, title, source, pin, recent, event, instructions in self.db.execute('''
+                     last_active_at=recent, unread=event, unread_count=count, instructions=instructions)
+                for root, title, source, pin, recent, event, count, instructions in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
-                        CASE WHEN u.seen=0 THEN u.event END, COALESCE(i.text,'')
+                        CASE WHEN u.seen=0 THEN u.event END,
+                        CASE WHEN u.seen=0 THEN u.unread_count ELSE 0 END, COALESCE(i.text,'')
                     FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
                     LEFT JOIN topic_instructions i ON i.topic=t.id
                 ''')]
