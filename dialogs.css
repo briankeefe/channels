@@ -64,6 +64,9 @@
 .family-picker label:has(:checked){background:var(--field);font-weight:650}
 .family-picker label:has(:disabled){opacity:.65;cursor:default}
 .family-picker input{flex:none;margin:0;accent-color:var(--accent)}
+@media(min-width:741px) and (min-height:601px){
+ .model-settings :is(.family-picker,select){max-inline-size:20rem}
+}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
 #account:not(:has(form)){display:none}
 #options form[action="/logout"]{margin-top:10px;padding:0;border:0}
