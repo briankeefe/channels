@@ -634,23 +634,10 @@ function renderModel(picker, value) {
   const [family, effort] = JSON.parse(value);
   const families = options?.families ?? [];
   field.replaceChildren(familyCard(field, defaultLabel, '', family));
-  const groups = new Map();
+  const showProvider = new Set(families.map(choice => choice.brand)).size > 1;
   for (const choice of families) {
-    let grid = groups.get(choice.brand);
-    if (!grid) {
-      const group = document.createElement('div'), heading = document.createElement('p');
-      group.className = 'family-card-group';
-      group.setAttribute('role', 'group');
-      heading.id = `${field.id}-${choice.brand.toLowerCase()}`;
-      heading.textContent = choice.brand;
-      group.setAttribute('aria-labelledby', heading.id);
-      grid = document.createElement('div');
-      grid.className = 'family-card-grid';
-      groups.set(choice.brand, grid);
-      group.append(heading, grid);
-      field.append(group);
-    }
-    grid.append(familyCard(field, choice.label, choice.id, family, false, `${choice.brand} ${choice.label}`));
+    const name = `${choice.brand} ${choice.label}`;
+    field.append(familyCard(field, showProvider ? name : choice.label, choice.id, family, false, name));
   }
   if (family && !families.some(choice => choice.id === family)) {
     field.append(familyCard(field, 'Saved family unavailable', family, family, true));
