@@ -6,6 +6,7 @@ const search = $('#search'), files = $('#files'), preview = $('#image-preview'),
 const wide = matchMedia('(min-width: 65rem) and (min-height: 38rem)');
 const positions = new Map();
 let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
+let stopBottom;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -167,7 +168,32 @@ function clearMatch() {
   match?.classList.remove('matched');
   match = null;
 }
+function followBottom() {
+  const listener = new AbortController();
+  let position;
+  const scroll = () => {
+    if (!feed.clientHeight) return;
+    feed.scrollTop = feed.scrollHeight;
+    position = feed.scrollTop;
+  };
+  const observer = new ResizeObserver(scroll);
+  stopBottom = () => {
+    observer.disconnect();
+    listener.abort();
+    feed.removeAttribute('data-follow-bottom');
+    stopBottom = undefined;
+  };
+  feed.setAttribute('data-follow-bottom', '');
+  observer.observe(thread);
+  observer.observe(feed);
+  scroll();
+  feed.addEventListener('scroll', () => {
+    if (feed.scrollTop < Math.min(position, feed.scrollHeight - feed.clientHeight) - 1) stopBottom();
+  }, {signal: listener.signal});
+}
+
 function jump(id) {
+  stopBottom?.();
   const row = rows.get(id)?.element;
   if (!row) return;
   if (page === 'search' || !wide.matches) setWorkspace(null);
@@ -178,13 +204,14 @@ function jump(id) {
   row.scrollIntoView({block: 'nearest'});
 }
 export function revealScheduled(messages, event) {
+  stopBottom?.();
   setWorkspace(null);
   clearMatch();
   if (document.activeElement === feed) feed.blur();
   const message = event && messages.find(item => item.role === 'cron' && item.event === event);
   const row = message && rows.get(String(message.id))?.element;
   if (row) row.scrollIntoView({block: 'start'});
-  else feed.scrollTop = feed.scrollHeight;
+  else followBottom();
 }
 
 function fileRow(id, file, url) {
@@ -286,6 +313,7 @@ find.onsubmit = event => {
   renderSearch();
 };
 export function setViewedTopic(id) {
+  stopBottom?.();
   saveScroll();
   if (preview.open) preview.close();
   imageContent.replaceChildren();

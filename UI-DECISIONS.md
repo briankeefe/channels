@@ -24,7 +24,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with their distinct typography. Make the author role available to assistive technology on every message.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
-- Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, show the latest messages.
+- Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
 - Show Channels image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
