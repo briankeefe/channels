@@ -83,11 +83,16 @@
 .reply-copy h1{font-size:1.45em}
 .reply-copy h2{font-size:1.25em}
 .reply-copy a[href]{
-  color:var(--link);text-decoration:underline;text-decoration-thickness:.07em;
+  color:var(--link);text-decoration:none;text-decoration-thickness:.07em;
   text-underline-offset:.18em;overflow-wrap:anywhere;
 }
-.reply-copy a[href]:is(:hover,:focus-visible){text-decoration-thickness:.12em}
+:root:not([data-palette=parchment]) .reply-copy a[href]{
+  color:color-mix(in srgb,var(--link),var(--canvas) 24%);
+}
+:root[data-underline-links] .reply-copy a[href]{text-decoration-line:underline}
+.reply-copy a[href]:is(:hover,:focus-visible){text-decoration-line:underline;text-decoration-thickness:.12em}
 .reply-copy a[href]:focus-visible{border-radius:2px}
+@media(forced-colors:active){.reply-copy a[href]{text-decoration-line:underline}}
 .reply-copy hr{border:0;border-block-start:1px solid var(--divider)}
 .reply-copy :is(code,pre){font-family:var(--mono);font-size:.82em}
 .reply-copy pre{white-space:pre;overflow:auto;max-width:100%;overflow-wrap:normal;padding:10px 12px;background:var(--field);border:1px solid var(--divider);border-radius:6px}
