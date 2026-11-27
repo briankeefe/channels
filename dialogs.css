@@ -26,6 +26,7 @@
 .settings-row>div{min-width:0}
 .settings-row h3{font:normal 1.35rem/1.2 var(--serif);color:var(--heading);margin:0}
 .settings-row>div:first-child p{margin:6px 0 0;font-size:.85rem;max-width:23ch}
+#notification-message-option:not([hidden]){display:flex;align-items:center;gap:8px;min-height:44px;margin:0}
 #scheduled-jobs summary{cursor:pointer;min-height:44px;align-content:center;color:var(--link)}
 #scheduled-jobs-status:empty,#scheduled-jobs-list:empty{display:none}
 #scheduled-jobs-list{margin:0;padding:0;list-style:none}

@@ -1,7 +1,9 @@
 const section = document.querySelector('#notifications');
 const toggle = document.querySelector('#notification-toggle');
 const status = document.querySelector('#notification-status');
-let registration, publicKey, enabled = false, busy = false;
+const messages = document.querySelector('#notification-messages');
+const messageOption = document.querySelector('#notification-message-option');
+let registration, publicKey, enabled = false, replies = false, busy = false;
 
 async function request(action, subscription) {
   const response = await fetch('/api/notifications', {method: 'POST', cache: 'no-store',
@@ -15,8 +17,16 @@ async function request(action, subscription) {
 function paint(message = '') {
   toggle.textContent = enabled ? 'Disable notifications' : 'Enable notifications';
   toggle.disabled = busy || !registration || (!enabled && Notification.permission === 'denied');
-  status.textContent = message || (enabled ? 'Enabled on this device.' :
-    Notification.permission === 'denied' ? 'Notifications are blocked in your browser settings.' : '');
+  messageOption.hidden = !enabled;
+  messages.checked = replies;
+  messages.disabled = busy || !enabled || Notification.permission !== 'granted';
+  status.textContent = message || (Notification.permission === 'denied' ?
+    'Notifications are blocked in your browser settings.' : enabled ? 'Enabled on this device.' : '');
+}
+
+function applyPreference(result) {
+  enabled = result.enabled;
+  replies = result.messages;
 }
 
 export async function loadPushSettings() {
@@ -36,12 +46,13 @@ export async function loadPushSettings() {
     registration = await Promise.race([navigator.serviceWorker.ready,
       new Promise((_, reject) => setTimeout(reject, 8000))]);
     const sub = await registration.pushManager.getSubscription();
-    enabled = sub ? (await request('status', sub.toJSON())).enabled : false;
+    applyPreference(sub ? await request('status', sub.toJSON()) : {enabled: false, messages: false});
     busy = false;
     paint();
   } catch {
     registration = undefined;
     section.hidden = false;
+    messageOption.hidden = true;
     status.textContent = 'Could not check notifications. Reopen Settings to try again.';
   } finally {
     busy = false;
@@ -59,16 +70,33 @@ toggle.onclick = async () => {
         await request('disable', {endpoint: sub.endpoint});
         await sub.unsubscribe();
       }
-      enabled = false;
+      applyPreference({enabled: false, messages: false});
     } else {
       const sub = await registration.pushManager.subscribe({applicationServerKey: publicKey, userVisibleOnly: true});
-      await request('enable', sub.toJSON());
-      enabled = true;
+      applyPreference(await request('enable', sub.toJSON()));
     }
     busy = false;
     paint();
   } catch {
     busy = false;
     paint(Notification.permission === 'denied' ? '' : 'Could not update notifications. Try again.');
+  }
+};
+
+messages.onchange = async () => {
+  if (busy || !enabled || Notification.permission !== 'granted') return;
+  const checked = messages.checked;
+  busy = true;
+  toggle.disabled = messages.disabled = true;
+  let error = '';
+  try {
+    const sub = await registration.pushManager.getSubscription();
+    if (!sub) throw new Error('Missing subscription');
+    applyPreference(await request('messages', {...sub.toJSON(), messages: checked}));
+  } catch {
+    error = 'Could not update reply alerts. Try again.';
+  } finally {
+    busy = false;
+    paint(error);
   }
 };

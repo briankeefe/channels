@@ -150,8 +150,12 @@
         <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
       </section>
       <section class="settings-row" id="notifications" hidden>
-        <div><h3>Notifications</h3><p>Get an alert for new scheduled results on this device. Report text stays off the lock screen.</p></div>
-        <div><button type="button" id="notification-toggle" disabled>Enable notifications</button><p id="notification-status" role="status"></p></div>
+        <div><h3>Notifications</h3><p>Get alerts for scheduled results and optionally for replies. Alerts don’t include message or report text.</p></div>
+        <div>
+          <button type="button" id="notification-toggle" disabled>Enable notifications</button>
+          <label id="notification-message-option" hidden><input id="notification-messages" type="checkbox" disabled> Also notify me about new replies</label>
+          <p id="notification-status" role="status"></p>
+        </div>
       </section>
       <section class="settings-row">
         <div><h3>Scheduled jobs</h3><p>Read-only. Manage jobs in Hermes.</p></div>
