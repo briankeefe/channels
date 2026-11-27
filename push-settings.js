@@ -15,8 +15,9 @@ async function request(action, subscription) {
 }
 
 function paint(message = '') {
-  toggle.textContent = enabled ? 'Disable notifications' : 'Enable notifications';
-  toggle.disabled = busy || !registration || (!enabled && Notification.permission === 'denied');
+  toggle.setAttribute('aria-checked', String(enabled));
+  toggle.setAttribute('aria-disabled', String(busy));
+  toggle.disabled = !registration || (!enabled && Notification.permission === 'denied');
   messageOption.hidden = !enabled;
   messages.checked = replies;
   messages.disabled = busy || !enabled || Notification.permission !== 'granted';
@@ -66,11 +67,9 @@ toggle.onclick = async () => {
   try {
     if (enabled) {
       const sub = await registration.pushManager.getSubscription();
-      if (sub) {
-        await request('disable', {endpoint: sub.endpoint});
-        await sub.unsubscribe();
-      }
+      if (sub) await request('disable', {endpoint: sub.endpoint});
       applyPreference({enabled: false, messages: false});
+      if (sub) await sub.unsubscribe();
     } else {
       const sub = await registration.pushManager.subscribe({applicationServerKey: publicKey, userVisibleOnly: true});
       applyPreference(await request('enable', sub.toJSON()));
@@ -87,7 +86,8 @@ messages.onchange = async () => {
   if (busy || !enabled || Notification.permission !== 'granted') return;
   const checked = messages.checked;
   busy = true;
-  toggle.disabled = messages.disabled = true;
+  toggle.setAttribute('aria-disabled', 'true');
+  messages.disabled = true;
   let error = '';
   try {
     const sub = await registration.pushManager.getSubscription();
