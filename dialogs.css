@@ -1,5 +1,5 @@
-/* Both scopes share native modality, a fixed header and one reading column. */
-#options{position:fixed;inset:var(--visible-top,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--visible-height,100dvh);max-height:none;overflow:hidden;padding:0;border:0;border-radius:0;background:var(--canvas)}
+/* Settings surfaces share a fixed header and one reading column. */
+:is(#options,#topic-settings){position:fixed;inset:var(--visible-top,0px) 0 auto;margin:0;width:100%;max-width:none;height:var(--visible-height,100dvh);max-height:none;overflow:hidden;padding:0;border:0;border-radius:0;background:var(--canvas)}
 .settings-page{display:flex;flex-direction:column;height:100%;min-height:0}
 .settings-bar{--bar-body:var(--settings-bar-body);flex:none}
 .settings-bar>div,.settings-measure{box-sizing:content-box;max-width:49rem;margin-inline:auto;padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
@@ -33,6 +33,17 @@
 #scheduled-jobs-list strong{color:var(--heading)}
 #scheduled-jobs-list p{margin:3px 0;font-size:.875rem;color:var(--muted)}
 #topic-instruction-text{display:block;width:100%;padding:10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading);font:1rem/1.45 var(--sans);resize:vertical}
+#topic-settings-title{margin:0 0 6px;color:var(--heading);font:500 1.75rem/1.15 var(--serif)}
+#topic-settings-title:focus{outline:none}
+#topic-settings-context{color:var(--muted)}
+#topic-settings-status:not(:empty){margin:0 0 16px;color:var(--muted);font-size:.875rem}
+#topic-settings .settings-row h2{font:normal 1.35rem/1.2 var(--serif);color:var(--heading)}
+#topic-settings .settings-row button{border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
+#topic-settings form{margin-top:12px}
+#topic-settings form label{display:block;margin-bottom:6px;font-weight:650}
+#rename-name{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
+#topic-settings .dialog-actions{margin-top:12px}
+#fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
@@ -73,6 +84,7 @@ body:has(dialog[open]){overflow:hidden}
 }
 @media(max-width:740px),(orientation:landscape) and (max-height:600px){
  .app[data-page=chat]>.identity{display:none}
+ #topic-settings-title{font-size:1.375rem}
 }
 #primary-models{min-width:0;margin:0;padding:0;border:0}
 #settings-home .settings-measure{padding-block-start:clamp(20px,3.2vh,32px)}

@@ -106,15 +106,52 @@
   </main>
   <div id="topic-actions" popover="auto" role="group" aria-label="Topic actions">
     <div class="topic-action-list">
-      <button type="button" id="topic-rename"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>Rename topic</button>
-      <button type="button" id="topic-instructions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4"/></svg>Topic instructions</button>
+      <button type="button" id="open-topic-settings" aria-controls="topic-settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>Topic settings</button>
       <button type="button" id="topic-pin"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span>Pin topic</span></button>
-      <button type="button" id="topic-fresh"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7"/></svg>Start fresh</button>
       <button id="stop" type="button" hidden disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
     </div>
     <p id="action-note" role="status"></p>
   </div>
 </div>
+<main id="topic-settings" class="settings-page" aria-labelledby="topic-settings-title" hidden>
+  <header class="settings-bar"><div><button type="button" id="topic-settings-back">‹&ensp;Back</button><span>Topic</span></div></header>
+  <div class="settings-scroll"><div class="settings-measure">
+    <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1><p id="topic-settings-context"></p></div>
+    <p id="topic-settings-status" role="status"></p>
+    <section class="settings-row">
+      <div><h2>Topic name</h2><p>Renaming keeps the same bookmark.</p></div>
+      <div>
+        <button type="button" id="topic-rename" aria-controls="rename-form" aria-expanded="false">Rename topic</button>
+        <form id="rename-form" hidden>
+          <label for="rename-name">Name</label>
+          <input id="rename-name" required autocomplete="off">
+          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary">Save name</button></div>
+        </form>
+      </div>
+    </section>
+    <section class="settings-row">
+      <div><h2>Instructions</h2><p>Included in each new message to Hermes, even after Start fresh.</p></div>
+      <div>
+        <button type="button" id="topic-instructions" aria-controls="instructions-form" aria-expanded="false">Edit instructions</button>
+        <form id="instructions-form" hidden>
+          <label for="topic-instruction-text">Instructions (optional)</label>
+          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain."></textarea>
+          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary">Save instructions</button></div>
+        </form>
+      </div>
+    </section>
+    <section class="settings-row">
+      <div><h2>Conversation context</h2><p>Start a new context without deleting this topic’s history.</p></div>
+      <div>
+        <button type="button" id="topic-fresh" aria-controls="fresh-form" aria-expanded="false">Start fresh</button>
+        <form id="fresh-form" hidden>
+          <p id="fresh-note">Hermes won’t receive earlier messages as conversation history. You can still scroll back to them in this topic. This can’t be undone.</p>
+          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary" aria-describedby="fresh-note">Confirm start fresh</button></div>
+        </form>
+      </div>
+    </section>
+  </div></div>
+</main>
 <dialog id="image-preview" aria-labelledby="image-title">
   <header class="scope-bar"><form method="dialog"><button autofocus><span aria-hidden="true">‹</span> Back</button></form><span>Attachment</span></header>
   <div id="image-stage"><figure id="image-frame">
@@ -131,10 +168,6 @@
     <form id="topic-form">
       <div id="create-fields">
         <label for="topic-name">Channel name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
-      </div>
-      <div id="instruction-fields" hidden>
-        <label for="topic-instruction-text">Instructions (optional)</label>
-        <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="topic-task-note topic-error" disabled></textarea>
       </div>
       <p id="topic-error" role="status"></p>
       <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" disabled>Create topic</button></div>

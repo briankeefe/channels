@@ -9,8 +9,13 @@ const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), ov
 const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
-const editInstructions = $('#topic-instructions'), instructionField = $('#topic-instruction-text');
-const rename = $('#topic-rename'), pin = $('#topic-pin'), fresh = $('#topic-fresh'), review = $('#review-draft');
+const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
+const pin = $('#topic-pin'), review = $('#review-draft');
+const topicEditors = {
+  rename: {button: $('#topic-rename'), form: $('#rename-form'), field: $('#rename-name')},
+  instructions: {button: $('#topic-instructions'), form: $('#instructions-form'), field: $('#topic-instruction-text')},
+  fresh: {button: $('#topic-fresh'), form: $('#fresh-form')},
+};
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
@@ -19,7 +24,7 @@ const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
-let actionView;
+let topicEdit, settingsOpener, settingsBackPending = false;
 let pickerOwner;
 
 function text(element, value) {
@@ -124,26 +129,38 @@ function controls() {
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
   newTopic.disabled = !ready || backPending || Boolean(creation);
-  const kind = taskDialog.dataset.kind;
-  const staleAction = taskDialog.open && actionView && (current !== actionView.view || connection !== actionView.owner ||
-    topic?.snapshot?.fence !== actionView.fence || topic.topic.name !== actionView.name ||
-    Boolean(topic.topic.pinned) !== actionView.pinned ||
-    (kind === 'instructions' && topic.topic.instructions !== actionView.instructions));
-  rename.disabled = pin.disabled = editInstructions.disabled = !confirmed || Boolean(staleAction);
+  const intent = topicEdit?.intent;
+  const staleAction = intent && (topic !== intent.view || connection !== intent.owner ||
+    topic.snapshot?.fence !== intent.fence || topic.topic.name !== intent.name ||
+    Boolean(topic.topic.pinned) !== intent.pinned ||
+    (topicEdit.kind === 'instructions' && topic.topic.instructions !== intent.instructions));
+  openTopicSettings.disabled = !topic;
+  pin.disabled = !confirmed;
   text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
-  stop.disabled = rename.disabled || !busy || pendingStop;
-  fresh.disabled = rename.disabled || busy || deliveryPending;
-  const actionNote = staleAction ? 'This view has changed. Close this dialog and try again.' :
-    !ready || topic?.readFailed ? 'Reconnect before changing this topic.' :
-    !confirmed ? 'Checking current history…' :
-    awaitingHistory ? 'Wait for history before starting fresh.' :
-    deliveryPending ? 'Check the previous message before starting fresh.' : busy ? 'Wait for the reply to finish before starting fresh.' : '';
+  stop.disabled = !confirmed || !busy || pendingStop;
+  const blockedFresh = busy || deliveryPending;
+  const actionNote = !ready || topic?.readFailed ? 'Reconnect before changing this topic.' :
+    op ? 'Updating topic…' : !confirmed ? 'Checking current history…' : '';
   text($('#action-note'), actionNote);
-  nameField.disabled = (kind !== 'create' && kind !== 'rename') || !ready || Boolean(creation);
-  instructionField.disabled = kind !== 'instructions' || editInstructions.disabled;
-  taskSubmit.disabled = kind === 'fresh' ? fresh.disabled : kind === 'instructions' ? instructionField.disabled :
-    nameField.disabled || !nameField.value.trim() || (kind === 'rename' && rename.disabled);
-  if (kind !== 'create' && taskDialog.open) text(taskError, taskSubmit.disabled ? actionNote : '');
+  if (!topicSettings.hidden) {
+    const freshNote = awaitingHistory ? 'Wait for history before starting fresh.' :
+      deliveryPending ? 'Check the previous message before starting fresh.' :
+      busy ? 'Wait for the reply to finish before starting fresh.' : '';
+    text($('#topic-settings-context'), topic?.topic.name ?? '');
+    text($('#topic-settings-status'), staleAction ? 'This topic changed. Cancel the edit and try again.' :
+      actionNote || (key && notices.get(key)) || freshNote);
+    for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
+      const disabled = !confirmed || (kind === 'fresh' && blockedFresh) || settingsBackPending;
+      button.disabled = disabled || Boolean(topicEdit && topicEdit.kind !== kind);
+      if (!form.hidden) {
+        if (field) field.readOnly = disabled || Boolean(staleAction);
+        form.querySelector('[type=submit]').disabled = disabled || Boolean(staleAction) ||
+          (kind === 'rename' && !field.value.trim());
+      }
+    }
+  }
+  nameField.disabled = !ready || Boolean(creation);
+  taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
   $('#topics-skeleton').hidden = registryKnown;
   $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
@@ -237,6 +254,7 @@ function showRoute(id, focus = false) {
   }
   if (taskDialog.open) taskDialog.close();
   menu.hidePopover();
+  closeTopicSettings(false);
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
@@ -270,6 +288,8 @@ function applyLocation(focus = false) {
   if (location.hash !== hash) history.replaceState(history.state, '', hash);
   routeReady = true;
   showRoute(id, focus && scheduled === undefined);
+  if (id !== null && history.state?.channelsTopicSettings === id) showTopicSettings();
+  else closeTopicSettings(focus);
   if (scheduled !== undefined) {
     current.scheduled = scheduled;
     refreshCurrent();
@@ -283,6 +303,7 @@ function visit(id) {
 }
 window.addEventListener('popstate', () => {
   backPending = false;
+  settingsBackPending = false;
   applyLocation(true);
   if (!current) refreshTopics();
   controls();
@@ -361,7 +382,7 @@ async function readCurrent(owner) {
           delete target.scheduled;
         }
         const unread = target.topic.unread;
-        if (target.fresh && unread && !document.hidden && !settings.open &&
+        if (target.fresh && unread && !document.hidden && !settings.open && topicSettings.hidden &&
             snapshot.messages.some(row => row.event === unread)) {
           void owner.client.readTopic(target.id, unread).catch(() => {});
         }
@@ -427,7 +448,7 @@ function disconnected() {
 function clearAccount() {
   menu.hidePopover();
   if (taskDialog.open) taskDialog.close();
-  actionView = null;
+  closeTopicSettings(false);
   if (settings.open) settings.close();
   client?.close();
   client = null;
@@ -551,41 +572,92 @@ function captureTopicAction() {
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
-function openTask(kind) {
-  if (taskDialog.open) return;
+function showTopicSettings() {
+  if (!topicSettings.hidden) return;
+  if (taskDialog.open) taskDialog.close();
+  if (settings.open) settings.close();
+  $('#image-preview').close();
   menu.hidePopover();
-  taskDialog.dataset.kind = kind;
-  const isFresh = kind === 'fresh', isRename = kind === 'rename', isInstructions = kind === 'instructions';
-  // Freeze the reviewed context at dialog entry, not while the menu is browsing live state.
-  actionView = kind === 'create' ? null : captureTopicAction();
-  const title = isFresh ? 'Start fresh?' : isRename ? 'Rename topic' : isInstructions ? 'Topic instructions' : 'New topic';
-  text($('#topic-task-title'), title);
-  const note = isFresh ? (actionView.view.snapshot.messages.length
-    ? `In “${actionView.name}”, Hermes won’t receive earlier messages as conversation history. You can still scroll back to them here. This can’t be undone.`
-    : `Start a new context in “${actionView.name}”. There are no earlier messages here.`)
-    : isRename ? 'Change the topic name everywhere. Its bookmark stays the same.'
-    : isInstructions ? 'Applies with each new message, even after Start fresh. Included in Hermes history.'
-    : 'Start a separate conversation in your workspace.';
-  text($('#topic-task-note'), note);
-  $('#create-fields').hidden = isFresh || isInstructions;
-  $('#instruction-fields').hidden = !isInstructions;
-  nameField.value = isRename ? actionView.name : '';
-  instructionField.value = isInstructions ? actionView.instructions : '';
-  text(taskSubmit, isFresh ? 'Start fresh' : isRename ? 'Save name' : isInstructions ? 'Save instructions' : 'Create topic');
+  topicSettings.hidden = false;
+  app.inert = true;
+  topicSettings.querySelector('.settings-scroll').scrollTop = 0;
+  settingsTitle.focus({preventScroll: true});
+  controls();
+}
+function closeTopicSettings(restoreFocus) {
+  if (topicSettings.hidden) return;
+  endTopicEdit();
+  topicSettings.hidden = true;
+  app.inert = false;
+  if (restoreFocus) {
+    (settingsOpener?.getClientRects().length ? settingsOpener : overflow).focus({preventScroll: true});
+    if (current?.topic.unread) refreshCurrent();
+  }
+  settingsOpener = null;
+}
+openTopicSettings.onclick = () => {
+  if (!current) return;
+  settingsOpener = menuOpener;
+  history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
+  showTopicSettings();
+};
+function backFromTopicSettings() {
+  if (settingsBackPending) return;
+  settingsBackPending = true;
+  controls();
+  history.back();
+}
+$('#topic-settings-back').onclick = backFromTopicSettings;
+topicSettings.onkeydown = event => {
+  if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+    event.preventDefault();
+    if (topicEdit) endTopicEdit(true);
+    else backFromTopicSettings();
+  }
+};
+function endTopicEdit(restoreFocus = false) {
+  if (!topicEdit) return;
+  const {button, form} = topicEditors[topicEdit.kind];
+  topicEdit = null;
+  form.hidden = true;
+  form.reset();
+  button.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) (button.disabled ? settingsTitle : button).focus({preventScroll: true});
+  controls();
+}
+for (const [kind, {button, form, field}] of Object.entries(topicEditors)) {
+  const cancel = form.querySelector('[data-cancel-edit]');
+  button.onclick = () => {
+    if (topicEdit) return endTopicEdit(true);
+    const intent = captureTopicAction();
+    topicEdit = {kind, intent};
+    if (field) field.value = kind === 'rename' ? intent.name : intent.instructions;
+    form.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    (field ?? cancel).focus();
+    if (kind === 'rename') field.select();
+    controls();
+  };
+  cancel.onclick = () => endTopicEdit(true);
+  form.oninput = controls;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (topicEdit?.kind !== kind || form.querySelector('[type=submit]').disabled) return;
+    const {intent} = topicEdit, value = field?.value.trim();
+    endTopicEdit();
+    if (kind === 'fresh') backFromTopicSettings();
+    else settingsTitle.focus({preventScroll: true});
+    void changeTopic(kind, intent, value);
+  };
+}
+newTopic.onclick = () => {
+  if (newTopic.disabled || taskDialog.open) return;
+  nameField.value = '';
   text(taskError, '');
   taskDialog.showModal();
   controls();
-  if (isFresh) $('#topic-cancel').focus();
-  else if (isInstructions) instructionField.focus();
-  else {
-    nameField.focus();
-    if (isRename) nameField.select();
-  }
-}
-newTopic.onclick = () => { if (!newTopic.disabled) openTask('create'); };
-rename.onclick = () => { if (!rename.disabled) openTask('rename'); };
-editInstructions.onclick = () => { if (!editInstructions.disabled) openTask('instructions'); };
-fresh.onclick = () => { if (!fresh.disabled) openTask('fresh'); };
+  nameField.focus();
+};
 pin.onclick = () => {
   if (pin.disabled) return;
   const intent = captureTopicAction();
@@ -597,13 +669,7 @@ nameField.oninput = controls;
 $('#topic-form').onsubmit = async event => {
   event.preventDefault();
   if (taskSubmit.disabled || !taskDialog.open) return;
-  const kind = taskDialog.dataset.kind;
-  const name = (kind === 'instructions' ? instructionField.value : nameField.value).trim();
-  if (kind !== 'create') {
-    taskDialog.close();
-    await changeTopic(kind, actionView, name);
-    return;
-  }
+  const name = nameField.value.trim();
   const start = {owner: connection, account, hash: location.hash, current};
   creation = start;
   text(taskError, 'Creating topic…');
@@ -616,14 +682,14 @@ $('#topic-form').onsubmit = async event => {
     if (phase === 'connecting') connection.created.set(id, topic);
     topicsNote = '';
     renderTopics();
-    if (taskDialog.open && taskDialog.dataset.kind === 'create' && connection === start.owner && current === start.current && location.hash === start.hash) {
+    if (taskDialog.open && connection === start.owner && current === start.current && location.hash === start.hash) {
       taskDialog.close();
       visit(id);
     }
     refreshTopics();
   } catch {
     if (suspended || account !== start.account) return;
-    if (taskDialog.open && taskDialog.dataset.kind === 'create') taskDialog.close();
+    if (taskDialog.open) taskDialog.close();
     topicsNote = 'Topic creation wasn’t confirmed. Check Topics before trying again.';
     if (connection === start.owner) disconnected();
   } finally {
@@ -791,9 +857,6 @@ switcher.onclick = overflow.onclick = event => {
   menu.showPopover({source: menuOpener});
   menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
 };
-taskDialog.addEventListener('close', () => {
-  if (!taskDialog.open) actionView = null;
-});
 menu.addEventListener('toggle', () => {
   const open = menu.matches(':popover-open');
   for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
