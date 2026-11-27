@@ -147,19 +147,8 @@ function controls() {
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
-    for (const editor of topicEditors) {
-      const {form, field, edit} = editor;
-      const stale = edit && staleTopicEdit(editor);
-      field.readOnly = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(stale || edit?.saving);
-      const note = form.querySelector('.autosave-note');
-      const message = stale ? 'This setting changed elsewhere. Discard this edit to load the current value.' :
-        edit?.error || '';
-      text(note, message);
-      note.hidden = !message;
-      form.querySelector('[data-save-recovery]').hidden = !stale && !edit?.error;
-      form.querySelector('[data-retry-save]').disabled = field.readOnly ||
-        (editor.kind === 'rename' && !field.value.trim());
-      form.querySelector('[data-cancel-edit]').disabled = Boolean(edit?.saving);
+    for (const {field, edit} of topicEditors) {
+      field.readOnly = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(edit?.saving);
     }
   }
   nameField.disabled = !ready || Boolean(creation);
@@ -642,6 +631,13 @@ function staleTopicEdit({edit, property}) {
   return current !== edit.view || current.snapshot?.fence !== edit.fence ||
     current.topic[property] !== edit.previous;
 }
+let settingsToastTimer;
+function showSettingsToast(message) {
+  const toast = $('#settings-toast');
+  clearTimeout(settingsToastTimer);
+  toast.textContent = message;
+  settingsToastTimer = setTimeout(() => { toast.textContent = ''; }, 5000);
+}
 function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
   if (!edit) return true;
@@ -656,21 +652,27 @@ function saveTopicEdit(editor) {
   const pending = settingsSave;
   const save = Promise.resolve(pending).then(async () => {
     if (editor.edit !== edit) return false;
-    if (staleTopicEdit(editor) || phase !== 'ready' || current.readFailed || operations.has(operationKey(current.id))) {
-      edit.error = 'Couldn’t save yet. Try again when connected.';
+    if (staleTopicEdit(editor)) {
+      edit.conflict = true;
+      showSettingsToast('This setting changed elsewhere. Edit the field again to retry.');
+      return false;
+    }
+    if (phase !== 'ready' || current.readFailed || operations.has(operationKey(current.id))) {
+      showSettingsToast('Couldn’t save yet. Your edit is still here.');
       return false;
     }
     if (kind === 'rename' && !value) {
-      edit.error = 'Enter a topic name.';
+      showSettingsToast('Enter a topic name.');
       return false;
     }
     if (!await changeTopic(kind, captureTopicAction(), value)) {
-      edit.error = 'Save wasn’t confirmed. Your edit is still here.';
+      if (editor.edit === edit) showSettingsToast('Couldn’t confirm the save. Your edit is still here.');
       return false;
     }
     if (editor.edit === edit) {
       editor.edit = null;
       editor.saved = field.value = value;
+      showSettingsToast(kind === 'rename' ? 'Topic name saved.' : 'Instructions saved.');
     }
     return true;
   }).finally(() => {
@@ -689,26 +691,21 @@ async function saveTopicEdits() {
 for (const editor of topicEditors) {
   const {form, field} = editor;
   field.oninput = () => {
-    editor.edit ??= {view: current, fence: current.snapshot.fence, previous: editor.saved};
-    editor.edit.error = '';
+    if (!editor.edit || editor.edit.conflict) {
+      const previous = editor.edit?.conflict ? current.topic[editor.property] : editor.saved;
+      editor.edit = {view: current, fence: current.snapshot.fence, previous};
+    }
     controls();
   };
   field.onblur = event => {
     const next = event.relatedTarget;
-    if (next !== settingsBack && next !== freshButton && !editor.edit?.error && !form.contains(next)) {
+    if (next !== settingsBack && next !== freshButton) {
       void saveTopicEdit(editor);
     }
   };
   form.onsubmit = event => {
     event.preventDefault();
     void saveTopicEdit(editor);
-  };
-  form.querySelector('[data-retry-save]').onclick = () => void saveTopicEdit(editor);
-  form.querySelector('[data-cancel-edit]').onclick = () => {
-    editor.edit = null;
-    syncTopicFields();
-    controls();
-    field.focus();
   };
 }
 function closeFreshConfirmation(restoreFocus = false) {

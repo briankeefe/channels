@@ -122,9 +122,7 @@
       <div><h2><label for="rename-name">Topic name</label></h2><p id="rename-note">Renaming keeps the same bookmark.</p></div>
       <div>
         <form id="rename-form">
-          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note rename-save-note">
-          <p class="autosave-note" id="rename-save-note" role="status" hidden></p>
-          <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
+          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note">
         </form>
       </div>
     </section>
@@ -132,9 +130,7 @@
       <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
       <div>
         <form id="instructions-form">
-          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-note instructions-save-note"></textarea>
-          <p class="autosave-note" id="instructions-save-note" role="status" hidden></p>
-          <div class="dialog-actions" data-save-recovery hidden><button type="button" data-cancel-edit>Discard edit</button><button type="button" data-retry-save>Retry save</button></div>
+          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-note"></textarea>
         </form>
       </div>
     </section>
@@ -198,4 +194,5 @@
     </div></div>
   </section>
 </dialog>
+<p id="settings-toast" role="status"></p>
 </body></html>

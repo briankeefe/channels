@@ -42,7 +42,6 @@
 #rename-name{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
 #topic-settings .dialog-actions{margin-top:12px}
 #fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
-#topic-settings .autosave-note{margin-top:6px;color:var(--muted);font-size:.85rem}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
