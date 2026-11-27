@@ -275,7 +275,7 @@ export class HermesClient {
   #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread,
     unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = ''}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
-    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, family, effort};
+    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, model: JSON.stringify([family, effort])};
   }
 
   async readTopic(id, event) {
@@ -298,8 +298,12 @@ export class HermesClient {
   setModel(id, family, effort, previous, fence) { return this.#metadata(id, fence, 'model', {family, effort, previous}); }
 
   async modelOptions() {
-    const {families} = await this.#call(await this.#connected(), 'topic.model-options');
-    return families;
+    return this.#call(await this.#connected(), 'topic.model-options');
+  }
+
+  async appModelDefault(payload) {
+    const {app_default: preference} = await this.#call(await this.#connected(), 'app.model-default', payload);
+    return preference;
   }
 
   async freshTopic(id, fence) {
@@ -530,7 +534,7 @@ export class HermesClient {
     } catch (error) {
       if (error.reason === 'topic_model_unavailable' || error.reason === 'model_options_unavailable') {
         error.notSubmitted = true;
-        error.modelNotice = 'Not sent. Check Model and thinking in Topic actions. Your draft is intact.';
+        error.modelNotice = 'Not sent. Check the model in Topic settings or App settings. Your draft is intact.';
       }
       if (uploads && (error.reason === 'invalid_params' || error.reason === 'invalid_images')) {
         error.notSubmitted = true;

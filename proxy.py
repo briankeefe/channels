@@ -59,6 +59,7 @@ RPC = {
     'runtime.describe': set(),
     'topic.list': set(),
     'topic.model-options': set(),
+    'app.model-default': {'family', 'effort', 'previous'},
     'topic.create': {'title', 'request_id'},
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
@@ -158,6 +159,14 @@ def scheduled_jobs(raw, topics):
 class Refusal(Exception):
     def __init__(self, reason):
         self.error = {'code': -32001, 'message': reason.replace('_', ' '), 'data': {'reason': reason}}
+
+
+def valid_model_settings(payload):
+    return (isinstance(payload, dict) and payload.keys() == {'family', 'effort', 'previous'}
+            and isinstance(payload['previous'], list) and len(payload['previous']) == 2
+            and all(isinstance(value, str) and len(value) <= 16
+                    for value in (payload['family'], payload['effort'], *payload['previous']))
+            and (payload['family'] or not payload['effort']))
 
 
 def model_families(inventory):
@@ -654,6 +663,20 @@ class ChannelSocket:
         return {'model': choice['model'], 'provider': choice['provider'],
                 **({'reasoning': effort} if effort else {})}
 
+    async def save_model_settings(self, root, payload):
+        topics = self.topics
+        if tuple(payload['previous']) != topics.model_settings(root):
+            raise Refusal('stale_topic')
+        family, effort = payload['family'], payload['effort']
+        await self.model_override(family, effort)
+        with topics.db:
+            if family:
+                topics.db.execute('INSERT INTO topic_models VALUES (?,?,?) ON CONFLICT(topic) '
+                                  'DO UPDATE SET family=excluded.family, effort=excluded.effort',
+                                  (root, family, effort))
+            else:
+                topics.db.execute('DELETE FROM topic_models WHERE topic=?', (root,))
+
     async def import_web_topics(self):
         # Only Channels creations and roots explicitly rotated in Channels have
         # durable provenance. Never adopt another session from the Hermes picker.
@@ -725,17 +748,7 @@ class ChannelSocket:
                         else:
                             db.execute('DELETE FROM topic_instructions WHERE topic=?', (root,))
                     elif params['operation'] == 'model':
-                        payload = params['payload']
-                        if tuple(payload['previous']) != topics.model_settings(root):
-                            raise Refusal('stale_topic')
-                        family, effort = payload['family'], payload['effort']
-                        await self.model_override(family, effort)
-                        if family:
-                            db.execute('INSERT INTO topic_models VALUES (?,?,?) ON CONFLICT(topic) '
-                                       'DO UPDATE SET family=excluded.family, effort=excluded.effort',
-                                       (root, family, effort))
-                        else:
-                            db.execute('DELETE FROM topic_models WHERE topic=?', (root,))
+                        await self.save_model_settings(root, params['payload'])
                     else:
                         db.execute('UPDATE topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
                 result = {'session_id': root}
@@ -762,7 +775,10 @@ class ChannelSocket:
                     text = params.get('text')
                     if not isinstance(text, str):
                         raise Refusal('invalid_params')
-                    override = await self.model_override(*topics.model_settings(root))
+                    preference = topics.model_settings(root)
+                    if not preference[0]:
+                        preference = topics.model_settings('')  # App default, never a topic ID.
+                    override = await self.model_override(*preference)
                     if override:
                         params['model_override'] = override
                     if 'images' in params:
@@ -793,7 +809,16 @@ class ChannelSocket:
         if method == 'topic.model-options':
             families = await self.available_families()
             return {'families': [{'id': key, 'label': choice['label'], 'levels': choice['levels']}
-                                 for key, choice in families.items()]}
+                                 for key, choice in families.items()],
+                    'app_default': self.topics.model_settings('')}
+        if method == 'app.model-default':
+            if not params:
+                return {'app_default': self.topics.model_settings('')}
+            if not valid_model_settings(params):
+                raise Refusal('invalid_params')
+            async with self.topics.lock:
+                await self.save_model_settings('', params)
+            return {'app_default': self.topics.model_settings('')}
         if method == 'topic.list':
             self.topics.refresh()
             await self.import_web_topics()
@@ -827,11 +852,7 @@ class ChannelSocket:
             if not isinstance(payload, dict) or not (
                 op == 'rename' and payload.keys() == {'title'} and isinstance(payload['title'], str)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
-                or op == 'model' and payload.keys() == {'family', 'effort', 'previous'}
-                and isinstance(payload['previous'], list) and len(payload['previous']) == 2
-                and all(isinstance(value, str) and len(value) <= 16
-                        for value in (payload['family'], payload['effort'], *payload['previous']))
-                and (payload['family'] or not payload['effort'])
+                or op == 'model' and valid_model_settings(payload)
                 or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
                     isinstance(value, str) and len(value) <= 2000 and
                     (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))
