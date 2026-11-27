@@ -21,3 +21,31 @@ Quiet, direct, and compact. Use the conversation and topic list as the primary U
 ## Accessibility
 
 Keep meaningful status available to screen readers, support keyboard navigation, and use static loading placeholders. The detailed interaction contract lives in `UI-DECISIONS.md`.
+
+## Feature backlog
+
+Unchecked items are not shipped. Items under **Explore** are open questions, not implementation commitments.
+
+### Features and polish
+
+- [ ] Let users set an emoji per channel.
+- [ ] Offer a flat, monochrome emoji option.
+- [ ] Send PWA notifications for regular messages.
+- [ ] Redesign how links look.
+- [ ] Animate outgoing messages when they’re sent.
+- [ ] Animate incoming messages when they arrive.
+- [ ] Integrate the logo.
+- [ ] Rethink the header.
+- [ ] Remove the placeholder text from empty chats.
+- [ ] Reconsider the line beneath the message input.
+- [ ] Add more themes.
+
+### Explore
+
+- [ ] Explore drag gestures to pin or discard topics, with animations.
+- [ ] Consider a splash screen.
+- [ ] Evaluate whether topic loading skeletons should fill the viewport or match the number of topics cached on the device.
+- [ ] Research Android notification center integrations beyond standard PWA notifications.
+- [ ] Explore long-pressing a topic to speak to its agent.
+- [ ] Evaluate syncing with system dark mode, including whether to offer separate day and night theme selectors.
+- [ ] Explore letting agents create topics.
