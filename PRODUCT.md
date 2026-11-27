@@ -40,6 +40,7 @@ Unchecked items are not shipped. Items under **Explore** are open questions, not
 - [ ] Add more themes.
 - [ ] Make it easy to choose a model family per topic (e.g., Astra, Sol, Terra, Luna). Support equivalent family-level choices across major providers without listing individual model versions. Show only families from providers signed into Hermes.
 - [ ] Let users choose a thinking level per topic, showing only levels supported by the selected model family.
+- [ ] Let users send a steering message to guide an active Hermes turn without stopping it or queuing the message for the next turn.
 
 ### Explore
 
