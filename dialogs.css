@@ -54,7 +54,7 @@
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
-#account:not(:has(form)){display:none}
+#account button{justify-self:start}
 #options form[action="/logout"]{margin-top:10px;padding:0;border:0}
 #options form[action="/logout"] small{display:block;margin:8px 0;color:var(--muted)}
 #options #alerts{width:100%}

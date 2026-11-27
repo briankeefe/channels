@@ -166,9 +166,9 @@
           <ul id="scheduled-jobs-list"></ul>
         </details></div>
       </section>
-      <section class="settings-row" id="account" hidden><div><h3>Account</h3><p>Your workspace session.</p></div>
-        <div><strong>Signed-in account</strong><form action="/auth/logout" method="post"><button type="submit">Sign out</button></form></div>
-      </section>
+      <form class="settings-row" id="account" action="/auth/logout" method="post" hidden>
+        <button type="submit">Sign out</button>
+      </form>
     </div></div>
   </section>
 </dialog>
