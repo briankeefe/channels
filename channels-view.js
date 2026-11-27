@@ -106,32 +106,41 @@ function replyProse(text) {
   return prose;
 }
 
-const ongoingTool = {
-  web_search: 'Searching the web',
-  web_extract: 'Opening a web page',
-  read_file: 'Reading a file',
-  search_files: 'Searching files',
-  write_file: 'Writing a file',
-  terminal: 'Running a command',
-  image_generate: 'Generating an image',
-  video_generate: 'Generating a video',
+const toolLabels = {
+  web_search: ['Searching the web', 'Web search'],
+  web_extract: ['Opening a web page', 'Open web page'],
+  read_file: ['Reading a file', 'Read file'],
+  search_files: ['Searching files', 'Search files'],
+  write_file: ['Writing a file', 'Write file'],
+  terminal: ['Running a command', 'Run command'],
+  image_generate: ['Generating an image', 'Generate image'],
+  video_generate: ['Generating a video', 'Generate video'],
 };
+const labelsForTool = name => Object.hasOwn(toolLabels, name) ? toolLabels[name] : null;
 function activityRow({calls, live}) {
   if (live) {
     const active = calls.findLast(call => call.state === 'running');
-    const label = active && (Object.hasOwn(ongoingTool, active.name) ? ongoingTool[active.name] : `Running ${active.name}`);
+    const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
     const status = node('p', 'tool-trace tool-live', label ? `${label}…` : 'Working on the reply…');
+    status.classList.toggle('tool-active', Boolean(active));
     status.setAttribute('role', 'status');
     return status;
   }
   const trace = node('details', 'tool-trace');
   const failed = calls.filter(call => call.state === 'failed').length;
-  const summary = node('summary', '', `Tool activity · ${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`);
-  if (failed) summary.append(` · ${failed} failed`);
+  const summary = node('summary');
+  summary.append(node('span', 'tool-title', 'Tool activity'),
+    node('span', 'tool-count', `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`));
+  if (failed) summary.append(node('span', 'tool-count tool-failed', `${failed} failed`));
   const list = node('ol');
+  list.setAttribute('role', 'list');
   for (const call of calls) {
-    const outcome = call.state === 'failed' ? ' · Failed' : call.state === 'unrecorded' ? ' · No result recorded' : '';
-    list.append(node('li', '', call.name.replaceAll('_', ' ') + outcome));
+    const name = call.name.replaceAll('_', ' ');
+    const label = labelsForTool(call.name)?.[1] ?? name.charAt(0).toUpperCase() + name.slice(1);
+    const item = node('li', '', `${label} `);
+    if (call.state === 'failed') item.append(node('span', 'tool-failed', 'Failed'));
+    if (call.state === 'unrecorded') item.append(node('span', '', 'No result recorded'));
+    list.append(item);
   }
   trace.append(summary, list);
   return trace;
