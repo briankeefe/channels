@@ -26,6 +26,12 @@
 .settings-row>div{min-width:0}
 .settings-row h3{font:normal 1.35rem/1.2 var(--serif);color:var(--heading);margin:0}
 .settings-row>div:first-child p{margin:6px 0 0;font-size:.85rem;max-width:23ch}
+#scheduled-jobs summary{cursor:pointer;min-height:44px;align-content:center;color:var(--link)}
+#scheduled-jobs-status:empty,#scheduled-jobs-list:empty{display:none}
+#scheduled-jobs-list{margin:0;padding:0;list-style:none}
+#scheduled-jobs-list li{border-block-start:1px solid var(--divider);padding-block:10px;overflow-wrap:anywhere}
+#scheduled-jobs-list strong{color:var(--heading)}
+#scheduled-jobs-list p{margin:3px 0;font-size:.875rem;color:var(--muted)}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}

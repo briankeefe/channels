@@ -148,6 +148,14 @@
         <div><h3>Notifications</h3><p>Get an alert for new scheduled results on this device. Report text stays off the lock screen.</p></div>
         <div><button type="button" id="notification-toggle" disabled>Enable notifications</button><p id="notification-status" role="status"></p></div>
       </section>
+      <section class="settings-row">
+        <div><h3>Scheduled jobs</h3><p>Read-only. Manage jobs in Hermes.</p></div>
+        <div><details id="scheduled-jobs">
+          <summary>View scheduled jobs</summary>
+          <p id="scheduled-jobs-status" role="status"></p>
+          <ul id="scheduled-jobs-list"></ul>
+        </details></div>
+      </section>
       <section class="settings-row" id="account" hidden><div><h3>Account</h3><p>Your workspace session.</p></div>
         <div><strong>Signed-in account</strong><form action="/auth/logout" method="post"><button type="submit">Sign out</button></form></div>
       </section>

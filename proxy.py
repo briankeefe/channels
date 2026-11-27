@@ -93,6 +93,64 @@ def valid_label(text, limit):
             and not any(unicodedata.category(c) in ('Cc', 'Cs') or unicodedata.bidirectional(c) in
                         ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI') for c in text))
 
+def scheduled_jobs(raw, topics):
+    from datetime import datetime
+    if not isinstance(raw, list):
+        raise ValueError('unexpected Hermes job list')
+
+    def destination(value, origin):
+        if value == 'local':
+            return 'Saved locally'
+        platform, _, address = value.partition(':')
+        if platform == 'origin':
+            platform = origin.get('platform', '')
+            if platform == 'local' and isinstance(origin.get('chat_id'), str):
+                session = origin['chat_id']
+                row = topics.db.execute('''SELECT title FROM topics WHERE id=?
+                    OR id=(SELECT topic FROM segments WHERE segment=?) LIMIT 1''', (session, session)).fetchone()
+                return f'Channels · {row[0]}' if row else 'Original Hermes chat'
+        if platform == 'telegram':
+            chat, _, thread = address.partition(':')
+            if value == 'origin':
+                chat, thread = str(origin.get('chat_id', '')), str(origin.get('thread_id') or '')
+            elif chat == str(origin.get('chat_id', '')) and not thread:
+                thread = str(origin.get('thread_id') or '')
+            if chat == MATRIX_CHAT and re.fullmatch(r'[0-9]{1,10}', thread or '1'):
+                row = topics.db.execute('SELECT title FROM topics WHERE thread=?', (int(thread or '1'),)).fetchone()
+                if row:
+                    return f'Telegram · {row[0]}'
+            return 'Telegram'
+        if platform == 'bot-chat':
+            return 'Hermes Bot Chat'
+        if platform == 'all':
+            return 'All configured destinations'
+        if isinstance(platform, str) and re.fullmatch(r'[a-z][a-z0-9_-]{0,24}', platform) and platform != 'origin':
+            return platform.replace('-', ' ').title()
+        return 'Original destination'
+
+    jobs = []
+    for job in raw:
+        if not isinstance(job, dict) or job.get('hermes_home') != topics.profile:
+            continue
+        state = job.get('state')
+        enabled = job.get('enabled') is True and state not in ('completed', 'cancelled', 'paused')
+        try:
+            next_run = datetime.fromisoformat(job.get('next_run_at')).isoformat() if enabled else None
+        except (TypeError, ValueError):
+            next_run = None
+        origin = job.get('origin')
+        origin = origin if isinstance(origin, dict) else {}
+        deliver = job.get('deliver')
+        targets = (deliver if valid_label(deliver, 1024) else 'local').split(',')
+        name, schedule = job.get('name'), job.get('schedule_display')
+        jobs.append(dict(name=name if valid_label(name, 200) else 'Untitled job',
+                         status='Enabled' if enabled else 'Completed' if state == 'completed'
+                         else 'Paused' if state == 'paused' else 'Disabled',
+                         schedule=schedule if valid_label(schedule, 160) else 'Schedule unavailable',
+                         nextRun=next_run, destinations=list(dict.fromkeys(destination(t.strip(), origin) for t in targets))))
+    return jobs
+
+
 
 class Refusal(Exception):
     def __init__(self, reason):
@@ -741,6 +799,23 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
             if path == '/api/ws':
                 return await websocket(req, client, upstream, headers, topics)
             if not params and not req.query_string:
+                if req.method == 'GET' and path == '/api/scheduled-jobs':
+                    async with client.get(upstream + '/api/cron/jobs', headers=headers, allow_redirects=False,
+                                          timeout=ClientTimeout(total=10)) as stock:
+                        if stock.status in (401, 403):
+                            raise web.HTTPUnauthorized()
+                        if stock.status != 200 or stock.content_type != 'application/json':
+                            raise web.HTTPBadGateway()
+                        data = bytearray()
+                        async for chunk in stock.content.iter_chunked(65536):
+                            data.extend(chunk)
+                            if len(data) > 4 << 20:
+                                raise web.HTTPBadGateway()
+                    try:
+                        jobs = scheduled_jobs(json.loads(data), topics)
+                    except (ValueError, RecursionError):
+                        raise web.HTTPBadGateway() from None
+                    return web.json_response(jobs, headers={'Cache-Control': 'no-store'})
                 if req.method == 'POST' and path == '/api/notifications':
                     if not notifications:
                         raise web.HTTPNotFound()

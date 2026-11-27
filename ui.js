@@ -774,6 +774,46 @@ files.onclick = () => {
   menu.hidePopover();
   openWorkspace('files', current.topic.name, trigger);
 };
+const jobsPanel = $('#scheduled-jobs');
+let jobsLoad;
+jobsPanel.ontoggle = async () => {
+  jobsLoad?.abort();
+  if (!jobsPanel.open) return;
+  const owner = jobsLoad = new AbortController();
+  const list = $('#scheduled-jobs-list'), status = $('#scheduled-jobs-status');
+  list.replaceChildren();
+  text(status, 'Loading scheduled jobs…');
+  try {
+    const response = await fetch('/api/scheduled-jobs', {cache: 'no-store',
+      signal: AbortSignal.any([owner.signal, AbortSignal.timeout(12000)])});
+    if (!response.ok) throw new Error();
+    const jobs = await response.json();
+    if (owner.signal.aborted) return;
+    const next = job => job.nextRun ? Date.parse(job.nextRun) : Infinity;
+    jobs.sort((a, b) => (b.status === 'Enabled') - (a.status === 'Enabled') ||
+      next(a) - next(b) || a.name.localeCompare(b.name));
+    const date = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+    for (const job of jobs) {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      text(name, job.name);
+      row.append(name);
+      for (const line of [`${job.status} · ${job.schedule}`,
+        job.nextRun ? `Next: ${date.format(new Date(job.nextRun))}` : 'No next run scheduled',
+        `Delivers to: ${job.destinations.join(', ')}`]) {
+        const detail = document.createElement('p');
+        text(detail, line);
+        row.append(detail);
+      }
+      list.append(row);
+    }
+    text(status, jobs.length ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}` : 'No scheduled jobs.');
+  } catch {
+    if (!owner.signal.aborted) text(status, 'Could not load jobs. Close and reopen this list to retry.');
+  }
+};
+settings.addEventListener('close', () => { jobsPanel.open = false; });
+
 $('#app-gear').onclick = () => { settings.showModal(); void loadPushSettings(); };
 $('#app-back').onclick = () => settings.close();
 if (navigator.onLine) void connect();

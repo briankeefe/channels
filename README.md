@@ -67,6 +67,8 @@ Legacy or messaging histories are not adopted. Search, Files and Jump operate wi
 
 Channels displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Channels labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
 
+Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
+
 #### Web Push
 
 With Web Push enabled on the server, opt in per device in **App settings → Notifications**. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). Alerts say only “New scheduled result”; tapping one scrolls to the exact result, or to the latest message if the result is no longer available. Disable notifications in that same Settings row or in your device settings. Telegram delivery and Hermes scheduling are unchanged.
