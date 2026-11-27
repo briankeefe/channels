@@ -52,7 +52,7 @@ Pair a private state directory with exactly one stock Webapp/profile. Back it up
 The registry upgrade preserves Matrix topics, topics created in Channels, and roots explicitly rotated through Channels. It keeps their old bookmarks and session bindings. Hermes sessions merely shown by the old picker are not adopted or deleted. Once the new registry has been used, rolling back the code alone will not show its new topics or metadata changes.
 ## Controls and limits
 
-The registry owns each topic’s name and pin, even before its first session exists. Topics sort pinned first, then by recent activity. Names, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
+The registry owns each topic’s name, pin, and optional emoji, even before its first session exists. Topics sort pinned first, then by recent activity. Names, emoji, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
 Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
 The Shared Seam HC mark appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.
@@ -62,6 +62,8 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 **Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Channels instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as Channels admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.
 
 Open **Topic actions → Topic settings** to edit the name or instructions directly, or to start fresh. Names and instructions save automatically when you leave the field. Instructions survive **Start fresh** and are included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box to stop including them. The example placeholder is never sent.
+
+In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears beside the topic name in the list and chat header. Enable **App settings → Topic emoji → Show flat monochrome emoji** to show single-color silhouettes in this browser without changing any saved emoji.
 
 **App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a Codex or Claude family and its supported thinking level for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Channels lists only families from signed-in providers in stock Hermes. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
@@ -107,10 +109,11 @@ npm --prefix e2e exec -- playwright install --only-shell chromium
 python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. The default command yields four JSON receipts and screenshots, one set per suite and device. Use `--suite native-timeline|accepted-history` or `--device phone|desktop` to narrow a run.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite native-timeline|accepted-history|topic-emoji` or `--device phone|desktop` to narrow the JSON receipts and screenshots to one suite or device.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
+- [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, preserve invalid input, and verify the browser-local monochrome setting and accessible topic names in the rendered UI.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 

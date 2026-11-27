@@ -103,6 +103,19 @@ def valid_label(text, limit):
                         ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI') for c in text))
 
 
+# Bound one pictograph sequence at the proxy; the browser checks RGI emoji.
+EMOJI_BASE = (r'[©®‼⁉™ℹ↔-↙↩-↪⌚-⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪-▫▶◀◻-◾☀-➿⤴-⤵⬅-⬇⬛-⬜⭐⭕〰〽㊗㊙'
+              r'🀄🃏🅰-🅱🅾-🅿🆎🆑-🆚🈁-🈂🈚🈯🈲-🈺🉐-🉑\U0001f300-\U0001f3fa\U0001f400-\U0001faff]'
+              r'\ufe0f?[\U0001f3fb-\U0001f3ff]?')
+TOPIC_EMOJI = re.compile(
+    rf'(?:{EMOJI_BASE}(?:\u200d{EMOJI_BASE})*|[0-9#*]\ufe0f?\u20e3|'
+    r'[\U0001f3fb-\U0001f3ff]|[\U0001f1e6-\U0001f1ff]{2}|🏴[\U000e0061-\U000e007a]{2,6}\U000e007f)')
+
+
+def valid_topic_emoji(value):
+    return isinstance(value, str) and len(value) <= 32 and (value == '' or TOPIC_EMOJI.fullmatch(value) is not None)
+
+
 def valid_file_name(name):
     return valid_label(name, 160) and name not in ('.', '..') and '/' not in name and '\\' not in name
 
@@ -572,6 +585,7 @@ class Topics:
                 UNIQUE(chat_id, thread)
             );
             CREATE TABLE IF NOT EXISTS topic_instructions (topic TEXT PRIMARY KEY, text TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS topic_emoji (topic TEXT PRIMARY KEY, emoji TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS topic_models (
                 topic TEXT PRIMARY KEY, family TEXT NOT NULL, effort TEXT NOT NULL
             );
@@ -642,16 +656,17 @@ class Topics:
     def rows(self):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
                      last_active_at=recent, unread=event, unread_count=count, instructions=instructions,
-                     model_family=family, reasoning_effort=effort)
-                for root, title, source, pin, recent, event, count, instructions, family, effort in self.db.execute('''
+                     model_family=family, reasoning_effort=effort, emoji=emoji)
+                for root, title, source, pin, recent, event, count, instructions, family, effort, emoji in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
                         CASE WHEN u.seen=0 THEN u.event END,
                         CASE WHEN u.seen=0 THEN u.unread_count ELSE 0 END, COALESCE(i.text,''),
-                        COALESCE(m.family,''), COALESCE(m.effort,'')
+                        COALESCE(m.family,''), COALESCE(m.effort,''), COALESCE(e.emoji,'')
                     FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
                     LEFT JOIN topic_instructions i ON i.topic=t.id
                     LEFT JOIN topic_models m ON m.topic=t.id
+                    LEFT JOIN topic_emoji e ON e.topic=t.id
                 ''')]
 
     def create(self, title, request):
@@ -837,6 +852,16 @@ class ChannelSocket:
                                        'DO UPDATE SET text=excluded.text', (root, instructions))
                         else:
                             db.execute('DELETE FROM topic_instructions WHERE topic=?', (root,))
+                    elif params['operation'] == 'emoji':
+                        payload = params['payload']
+                        previous = db.execute('SELECT emoji FROM topic_emoji WHERE topic=?', (root,)).fetchone()
+                        if payload['previous'] != (previous[0] if previous else ''):
+                            raise Refusal('stale_topic')
+                        if payload['emoji']:
+                            db.execute('INSERT INTO topic_emoji VALUES (?,?) ON CONFLICT(topic) '
+                                       'DO UPDATE SET emoji=excluded.emoji', (root, payload['emoji']))
+                        else:
+                            db.execute('DELETE FROM topic_emoji WHERE topic=?', (root,))
                     elif params['operation'] == 'model':
                         await self.save_model_settings(root, params['payload'])
                     else:
@@ -964,6 +989,8 @@ class ChannelSocket:
                 op == 'rename' and payload.keys() == {'title'} and valid_label(payload['title'], 100)
                 or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
                 or op == 'model' and valid_model_settings(payload)
+                or op == 'emoji' and payload.keys() == {'emoji', 'previous'} and all(
+                    valid_topic_emoji(value) for value in payload.values())
                 or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
                     isinstance(value, str) and len(value) <= 2000 and
                     (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))

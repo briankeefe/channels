@@ -31,7 +31,7 @@
 <div id="app" class="app" data-page="topics">
   <div id="topic-header">
     <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-    <button id="switcher" type="button" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
+    <button id="switcher" type="button" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><span class="topic-emoji" aria-hidden="true" hidden></span><span class="switch-name"></span></button>
     <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
   </div>
   <header class="identity">
@@ -127,6 +127,15 @@
       </div>
     </section>
     <section class="settings-row">
+      <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Leave blank to remove it.</p></div>
+      <div>
+        <form id="topic-emoji-form">
+          <input id="topic-emoji" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
+        </form>
+        <p id="topic-emoji-error" role="status"></p>
+      </div>
+    </section>
+    <section class="settings-row">
       <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
       <div>
         <form id="instructions-form">
@@ -205,8 +214,15 @@
         <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
       </section>
       <section class="settings-row">
+        <div><h3>Topic emoji</h3><p>Applies in this browser.</p></div>
+        <div>
+          <label class="appearance-option"><input type="checkbox" id="monochrome-topic-emoji" aria-describedby="monochrome-topic-emoji-status"> Show flat monochrome emoji</label>
+          <p id="monochrome-topic-emoji-status" role="status"></p>
+        </div>
+      </section>
+      <section class="settings-row">
         <div><h3>Message links</h3></div>
-        <div><label class="message-link-option"><input type="checkbox" id="underline-message-links"> Underline message links</label></div>
+        <div><label class="appearance-option"><input type="checkbox" id="underline-message-links"> Underline message links</label></div>
       </section>
       <section class="settings-row" id="notifications" aria-labelledby="notifications-title" hidden>
         <div class="notification-heading"><h3 id="notifications-title">Notifications</h3><p id="notification-note">Alerts don’t include message or report text.</p></div>
