@@ -70,12 +70,12 @@
 }
 .msg+.tool-trace{margin-block-start:10px}
 .tool-trace+.msg{margin-block-start:14px}
-.tool-trace summary{padding:6px 9px;cursor:pointer;color:var(--text);font-weight:550;border-radius:3px}
+.tool-trace summary{min-height:44px;align-content:center;padding:6px 9px;cursor:pointer;color:var(--text);font-weight:550;border-radius:3px}
 .tool-trace summary:hover{background:var(--selected)}
-.tool-trace summary::marker,.tool-incomplete{color:var(--muted)}
+.tool-trace summary::marker{color:var(--muted)}
 .tool-trace ol{margin:0;padding:0 9px 5px 26px}
 .tool-trace li+li{margin-block-start:4px}
-.tool-trace p{margin:0;padding:0 9px 6px}
+.tool-live{padding:6px 9px;color:var(--text)}
 .conversation .reply-copy p{white-space:normal}
 .reply-copy > *{margin-block:0 .65em}
 .reply-copy > :last-child{margin-block-end:0}

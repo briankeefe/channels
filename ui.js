@@ -158,7 +158,8 @@ function controls() {
     pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
   text($('#chat-status'), label);
   $('#chat-status').classList.toggle('sr', ready);
-  $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' || pendingStop;
+  $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' ||
+    pendingStop || topic.snapshot.messages.at(-1)?.live === true;
   $('#feed').setAttribute('aria-busy', String(Boolean(topic && ready && !topic.fresh && !topic.readFailed)));
   const deliveryNotice = missingAccepted
     ? 'Hermes accepted the message, but it isn’t in history. Check the thread before resuming. Nothing will be resent.'

@@ -27,13 +27,14 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Render Markdown in assistant replies, not in user messages. Keep raw HTML inert and render Markdown images as alt text; only verified attachments may display media.
 - Keep assistant prose in Newsreader. Structured Markdown gets a sans-serif title, accent section labels, labeled code blocks with Copy, and gridless tables that honor Markdown alignment. Wide code blocks and tables scroll within the reply, not the conversation.
 - Keep short-value table columns on one line and let descriptive columns wrap. If they cannot fit together, scroll the table rather than splitting words or values.
+- When a tool is running, show a plain activity line in the timeline. After the turn ends, replace it with a collapsed tool list above the reply; show no activity row for a turn without calls. Never display raw arguments or tool outputs.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
 - Show Channels image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
 
-- During a reply, show only three dots above the draft for progress. Idle and settled states have no visible routine status. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
+- During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer. Keep the normal send control in place during a reply.
 - The image picker is a separate control, not part of the dots overlay. Preview and remove images before send; text is optional. Keep the selected images and caption on failure, without an automatic resend.
 - Center the paperclip’s painted stroke, not just its SVG box, in the 44 × 44 CSS px **Attach images** button. Adjust the glyph’s viewBox without moving or resizing the hit target.
