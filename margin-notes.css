@@ -79,6 +79,13 @@
 .tool-trace[open] summary::before{transform:rotate(135deg)}
 .tool-live{color:var(--text)}
 .tool-active::before{border-radius:50%;background:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+  .tool-wave>span{animation:tool-color-wave 2.7s ease-in-out infinite}
+  @keyframes tool-color-wave{
+    0%,26%,100%{color:var(--text)}
+    11%{color:var(--accent)}
+  }
+}
 .tool-count::before{content:'·';margin-inline-end:8px;color:var(--muted)}
 .tool-failed{color:var(--text)}
 .tool-trace ol{list-style:none;margin:0 0 5px 20px;padding:0 0 0 10px;border-inline-start:1px solid var(--divider)}

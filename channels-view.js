@@ -121,8 +121,17 @@ function activityRow({calls, live}) {
   if (live) {
     const active = calls.findLast(call => call.state === 'running');
     const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
-    const status = node('p', 'tool-trace tool-live', label ? `${label}…` : 'Working on the reply…');
-    status.classList.toggle('tool-active', Boolean(active));
+    const status = node('p', `tool-trace tool-live${active ? ' tool-active' : ''}`);
+    if (label) {
+      const text = node('span', 'tool-wave');
+      for (const [index, word] of `${label}…`.split(' ').entries()) {
+        if (index) text.append(' ');
+        const part = node('span', '', word);
+        part.style.animationDelay = `${index * 100}ms`;
+        text.append(part);
+      }
+      status.append(text);
+    } else status.textContent = 'Working on the reply…';
     status.setAttribute('role', 'status');
     return status;
   }
