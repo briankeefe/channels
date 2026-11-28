@@ -146,7 +146,7 @@ function controls() {
   const confirmed = ready && topic?.fresh && Boolean(topic.snapshot?.fence) && !op;
   const busy = topic?.snapshot?.busy;
   const delivery = topic && marker(topic.id);
-  const awaitingHistory = delivery?.admitted && delivery.checks < historyChecks.length;
+  const awaitingHistory = Boolean(delivery?.admitted && delivery.checks < historyChecks.length);
   const deliveryPending = Boolean(delivery);
   const starting = phase === 'connecting';
   const pendingStop = stopRequested.has(key);
