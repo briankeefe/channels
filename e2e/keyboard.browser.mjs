@@ -46,6 +46,47 @@ await run('keyboard', async ({page}) => {
   await press('Escape');
 
   const message = draft(page);
+  const source = page.url();
+  await message.fill('Original draft');
+  const chooser = page.waitForEvent('filechooser');
+  await button(page, 'Attach files').click();
+  await (await chooser).setFiles({name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent')});
+  const attachment = button(page, 'Remove notes.txt');
+  await attachment.waitFor();
+  await message.focus();
+  await page.getByText('Esc: switch topic', {exact: true}).waitFor();
+  await press('Shift+Escape');
+  await message.dispatchEvent('keydown', {key: 'Escape', isComposing: true, bubbles: true});
+  assert.equal(await focused(message), true, 'Modified and IME Escape stay in the composer');
+
+  await press('Escape');
+  assert.equal(await focused(middle), true, 'Escape focuses the open topic');
+  assert.equal(await message.isVisible(), process.argv[2] === 'desktop');
+  await press('ArrowUp');
+  assert.equal(await focused(first), true);
+  assert.equal(page.url(), source, 'Choosing a row does not switch until Enter');
+  await press('Escape');
+  assert.equal(await focused(message), true, 'Escape on a row restores the original composer');
+  assert.equal(await message.inputValue(), 'Original draft');
+  assert.equal(await attachment.isVisible(), true);
+
+  await press('Escape');
+  await press('ArrowUp');
+  await press('Enter');
+  await eventually(() => focused(message), 'Enter focuses the destination composer');
+  assert.equal(await page.getByRole('heading', {name: 'Release planning', level: 1}).isVisible(), true);
+  assert.equal(await message.inputValue(), '', 'Drafts do not move between topics');
+  assert.equal(await attachment.isVisible(), false);
+  await message.fill('Destination draft');
+  await press('Escape');
+  await press('ArrowDown');
+  await press('Enter');
+  await eventually(() => focused(message), 'Returning focuses the original composer');
+  assert.equal(await message.inputValue(), 'Original draft');
+  await attachment.waitFor();
+  assert.equal(await page.getByRole('article', {name: 'User', exact: true}).count(), 0);
+  await attachment.click();
+
   await message.fill('One line');
   await press('Home');
   assert.equal(await message.evaluate(el => el.selectionStart), 0);
@@ -56,5 +97,7 @@ await run('keyboard', async ({page}) => {
   await press('Enter');
   await page.getByRole('article', {name: 'User', exact: true}).getByText('One line Another line').waitFor();
   await page.getByRole('article', {name: 'Assistant', exact: true}).getByText('Fixture reply').waitFor();
-  return ['Tab order, focus and unread state', 'Workspace help and native topic activation', 'Menu isolation and composer keys'];
+  return ['Tab order, focus and unread state', 'Workspace help and native topic activation',
+    'Escape from composer, cancel, switch, destination focus, and retained draft and attachment',
+    'Menu isolation and composer keys'];
 });

@@ -343,9 +343,28 @@ function renderTopics() {
   if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
+let switchingTopic = false;
+function setTopicSwitch(active) {
+  switchingTopic = active;
+  app.dataset.page = current && !(active && compact.matches) ? 'chat' : 'topics';
+}
+function isPlainEscape(event) {
+  return event.key === 'Escape' && !event.repeat && !event.defaultPrevented && !event.isComposing &&
+    event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+app.addEventListener('focusin', event => {
+  if (switchingTopic && !compact.matches && !topicRows.contains(event.target)) setTopicSwitch(false);
+});
+
 topicRows.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
       event.metaKey || event.shiftKey || !event.target.matches('button[data-topic-id]')) return;
+  if (switchingTopic && isPlainEscape(event)) {
+    event.preventDefault();
+    setTopicSwitch(false);
+    draft.focus({preventScroll: true});
+    return;
+  }
   const row = event.target.parentElement;
   let destination;
   switch (event.key) {
@@ -385,7 +404,7 @@ function showRoute(id, focus = false) {
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
   setViewedTopic(current ? id : null);
-  app.dataset.page = current ? 'chat' : 'topics';
+  setTopicSwitch(false);
   setTitle(topic);
   draft.value = drafts.get(id)?.value ?? '';
   renderDraftImages();
@@ -422,14 +441,22 @@ function applyLocation(focus = false) {
   }
 }
 function visit(id) {
-  if (backPending || !topics.has(id) || current?.id === id) return;
+  if (backPending || !topics.has(id)) return;
+  const fromComposer = switchingTopic;
+  if (fromComposer) setTopicSwitch(false);
+  if (current?.id === id) {
+    if (fromComposer) draft.focus({preventScroll: true});
+    return;
+  }
   const fromTopics = location.hash === topicsHash;
   history[fromTopics ? 'pushState' : 'replaceState']({channelsTopicsParent: fromTopics || history.state?.channelsTopicsParent === true}, '', chatHash + encodeURIComponent(id));
   showRoute(id, true);
+  if (fromComposer) current.focusDraft = true;
 }
 window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
+  if (switchingTopic) setTopicSwitch(false);
   if (!topicSettings.hidden && topicEditors.some(editor => editor.edit) &&
       location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
     history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
@@ -539,6 +566,10 @@ async function readCurrent(owner) {
         target.readFailed = !target.dirty;
       }
       controls();
+      if (target.focusDraft && (!draft.disabled || target.readFailed)) {
+        delete target.focusDraft;
+        if (!draft.disabled && document.activeElement === $('#feed')) draft.focus({preventScroll: true});
+      }
     }
   } finally {
     owner.reading = false;
@@ -616,7 +647,7 @@ function clearAccount() {
   notices.clear();
   stopRequested.clear();
   clearView();
-  app.dataset.page = 'topics';
+  setTopicSwitch(false);
   setTitle();
   draft.value = '';
   $('#account').hidden = true;
@@ -1261,6 +1292,14 @@ draft.oninput = () => {
   controls();
 };
 draft.onkeydown = event => {
+  if (isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
+    const row = topicButtons.get(current?.id);
+    if (!row) return;
+    event.preventDefault();
+    setTopicSwitch(true);
+    row.focus();
+    return;
+  }
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     if (!send.disabled) $('#composer').requestSubmit();
@@ -1284,6 +1323,7 @@ $('#resume-sending').onclick = () => {
 };
 
 function placeActions() {
+  if (switchingTopic) setTopicSwitch(true);
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
   if (compact.matches) {

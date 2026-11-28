@@ -50,6 +50,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 ## Composer
 
 - Keep the composer boundary and bottom safe-area padding. Indicate text-field focus on the composer perimeter, including in forced colors, without underlining the field.
+- Unmodified Escape from the message field focuses the current Topic, opening the Topics pane on compact screens. Escape on a row returns to the same draft; activating a row returns focus to that topic's composer when it is ready. Neither action sends a draft or moves attachments between topics. Show “Esc: switch topic” beside the keyboard-focused field.
 - On phone and desktop, show three typing dots above the draft until the first tool call or until a tool-free reply settles. Keep the dots still in reduced motion and hide them when the timeline shows tool progress. Idle and settled states have no visible routine status. Keep actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, a spinner labeled **Sending message** during submission or a brief idle history check, and a bent arrow labeled **Steer** during a running reply. Editing a draft or staging attachments alone does not show a spinner. The spinner stays still with reduced motion. Enter follows the current action.
