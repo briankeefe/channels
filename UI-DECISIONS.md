@@ -4,6 +4,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
+- Desktop keeps the same Topics rail on the index and beside Chat. Align the rail and chat headers at the viewport top; scroll the topic list and transcript independently below them. Compact Topics and Chat remain separate pages.
 - Topic and App settings use the same horizontal padding on the text Back button.
 - Topic settings centers the Back chevron beside its label and gives the button a visible outline at rest and distinct hover and press feedback.
 - The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.

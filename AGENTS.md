@@ -14,7 +14,9 @@ Before changing the timeline or composer, read [UI-DECISIONS.md](UI-DECISIONS.md
 
 Strong UI preference: autosave ordinary settings by default instead of requiring Save or Apply. Surface failed saves and preserve unsaved input. Keep explicit confirmation for destructive or irreversible actions.
 
-For every UI change, capture and save screenshots of the changed states from the running app on phone and desktop after the final edit. Open and visually review the screenshots before deploying or handing off. Provide the saved screenshot paths in the handoff; browser assertions alone do not satisfy this requirement.
+Every T3 implementation thread that changes user-visible behavior must post before-and-after evidence in its own thread. Use T3's native preview capture: saved screenshots or preview recordings from the running app. Capture the baseline before editing (or run the unchanged base separately), then capture the final change with the same viewport, theme, and scenario. Show both phone and desktop for web UI changes. For motion or interactions, use recordings when stills cannot show the change.
+
+Visually review both captures before deploying or handing off. Embed the screenshots or attach the recordings in the T3 thread, labeled **Before** and **After**. File paths, terminal logs, and browser assertions alone do not count. If native capture is blocked, report what could not be captured and why. Threads without a user-visible change should say why visual evidence is not applicable.
 
 ## Handoff
 
