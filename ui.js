@@ -343,6 +343,22 @@ function renderTopics() {
   if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
+topicRows.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || !event.target.matches('button[data-topic-id]')) return;
+  const row = event.target.parentElement;
+  let destination;
+  switch (event.key) {
+    case 'ArrowUp': destination = row.previousElementSibling; break;
+    case 'ArrowDown': destination = row.nextElementSibling; break;
+    case 'Home': destination = topicRows.firstElementChild; break;
+    case 'End': destination = topicRows.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  destination?.querySelector('button').focus();
+});
+
 function setTitle({name = '', emoji = ''} = {}) {
   text(title, name);
   const compactEmoji = $('#compact-topic-emoji');

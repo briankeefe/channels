@@ -9,6 +9,7 @@ from pathlib import Path
 import secrets
 import shutil
 import socket
+import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -17,7 +18,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
 SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
-          'model-families')
+          'model-families', 'keyboard')
 
 
 def ports():
@@ -213,6 +214,10 @@ def run_check(hermes, python, suite, device, artifacts):
                 if stock.poll() is not None or proxy.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError('Disposable stock Webapp did not start')
                 time.sleep(.1)
+            if suite == 'keyboard':
+                with sqlite3.connect(home / 'topics.sqlite') as registry:
+                    registry.execute("INSERT INTO scheduled_unread(topic,event,stamp,seen) "
+                                     "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
             subprocess.run(['node', f'e2e/{suite}.browser.mjs', device], cwd=ROOT,
