@@ -90,6 +90,7 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 @media(max-width:740px){#image-meta{display:grid;padding-inline:20px}}
 .channel-item[aria-current=true]{background:var(--selected)}
 .channel-item [data-channel-icon]{flex:none;width:1.35em;text-align:center;font-size:20px}
+.topic-emoji{display:inline-block;flex:none;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",emoji,sans-serif;font-variant-emoji:emoji;letter-spacing:normal}
 .topic-copy{flex:1;min-width:0;font:500 1rem/1.3 var(--sans)}
 .channel-item .count{margin:0;border-radius:1em;padding-inline:7px;color:var(--active)}
 .channel-item>.icon{display:none}
@@ -160,11 +161,6 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 }
 #app[data-page=topics] .channel-item [data-channel-icon]{color:var(--muted)}
 #app[data-page=topics] .channel-item[aria-current=true] [data-channel-icon]{color:var(--accent)}
-/* Filter only the emoji, not the default hash. */
-#app[data-page=topics] .topic-emoji,#recent-archive .topic-emoji{
-  display:block;filter:grayscale(1);
-  font:1rem/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',emoji,var(--sans);
-}
 #app[data-page=topics] .topic-copy{font:550 1rem/1.25 var(--sans)}
 #app[data-page=topics] .topic-name{display:block;overflow-wrap:anywhere}
 #app[data-page=topics] .channel-item[aria-current=true]>.icon{display:block;width:14px;color:var(--accent)}
