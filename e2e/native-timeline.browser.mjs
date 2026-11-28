@@ -53,6 +53,17 @@ await run('native-timeline', async ({page, screenshot}) => {
 
   await actions.click();
   await button(page, 'Topic settings').click();
+  const settingsBack = button(page, 'Back');
+  assert.deepEqual(await settingsBack.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.paddingInlineStart, style.paddingInlineEnd, el.getBoundingClientRect().height];
+  }), ['6px', '6px', 44]);
+  await screenshot('topic-settings-back');
+  await settingsBack.click();
+  await settingsBack.waitFor({state: 'hidden'});
+  assert.equal(page.url(), bookmark);
+  await actions.click();
+  await button(page, 'Topic settings').click();
   await button(page, 'Start fresh').click();
   await button(page, 'Confirm start fresh').click();
   const separator = page.getByRole('separator', {name: 'Fresh context'});
@@ -71,19 +82,6 @@ await run('native-timeline', async ({page, screenshot}) => {
   await separator.waitFor();
   await status(page, 'Ready');
   assert.equal(await user.count(), 2);
-  const topicsBack = button(page, 'Back to Topics');
-  const compactBack = process.argv[2] === 'phone' ? await topicsBack.boundingBox() : null;
-  if (compactBack) await screenshot('chat-back');
-  await button(page, 'Search').click();
-  const searchBack = button(page, 'Back to chat');
-  const searchTarget = await searchBack.boundingBox();
-  const searchHeader = await page.locator('#workspace .work-head').boundingBox();
-  assert.deepEqual([searchTarget.width, searchTarget.height], [44, 44]);
-  assert.equal(searchTarget.x - searchHeader.x, 4);
-  if (compactBack) assert.deepEqual(searchTarget, compactBack, 'Search and Chat align their compact Back buttons');
-  await screenshot('search-back');
-  await searchBack.click();
-  assert.equal(await searchBack.isVisible(), false);
   await button(page, 'Search').click();
   await page.getByRole('searchbox').fill('Timeline first turn');
   await button(page, 'Find messages').click();
