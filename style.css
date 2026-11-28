@@ -224,8 +224,8 @@ dialog form[action="/logout"]{border-top:1px solid var(--divider);margin-top:12p
     #feed{overscroll-behavior:auto}
     :root:has(#app:not([data-page=topics]) .conversation:not([hidden])){overscroll-behavior:contain}
   }
-  /* The title and chat actions move to the compact top bar. */
-  .screen>.chat-head{display:none}
+  /* Keep the focused desktop toggle alive until placeActions can transfer focus. */
+  .screen>.chat-head:has(#topics-toggle[hidden]){display:none}
   dialog h2{font-size:31px}
   .stream{width:calc(100% - 28px);padding:14px 0 20px}
   .msg+.msg{margin-top:20px}
