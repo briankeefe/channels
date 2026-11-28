@@ -304,7 +304,7 @@ function setTitle({name = '', emoji = ''} = {}) {
   compactEmoji.hidden = !emoji;
   renderTopicEmoji($('#heading-emoji'), emoji, '#');
   setWorkspaceTopicName(name);
-  document.title = `${name || 'Topics'} · Hermes Channels`;
+  document.title = name ? `${name} · Wings` : 'Wings';
 }
 
 function showRoute(id, focus = false) {

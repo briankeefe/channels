@@ -73,6 +73,7 @@ test('badge uses server totals, clears at zero, and never prevents showing the a
   respond(Response.json({unreadCount: 0}));
   await push({event: scheduled});
   assert.deepEqual(counts, [12, 0]);
+  assert.deepEqual(shown.map(alert => alert.title), Array(4).fill('Wings'));
   assert.deepEqual(shown.map(alert => alert.body), ['New message', 'Test notification', 'New message', 'New scheduled result']);
   assert.ok(shown.every(alert => alert.actions.length === 0));
   assert.deepEqual(requests, Array(3).fill({path: '/api/notifications', action: 'unread-count'}));

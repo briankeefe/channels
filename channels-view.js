@@ -403,7 +403,7 @@ export function openWorkspace(next, topicName, trigger) {
   opener = trigger;
   setWorkspace(next);
   setWorkspaceTopicName(topicName);
-  $('#work-title').textContent = next === 'search' ? 'Search' : 'Channel files';
+  $('#work-title').textContent = next === 'search' ? 'Search' : 'Files';
   if (next === 'files') renderFiles();
   else renderSearch();
   (page === 'search' ? keyword : $('#work-title')).focus({preventScroll: true});

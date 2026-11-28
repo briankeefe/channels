@@ -49,7 +49,7 @@ async function check(browser, device, options) {
     await hidden(skeleton);
     assert.ok(authChecks > cold, 'the first list should arrive after an automatic retry');
     await page.getByRole('button', {name: 'New topic'}).click();
-    await page.getByRole('textbox', {name: 'Channel name'}).fill(name);
+    await page.getByRole('textbox', {name: 'Topic name'}).fill(name);
     await page.getByRole('button', {name: 'Create topic'}).click();
     await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
     const bookmark = page.url();

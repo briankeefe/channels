@@ -45,7 +45,7 @@ export async function trackMessageArrivals(page) {
 export async function createTopic(page, name) {
   await page.goto(`${origin}/#/topics`);
   await button(page, 'New topic').click();
-  await page.getByRole('textbox', {name: 'Channel name'}).fill(name);
+  await page.getByRole('textbox', {name: 'Topic name'}).fill(name);
   await button(page, 'Create topic').click();
   await status(page, 'Ready');
 }

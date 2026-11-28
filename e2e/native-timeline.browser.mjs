@@ -252,7 +252,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await page.keyboard.press('Home');
     await eventually(async () => await scrollTop() === 0, 'Home reaches the start of the transcript');
     await button(page, 'New topic').click();
-    await page.getByRole('textbox', {name: 'Channel name'}).fill('Second layout topic');
+    await page.getByRole('textbox', {name: 'Topic name'}).fill('Second layout topic');
     await button(page, 'Create topic').click();
     await status(page, 'Ready');
     const other = button(page, 'Second layout topic');
