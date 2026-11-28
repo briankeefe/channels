@@ -442,9 +442,9 @@ export function clearView() {
 }
 
 function animateArrival(element, sent = false) {
-  element.animate({opacity: [sent ? 0.55 : 0.25, 1], translate: [sent ? '0 12px' : '0 8px', 'none']}, {
-    duration: sent ? 220 : 270,
-    easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+  element.animate({opacity: [sent ? 0.4 : 0.2, 1], translate: [sent ? '0 20px' : '0 14px', 'none']}, {
+    duration: sent ? 260 : 300,
+    easing: 'cubic-bezier(0.25, 0.7, 0.45, 1)',
   }).id = 'message-arrival';
 }
 

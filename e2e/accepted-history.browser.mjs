@@ -213,8 +213,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await spinner.isVisible(), true);
   (await rejected)();
   await pending.waitFor({state: 'detached'});
-  await send.waitFor();
-  assert.equal(await send.locator('.send-arrow').isVisible(), true);
+  await send.locator('.send-arrow').waitFor();
   assert.equal(await send.locator('.send-spinner').isVisible(), false);
   assert.equal(await draft(page).inputValue(), 'Keep this unsent draft');
   assert.match(await notice.textContent(), /Not sent/);
