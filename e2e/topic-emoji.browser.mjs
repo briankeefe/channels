@@ -63,7 +63,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await expectGlyph(plain, '#');
   await screenshot('color-topics');
   await button(page, 'App settings').click();
-  await page.getByRole('checkbox', {name: 'Underline message links'}).scrollIntoViewIfNeeded();
+  await page.getByRole('switch', {name: 'Underline message links'}).scrollIntoViewIfNeeded();
   await screenshot('app-settings');
   await page.getByRole('dialog', {name: 'App settings'}).getByRole('button', {name: 'Back'}).click();
 

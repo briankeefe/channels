@@ -32,10 +32,11 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const underline = document.getElementById('underline-message-links');
-    underline.checked = document.documentElement.hasAttribute('data-underline-links');
-    underline.addEventListener('change', () => {
-      document.documentElement.toggleAttribute('data-underline-links', underline.checked);
-      try { localStorage.setItem(underlinePreference, String(underline.checked)); } catch {}
+    underline.setAttribute('aria-checked', String(document.documentElement.hasAttribute('data-underline-links')));
+    underline.addEventListener('click', () => {
+      const enabled = document.documentElement.toggleAttribute('data-underline-links');
+      underline.setAttribute('aria-checked', String(enabled));
+      try { localStorage.setItem(underlinePreference, String(enabled)); } catch {}
     });
 
     const cards = document.getElementById('palette-cards');
