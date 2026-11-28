@@ -1,4 +1,5 @@
 .compose-box{grid-template-columns:44px minmax(0,1fr) auto}
+#send:not([data-action=steer]) .steer-arrow,#send[data-action=steer] .send-arrow{display:none}
 #add-image,#draft-images button{min-width:44px;min-height:44px;color:var(--link)}
 #add-image{display:grid;place-items:center}
 #draft-images{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}

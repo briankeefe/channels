@@ -140,12 +140,19 @@ function controls() {
   const composition = topic && drafts.get(topic.id);
   const staleDraft = composition && topic.snapshot && composition.fence !== topic.snapshot.fence;
   draft.disabled = !topic?.snapshot;
-  draft.readOnly = op === 'send';
+  draft.readOnly = op === 'send' || op === 'steer';
   addImage.disabled = !topic?.snapshot || draft.readOnly;
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
   const images = composition?.images ?? [];
-  send.disabled = !confirmed || busy || deliveryPending || !composition || staleDraft ||
-    images.some(item => item.invalid) || (!draft.value.trim() && !images.length);
+  const steering = Number.isSafeInteger(topic?.snapshot?.runningGeneration);
+  send.dataset.action = steering ? 'steer' : 'send';
+  send.setAttribute('aria-label', steering ? 'Steer' : 'Send');
+  send.title = steering ? 'Steer this reply. Late guidance can start a follow-up.' : 'Send';
+  if (steering) send.setAttribute('aria-describedby', 'steer-hint');
+  else send.removeAttribute('aria-describedby');
+  send.disabled = !confirmed || !composition || staleDraft || (steering
+    ? pendingStop || (unresolved && !delivery.admitted) || !draft.value.trim() || images.length > 0
+    : busy || deliveryPending || images.some(item => item.invalid) || (!draft.value.trim() && !images.length));
   review.hidden = !confirmed || !staleDraft;
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
@@ -186,6 +193,7 @@ function controls() {
   text($('#topics-status'), ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
   const label = !ready ? recovery : topic?.readFailed ? 'History unavailable' :
     op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
+    op === 'steer' ? 'Requesting steering…' :
     op ? 'Updating topic…' :
     !topic?.fresh ? (topic?.snapshot ? 'Checking history…' : 'Loading thread…') :
     pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
@@ -991,13 +999,14 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
 }
 
 async function chatAction(action) {
-  if ((action === 'send' ? send : stop).disabled) return;
+  if ((action === 'stop' ? stop : send).disabled) return;
   const {id, snapshot} = current;
   const actor = account, key = operationKey(id), owner = connection;
   const composition = drafts.get(id);
   const submissionId = action === 'send' ? requestId() : null;
   operations.set(key, action);
   notices.delete(key);
+  if (action === 'steer' && document.activeElement === send) draft.focus({preventScroll: true});
   controls();
   try {
     if (submissionId) {
@@ -1008,6 +1017,12 @@ async function chatAction(action) {
         if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
         if (drafts.get(id) === composition) clearDraft(id);
       }
+    } else if (action === 'steer') {
+      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, composition.value.trim());
+      if (account === actor) {
+        if (!accepted) notices.set(key, 'Hermes didn’t accept the steering request. Your draft is intact.');
+        else if (drafts.get(id) === composition) clearDraft(id);
+      }
     } else {
       await owner.client.stop(id, snapshot.fence);
       if (account === actor) stopRequested.add(key);
@@ -1017,7 +1032,12 @@ async function chatAction(action) {
       markDelivery(id, null);
       notices.set(key, error.modelNotice ?? error.imageNotice ??
         'Not sent. Your draft is intact. Check the current conversation before trying again.');
-    } else if (!submissionId && account === actor) {
+    } else if (action === 'steer' && account === actor) {
+      const refused = ['stale_generation', 'stale_topic', 'topic_not_listed', 'unsupported_control'].includes(error.reason);
+      notices.set(key, refused ?
+        'Hermes couldn’t steer this reply. Your draft is intact.' :
+        'Steering wasn’t confirmed. Your draft is intact. Check the conversation before trying again.');
+    } else if (action === 'stop' && account === actor) {
       notices.set(key, 'Stop wasn’t confirmed. Check the current reply before trying again.');
     }
   } finally {
@@ -1027,7 +1047,7 @@ async function chatAction(action) {
     controls();
   }
 }
-$('#composer').onsubmit = event => { event.preventDefault(); void chatAction('send'); };
+$('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
 stop.onclick = () => void chatAction('stop');
 addImage.onclick = () => {
   pickerOwner = current;
