@@ -129,7 +129,7 @@ function activityRow({calls, live}) {
   if (live) {
     const active = calls.findLast(call => call.state === 'running');
     const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
-    const status = node('p', `tool-trace tool-live${active ? ' tool-active' : ''}`);
+    const status = node('p', 'tool-trace tool-live');
     if (label) {
       const text = node('span', 'tool-wave');
       for (const [index, word] of `${label}…`.split(' ').entries()) {
@@ -151,12 +151,16 @@ function activityRow({calls, live}) {
   if (failed) summary.append(node('span', 'tool-count tool-failed', `${failed} failed`));
   const list = node('ol');
   list.setAttribute('role', 'list');
-  for (const call of calls) {
+  for (let i = 0; i < calls.length;) {
+    const start = i;
+    const call = calls[i++];
+    const unrecorded = call.state === 'unrecorded';
+    while (calls[i]?.name === call.name && (calls[i].state === 'unrecorded') === unrecorded) i++;
+    const count = i - start;
     const name = call.name.replaceAll('_', ' ');
     const label = labelsForTool(call.name)?.[1] ?? name.charAt(0).toUpperCase() + name.slice(1);
-    const item = node('li', '', `${label} `);
-    if (call.state === 'failed') item.append(node('span', 'tool-failed', 'Failed'));
-    if (call.state === 'unrecorded') item.append(node('span', '', 'No result recorded'));
+    const item = node('li', '', count > 1 ? `${label} ×${count} ` : `${label} `);
+    if (unrecorded) item.append(node('span', '', 'No result recorded'));
     list.append(item);
   }
   trace.append(summary, list);

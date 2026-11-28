@@ -40,6 +40,8 @@ await run('active-steering', async ({page, screenshot}) => {
   const target = await send.boundingBox();
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await steer.isVisible(), false);
+  const working = page.getByRole('status').filter({hasText: /^Working on the reply…$/});
+  assert.equal(await working.count(), 0);
   await message.fill('Steering tool turn');
   await send.click();
   await status(page, 'Receiving reply');
@@ -71,14 +73,40 @@ await run('active-steering', async ({page, screenshot}) => {
   await eventually(async () => await message.inputValue() === '', 'Confirmed steering clears the draft');
   assert.equal(replies.at(-1), 'queued');
   await release('release-tool');
+  await working.waitFor();
+  await screenshot('working-on-reply');
+  const indicator = () => working.evaluate(row => {
+    const dot = getComputedStyle(row, '::before');
+    return {color: dot.backgroundColor, width: dot.width, height: dot.height, animation: dot.animationName};
+  });
+  const dot = await indicator();
+  assert.notEqual(dot.color, 'rgba(0, 0, 0, 0)', 'The live dot remains painted once the tool finishes');
+  assert.deepEqual([dot.width, dot.height, dot.animation], ['6px', '6px', 'none']);
+  assert.equal(await working.count(), 1, 'The status is announced by one timeline row');
+  assert.equal(await page.locator('#typing-indicator').isVisible(), false, 'Do not duplicate the timeline indicator');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  assert.deepEqual(await indicator(), dot, 'Reduced motion preserves the steady dot');
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await release('release-reply');
   await assistant.getByText('Guidance reached the current turn.').waitFor();
   await status(page, 'Ready');
+  assert.equal(await working.count(), 0);
+  assert.equal(await page.locator('#typing-indicator').isVisible(), false);
+  assert.equal(await page.getByText('Tool activity', {exact: true}).isVisible(), true);
   assert.deepEqual((await assistant.allTextContents()).map(text => text.trim()), ['Guidance reached the current turn.']);
   assert.deepEqual(await user.allTextContents(), ['Steering tool turn', 'Change the tool turn answer']);
   assert.match(starts[0] ?? '', /^[a-f0-9]{32}$/);
   assert.equal(new Set(starts).size, 1);
   assert.equal(await steer.isVisible(), false);
   await screenshot('steer-in-current-reply');
+  const activity = page.locator('details.tool-trace');
+  assert.equal(await activity.getAttribute('open'), null, 'Settled tool activity starts collapsed');
+  await activity.getByText('Tool activity', {exact: true}).click();
+  assert.equal(await activity.getByText('5 calls', {exact: true}).isVisible(), true);
+  assert.equal(await activity.getByText('1 failed', {exact: true}).isVisible(), true);
+  assert.deepEqual((await activity.getByRole('listitem').allTextContents()).map(text => text.trim()),
+    ['Run command ×3', 'Read file', 'Run command']);
+  await screenshot('grouped-tool-activity');
 
   await message.fill('Steering late turn');
   await send.click();
