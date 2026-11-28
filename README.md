@@ -55,7 +55,7 @@ The registry upgrade preserves Matrix topics, topics created in Channels, and ro
 The registry owns each topic’s name, pin, and optional emoji, even before its first session exists. Topics sort pinned first, then by recent activity. Names, emoji, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
 Electric blue is the default appearance. In **App settings → Appearance**, choose a fixed theme or turn on **Use system setting** and choose separate Light and Dark themes. System mode starts with Mist and Electric blue. Turning it off restores your fixed theme. Choices apply immediately and are saved in this browser.
-The Shared Seam HC mark appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.
+The Compact Stack wing appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.
 
 Three dots above the input indicate a reply in progress. On connection loss, Channels keeps loaded topics, history and drafts in view, retries automatically with capped backoff, and refreshes history before re-enabling Send. Automatic recovery never resends. To interrupt an active reply, open **Topic actions → Stop**.
 
