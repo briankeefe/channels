@@ -363,7 +363,8 @@ class ImageAttachments:
             path = match[1].rstrip()
             if path.startswith(prefix) and valid_file_name(name := path[len(prefix):]):
                 encoded = quote(name, safe='')
-                files[name] = {'name': name, 'type': 'application/octet-stream',
+                mime = 'image/png' if name.lower().endswith('.png') else 'application/octet-stream'
+                files[name] = {'name': name, 'type': mime,
                                'url': f'/media/outputs/{self.sign(f"output:{encoded}")}/{encoded}'}
                 if len(files) == 32:
                     break
@@ -958,6 +959,16 @@ class ChannelSocket:
                     if refs:
                         text = '\n\n'.join(part for part in ('\n'.join(refs), text) if part)
                     params['text'] = text
+                    if text.strip() and not params.get('attachments'):
+                        # Stock's model-only text leaves the admitted transcript and submission ID intact.
+                        root_dir = topics.images.profile / 'cache/generated/files'
+                        params['api_text'] = (
+                            'Wings reply delivery: To attach an exported file such as a full-resolution PNG, '
+                            f'copy the actual file directly into {root_dir} (create the directory if needed). '
+                            f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted. '
+                            'Do not use ::preview, HTML previews, or paths outside the managed directory. '
+                            'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n\n'
+                            + text)
                     if refs:
                         with db:
                             db.execute('INSERT OR IGNORE INTO file_inputs VALUES (?,?,?)',
