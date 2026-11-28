@@ -344,24 +344,20 @@ function renderTopics() {
   controls();
 }
 let switchingTopic = false;
-function setTopicSwitch(active) {
-  switchingTopic = active;
-  app.dataset.page = current && !(active && compact.matches) ? 'chat' : 'topics';
-}
 function isPlainEscape(event) {
   return event.key === 'Escape' && !event.repeat && !event.defaultPrevented && !event.isComposing &&
     event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 }
 app.addEventListener('focusin', event => {
-  if (switchingTopic && !compact.matches && !topicRows.contains(event.target)) setTopicSwitch(false);
+  if (!topicRows.contains(event.target)) switchingTopic = false;
 });
 
 topicRows.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+  if (compact.matches || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
       event.metaKey || event.shiftKey || !event.target.matches('button[data-topic-id]')) return;
   if (switchingTopic && isPlainEscape(event)) {
     event.preventDefault();
-    setTopicSwitch(false);
+    switchingTopic = false;
     draft.focus({preventScroll: true});
     return;
   }
@@ -404,7 +400,8 @@ function showRoute(id, focus = false) {
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
   setViewedTopic(current ? id : null);
-  setTopicSwitch(false);
+  switchingTopic = false;
+  app.dataset.page = current ? 'chat' : 'topics';
   setTitle(topic);
   draft.value = drafts.get(id)?.value ?? '';
   renderDraftImages();
@@ -443,7 +440,7 @@ function applyLocation(focus = false) {
 function visit(id) {
   if (backPending || !topics.has(id)) return;
   const fromComposer = switchingTopic;
-  if (fromComposer) setTopicSwitch(false);
+  switchingTopic = false;
   if (current?.id === id) {
     if (fromComposer) draft.focus({preventScroll: true});
     return;
@@ -456,7 +453,7 @@ function visit(id) {
 window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
-  if (switchingTopic) setTopicSwitch(false);
+  switchingTopic = false;
   if (!topicSettings.hidden && topicEditors.some(editor => editor.edit) &&
       location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
     history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
@@ -568,7 +565,7 @@ async function readCurrent(owner) {
       controls();
       if (target.focusDraft && (!draft.disabled || target.readFailed)) {
         delete target.focusDraft;
-        if (!draft.disabled && document.activeElement === $('#feed')) draft.focus({preventScroll: true});
+        if (!compact.matches && !draft.disabled && document.activeElement === $('#feed')) draft.focus({preventScroll: true});
       }
     }
   } finally {
@@ -647,7 +644,8 @@ function clearAccount() {
   notices.clear();
   stopRequested.clear();
   clearView();
-  setTopicSwitch(false);
+  switchingTopic = false;
+  app.dataset.page = 'topics';
   setTitle();
   draft.value = '';
   $('#account').hidden = true;
@@ -1292,11 +1290,11 @@ draft.oninput = () => {
   controls();
 };
 draft.onkeydown = event => {
-  if (isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
+  if (!compact.matches && isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
     const row = topicButtons.get(current?.id);
     if (!row) return;
     event.preventDefault();
-    setTopicSwitch(true);
+    switchingTopic = true;
     row.focus();
     return;
   }
@@ -1323,10 +1321,23 @@ $('#resume-sending').onclick = () => {
 };
 
 function placeActions() {
-  if (switchingTopic) setTopicSwitch(true);
+  const narrow = compact.matches;
+  $('#keyboard-help').hidden = narrow;
+  $('#topic-switch-hint').hidden = narrow;
+  if (narrow) {
+    draft.removeAttribute('aria-describedby');
+    draft.removeAttribute('aria-keyshortcuts');
+    if (switchingTopic) {
+      switchingTopic = false;
+      draft.focus({preventScroll: true});
+    }
+  } else {
+    draft.setAttribute('aria-describedby', 'topic-switch-hint');
+    draft.setAttribute('aria-keyshortcuts', 'Escape');
+  }
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
-  if (compact.matches) {
+  if (narrow) {
     $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
     if (focused === files) overflow.focus({preventScroll: true});

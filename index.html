@@ -78,11 +78,11 @@
           </div>
           <div id="draft-images" hidden aria-label="Selected attachments"></div>
           <div class="compose-box">
-            <span id="topic-switch-hint"><kbd>Esc</kbd>: switch topic</span>
+            <span id="topic-switch-hint" hidden><kbd>Esc</kbd>: switch topic</span>
             <span id="typing-indicator" aria-hidden="true" hidden><span></span><span></span><span></span></span>
             <input id="image-picker" type="file" multiple hidden>
             <button id="add-image" type="button" aria-label="Attach files" title="Attach files" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
-            <textarea id="draft" rows="1" aria-label="Message" aria-describedby="topic-switch-hint" aria-keyshortcuts="Escape" enterkeyhint="send" disabled></textarea>
+            <textarea id="draft" rows="1" aria-label="Message" enterkeyhint="send" disabled></textarea>
             <button id="send" class="square" type="submit" aria-label="Send" title="Send" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="send-arrow" d="M12 19V5m-6 6 6-6 6 6"/><path class="steer-arrow" d="M5 19v-4a5 5 0 0 1 5-5h9m-5-5 5 5-5 5"/><path class="send-spinner" d="M12 5a7 7 0 1 1-7 7"/></svg></button>
           </div>
         </div>
@@ -249,7 +249,7 @@
           <ul id="scheduled-jobs-list"></ul>
         </details></div>
       </section>
-      <section class="settings-row">
+      <section class="settings-row" id="keyboard-help" hidden>
         <div><h3>Keyboard help</h3></div>
         <div>
           <p><kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move between controls.</p>

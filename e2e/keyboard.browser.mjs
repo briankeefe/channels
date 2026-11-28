@@ -15,6 +15,36 @@ await run('keyboard', async ({page}) => {
   assert.equal(await unread.isVisible(), true);
   const press = key => page.keyboard.press(key);
   const focused = target => target.evaluate(el => document.activeElement === el);
+  if (process.argv[2] === 'phone') {
+    await gear.tap();
+    await page.getByRole('dialog', {name: 'App settings'}).waitFor();
+    assert.equal(await page.getByRole('heading', {name: 'Keyboard help'}).isVisible(), false);
+    await button(page, 'Back').tap();
+    await middle.focus();
+    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) {
+      await press(key);
+      assert.equal(await focused(middle), true, `Compact ${key} must not move Topic focus`);
+    }
+    await middle.tap();
+    await status(page, 'Ready');
+    const message = draft(page);
+    await message.fill('Draft on phone');
+    const chat = page.url();
+    await press('Escape');
+    assert.equal(await focused(message), true);
+    assert.equal(page.url(), chat);
+    assert.equal(await message.getAttribute('aria-keyshortcuts'), null);
+    assert.equal(await page.getByText('Esc: switch topic', {exact: true}).isVisible(), false);
+    await button(page, 'Back to Topics').tap();
+    await first.tap();
+    await status(page, 'Ready');
+    assert.equal(await page.getByRole('heading', {name: 'Release planning', level: 1}).isVisible(), true);
+    await button(page, 'Back to Topics').tap();
+    await middle.tap();
+    await status(page, 'Ready');
+    assert.equal(await message.inputValue(), 'Draft on phone');
+    return ['Compact shortcuts and help are off; tap navigation and drafts are unchanged'];
+  }
   await gear.focus();
   for (const [key, target] of [
     ['Tab', first], ['Tab', middle], ['Shift+Tab', first], ['ArrowUp', first],
@@ -61,7 +91,6 @@ await run('keyboard', async ({page}) => {
 
   await press('Escape');
   assert.equal(await focused(middle), true, 'Escape focuses the open topic');
-  assert.equal(await message.isVisible(), process.argv[2] === 'desktop');
   await press('ArrowUp');
   assert.equal(await focused(first), true);
   assert.equal(page.url(), source, 'Choosing a row does not switch until Enter');

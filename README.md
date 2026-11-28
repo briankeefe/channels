@@ -138,7 +138,7 @@ You can name and pin a topic before Hermes has a session for it. The first send 
 
 Wings reads transcript pages and verified media receipts for each linked session. Removing a transcript or file in Hermes also removes it from Wings. Hermes retention, compression, and transcript projection limits still apply. Search, Files, and Jump work within the open topic. Wings doesn't adopt legacy or messaging histories. There is no all-topic search, Runs queue, delete/restore, or approval prompt.
 
-Find **Keyboard help** in **App settings**. Tab and Shift+Tab move between controls. On a focused Topic row, Up/Down moves focus, Home/End jumps to the first/last row, and Enter opens it. In the composer, Shift+Enter adds a new line.
+On desktop, find **Keyboard help** in **App settings**. Tab and Shift+Tab move between controls. On a focused Topic row, Up/Down moves focus, Home/End jumps to the first/last row, and Enter opens it. In the composer, Shift+Enter adds a new line.
 
 From a focused message field, press Escape, choose a Topic with the arrow keys, then press Enter to keep typing in that topic. Escape from a Topic row returns to the original draft without switching.
 
