@@ -190,7 +190,16 @@ class Push:
     async def handle(self, request):
         try:
             body = await request.json()
-            result = self.status(body)
+            if body == {'action': 'unread-count'}:
+                result = {'unreadCount': self.topics.unread_count()}
+            elif isinstance(body, dict) and body.get('action') == 'mark-read':
+                if (body.keys() != {'action', 'topic', 'event'}
+                        or not isinstance(body['topic'], str) or not TOPIC.fullmatch(body['topic'])):
+                    raise ValueError('invalid notification target')
+                await self.topics.mark_read(body['topic'], body['event'])
+                result = {}
+            else:
+                result = self.status(body)
         except (ValueError, TypeError, KeyError, AttributeError, binascii.Error):
             raise web.HTTPBadRequest(text='Invalid notification settings.') from None
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
