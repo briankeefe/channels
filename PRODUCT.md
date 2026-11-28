@@ -50,10 +50,6 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 - [ ] Make it easy to choose a model family per topic (e.g., Astra, Sol, Terra, Luna). Support equivalent family-level choices across major providers without listing individual model versions. Show only families from providers signed into Hermes. [#8](https://github.com/briankeefe/channels/pull/8) offers family choices without version selection for signed-in Codex and Claude providers only; other providers are not covered.
 - [ ] Let users send a steering message to guide an active Hermes turn without stopping it or queuing the message for the next turn. [#11](https://github.com/briankeefe/channels/pull/11) adds text-only **Steer** without stopping the turn or queuing in Channels. Stock Hermes can still run late guidance as a follow-up.
 
-### Open feature
-
-- [ ] Offer a flat, monochrome emoji option. [#10](https://github.com/briankeefe/channels/pull/10) implements color emoji only.
-
 ### Explore
 
 - [ ] Explore letting agents create topics.
