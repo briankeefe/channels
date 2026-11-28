@@ -816,7 +816,8 @@ function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
   if (!edit) return true;
   if (edit.saving) return edit.saving;
-  const value = editor === topicModel ? readModel(editor) : field.value.trim();
+  const value = editor === topicModel ? readModel(editor) :
+    editor === emojiEditor ? edit.emoji : field.value.trim();
   if (value === edit.previous) {
     editor.edit = null;
     syncTopicFields();
@@ -837,10 +838,6 @@ function saveTopicEdit(editor) {
     }
     if (kind === 'rename' && !value) {
       edit.error = 'Couldn’t save changes. Enter a topic name.';
-      return false;
-    }
-    if (editor === emojiEditor && value && !singleEmoji.test(value)) {
-      edit.error = 'Enter one emoji, or leave the field blank.';
       return false;
     }
     if (!await changeTopic(kind, captureTopicAction(), value, edit.previous)) {
@@ -901,7 +898,19 @@ for (const editor of topicEditors) {
     };
     continue;
   }
-  field.oninput = startEdit;
+  if (editor === emojiEditor) {
+    const acceptEmoji = () => {
+      const previous = editor.edit?.emoji ?? editor.saved;
+      if (field.value && !singleEmoji.test(field.value)) {
+        field.value = previous;
+      } else if (field.value !== previous) {
+        startEdit();
+        editor.edit.emoji = field.value;
+      }
+    };
+    field.oninput = event => { if (!event.isComposing) acceptEmoji(); };
+    field.addEventListener('compositionend', acceptEmoji);
+  } else field.oninput = startEdit;
   field.onblur = event => {
     const next = event.relatedTarget;
     if (next !== settingsBack && next !== freshButton) {
