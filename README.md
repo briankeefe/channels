@@ -1,122 +1,258 @@
 # Wings
 
-A workspace for Hermes conversations
+A workspace for Hermes conversations.
 
-Wings is a static browser UI for stock Hermes. The topic list comes from the Wings registry, not the Hermes session picker. A bookmark identifies the Wings topic, not its current execution session. Hermes authenticates the owner, runs inference and persists all messages and media. The narrow proxy owns only topic metadata and links to stock local bindings. No Telegram client, message sync, Node chat backend, transcript replica or inference credential.
+Name and pin the Hermes conversations you return to. Each topic has a URL you can bookmark. You can rename a topic or start with fresh context without losing that URL or the earlier messages Hermes still retains.
+
+Wings is a static browser app with a small Python proxy. Its SQLite registry saves topic names, pins, emoji, bookmarks, and links to sessions. [Stock Hermes](https://github.com/NousResearch/hermes-agent) signs you in, runs the model, and stores the sessions, transcripts, and media. Wings is for one Hermes operator and doesn't need a second account, model key, or chat store.
+
+| Desktop | Phone |
+| --- | --- |
+| ![Wings on desktop with a list of topics beside the Weekend garden conversation](docs/screenshots/wings-desktop.png) | ![Wings on a phone with the Weekend garden conversation above the message composer](docs/screenshots/wings-phone.png) |
+
+[Run locally](#run-locally) · [Use Tailscale](#private-access-over-tailscale) · [Use Wings](#controls-and-limits) · [Run browser checks](#rendered-ui-regression)
 
 ## Run locally
 
-Use a **dedicated, sign-in-gated** stock Webapp, not a private-launch/token-only Webapp. Configure its normal interactive owner sign-in, generated-files root and local inference as appropriate. Point `HERMES_DASHBOARD_FILES_ROOT` on **that instance** at its `$HERMES_HOME/cache/generated`. The Hermes user and writers of that directory must be trusted. Do not reconfigure a shared gateway for this example.
+On Linux, you'll need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), a current browser, and access to a model Hermes can use. These steps use Hermes `v0.23.4` and ports 8500 and 8501. Node.js is only needed for browser tests.
+
+### 1. Get Wings and Hermes
+
+Use a new directory and a dedicated Hermes profile. Leave any existing Hermes gateway alone.
 
 ```sh
-# Example only: the two ports and profile path belong to your isolated instance.
-install -d -m 700 /absolute/path/to/private/channels-state
-/opt/hermes/.venv/bin/python -IB proxy.py --port 8500 --upstream-port 8501 \
-  --profile-home /absolute/path/to/isolated/hermes \
-  --topic-state /absolute/path/to/private/channels-state/links.sqlite
+export WINGS_ROOT="$HOME/wings-workspace"
+mkdir -m 700 "$WINGS_ROOT" &&
+git clone --depth 1 https://github.com/briankeefe/channels.git "$WINGS_ROOT/wings" &&
+git clone --branch v0.23.4 --depth 1 https://github.com/NousResearch/hermes-agent.git "$WINGS_ROOT/hermes-agent" &&
+uv sync --project "$WINGS_ROOT/hermes-agent" --locked --extra web --extra sms
 ```
 
-Open `http://127.0.0.1:8500/`. Sign in on Hermes's `/login` page. The default Host and Origin must match that URL exactly; `--public-origin` sets a different exact browser origin without changing the proxy bind or upstream address. Stock `webapp.public_url` controls sign-in behind a proxy: a loopback-only configuration by itself is **not** an interactive sign-in gate. For a named origin it should be the browser-facing URL. The proxy does not supply missing credentials or implement an alternative sign-in. Its only runtime dependency outside Python's standard library is `aiohttp` and its dependencies (available in the tested Hermes environment).
+The `sms` extra installs `aiohttp` for the proxy. Using the stock Python environment also gives Wings the Hermes code it needs for model thinking settings.
 
-## What crosses the proxy
+### 2. Set up a dedicated Hermes profile and sign-in
 
-- Public static assets by exact name. The HTML shell contains no session data. Stock sign-in/logout, identity and ticket routes pass through; only the browser's own cookies are forwarded. No `Authorization`, `X-Hermes-Session-Token`, native token exchange, launch link or user-specified upstream.
-- A fresh stock ticket per `/api/ws` connection. The proxy checks the exact browser origin. Stock authorizes local session, transcript, receipt and admission operations on that connection. The signed-in **operator** is the trust boundary; this is not a multi-tenant chat service. The browser cannot select a backend, profile, Telegram chat, thread or session.
-- Images and videos use `/media/{images,videos}/<name>`. The proxy constructs a stock managed download or stream request within the configured generated-media tree; it does not open the media path locally. Video byte ranges pass through. No raw `/api/fs/*` or `/api/files/*` URL is published.
-- The UI attaches outputs from the producing turn, not arbitrary path mentions. Generated images need the matching successful image tool result and reply `MEDIA:` marker. A successful exact-turn `video_generate.video` result can supply a clip even when stock omits the marker. Media URLs are owner-scoped mutable names, **not** per-reply grants or immutable copies: playback needs the original generated file to remain available.
+Choose a password at the prompt. You'll use it to sign in as `owner`. Keep the resulting config private: it contains the password hash and a signing secret.
 
-## Chat attachments
+```sh
+export HERMES_HOME="$WINGS_ROOT/profile"
+export HERMES_DASHBOARD_FILES_ROOT="$HERMES_HOME/cache/generated"
+export WINGS_ORIGIN="http://wings.localhost:8500"
+install -d -m 700 "$HERMES_HOME" "$HERMES_DASHBOARD_FILES_ROOT" "$WINGS_ROOT/state"
+cd "$WINGS_ROOT/hermes-agent"
+.venv/bin/python -B - <<'PY'
+from getpass import getpass
+import json
+import os
+from pathlib import Path
+import secrets
 
-Use **Attach files** on phone or desktop to select up to three attachments. PNG, JPEG, GIF and WebP use the existing vision path (5 MiB each); videos and other files use Hermes file attachments (16 MiB each). A video file is available to Hermes tools, not automatically fed to a model as video. Preview images, remove any selection, and send with or without text. Upload failure preserves the draft.
+from plugins.dashboard_auth.basic import hash_password
 
-The proxy accepts same-origin image POSTs at `/media/uploads/<submission>/<caption-present>`. It validates size, MIME and magic before translating to stock `POST /api/chat/image-upload`, without caller filenames, paths or profile selectors. Other files stream through `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`. The proxy signs the returned staging descriptor for that submission and redeems it with stock `file.attach` only after checking the current topic fence. Stock authenticates every upload and owns the staged bytes.
+password = getpass("Choose a Wings owner password: ")
+if not password.strip() or password != getpass("Repeat the password: "):
+    raise SystemExit("Enter a non-empty password twice.")
 
-On history reads, Wings recognizes stock user-row image references only for its own signed upload names, bound to the stock submission ID and content digest. `/media/inputs/…` maps those names only into `cache/documents/native-inputs` and uses the authenticated stock `/api/media` read, verifying the MIME and exact hash before streaming bytes back. No generic stock upload, media, or filesystem route is published. The proxy stores neither bytes nor messages; keep the existing `links.sqlite`, now including its image signing key, paired with its stock profile. Legacy retained layouts outside the stock media roots are not exposed. The existing exact-turn generated image/video checks and managed endpoints remain separate; assistant path mentions are not attachments.
+config = {
+    "gateway": {"multiplex_profiles": False},
+    "webapp": {
+        "enabled": True,
+        "host": "127.0.0.1",
+        "port": 8501,
+        "public_url": os.environ["WINGS_ORIGIN"],
+    },
+    "dashboard": {
+        "basic_auth": {
+            "username": "owner",
+            "password_hash": hash_password(password),
+            "secret": secrets.token_hex(32),
+        },
+    },
+}
+with (Path(os.environ["HERMES_HOME"]) / "config.yaml").open("x") as f:
+    json.dump(config, f, indent=2)  # JSON is valid YAML.
+PY
+```
 
-## Topics seeded from The Matrix
+Modern browsers resolve `wings.localhost` to loopback. Keep that name: this Hermes release doesn't turn on interactive sign-in when both the bind and the public URL use bare `localhost` or `127.0.0.1`. Use the Hermes sign-in form, not its token-only or private-launch mode. Restrict writes to the generated-files directory to the Hermes operator and trusted processes.
 
-`--matrix-index /matrix/index.json` enables a bounded import for the initiating forum (`-1003793107358`). An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The metadata publisher omits missing, ambiguous and per-user routes; it publishes canonical chat/thread and directory label, **never a Telegram session ID or messages**. No raw directory or database HTTP route.
+### 3. Choose a model and start Hermes
 
-Wings uses `(chat_id, thread_id)` only as a metadata identity, never as a conversation destination. Each Matrix-derived topic gets its own opaque bookmark and owner-editable metadata in `links.sqlite`. A directory name is displayed without the `The Matrix / ` prefix. A generated `topic N` label becomes `Topic N`, explicitly marked **Suggested name**, not presented as a discovered forum title. Distinct topics may have identical names. Rename and pin work before the first message. Refresh cannot overwrite a custom name, duplicate a topic or erase a native conversation because its source is no longer eligible.
+Use the Hermes picker to select a provider and model for this profile. See the [Hermes provider guide](https://hermes-agent.nousresearch.com/docs/integrations/providers) for keys and OAuth setup. The Wings password only signs you into the browser.
 
-Creating or opening a topic does not create an execution session. The first send creates a hidden, empty **local GUI** session through stock Webapp. Start fresh in an unused topic replaces only its empty-context token. In a used topic it adds another stock binding behind the same bookmark; earlier turns remain scrollable. Telegram is never a send destination.
+```sh
+.venv/bin/python -B -m hermes_cli.main model
+.venv/bin/python -B -m hermes_cli.main gateway run --no-supervise
+```
 
-`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and only approved fallback samples. The private service refreshes its metadata input once a minute. A source outage stops new imports, not access to already-imported topics.
+Leave Hermes running on `127.0.0.1:8501`. You'll open Wings on port 8500.
 
-Matrix-derived topics show only the native Wings conversation. The private service does not run or mount the Telegram history reader and serves no imported history over HTTP or WebSocket. The topic metadata publisher stays active. Removing the viewer does not delete stored records.
+### 4. Start Wings and send a message
 
-`matrix_projection.py` publishes metadata only. Its former `--history` and `--history-counts` modes are no longer available.
+In a second terminal:
 
-## Release boundary
+```sh
+WINGS_ROOT="$HOME/wings-workspace"
+cd "$WINGS_ROOT/wings"
+"$WINGS_ROOT/hermes-agent/.venv/bin/python" -IB proxy.py \
+  --port 8500 --upstream-port 8501 \
+  --profile-home "$WINGS_ROOT/profile" \
+  --topic-state "$WINGS_ROOT/state/links.sqlite" \
+  --public-origin http://wings.localhost:8500
+```
 
-Pair a private state directory with exactly one stock Webapp/profile. Back it up with that profile; never replace a used registry with an empty file. Do not roll an old single-session UI over a used registry: it cannot reconstruct linked topics. No import of historical Channels chat stores is required. The previous Node release (`298cc02`) and older rollout handoffs describe a different architecture.
+Open [http://wings.localhost:8500/](http://wings.localhost:8500/). Sign in on Hermes's `/login` page, choose **New topic**, and send a message. Reload the topic: its URL and conversation should be unchanged. Stop either foreground process with Ctrl+C and use the same paths when you restart it.
 
-The registry upgrade preserves Matrix topics, topics created in the app, and roots explicitly rotated through it. It keeps their old bookmarks and session bindings. Hermes sessions merely shown by the old picker are not adopted or deleted. Once the new registry has been used, rolling back the code alone will not show its new topics or metadata changes.
+- `403`: Check the address against `--public-origin`. Wings checks the exact `Host` and requires a matching `Origin` on POSTs and WebSocket upgrades.
+- `502`: Check that Hermes is running on `127.0.0.1:8501`.
+- No sign-in form: Check `webapp.public_url` and `dashboard.basic_auth` in the Hermes profile.
+- Sign-in works but the turn fails: Check the model and its credentials or endpoint in Hermes.
+
+## Private access over Tailscale
+
+[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) lets you open Wings from other devices on your tailnet. Serve sends HTTPS traffic to Wings at `127.0.0.1:8500`; Wings talks to Hermes at `127.0.0.1:8501`. Keep both listeners on loopback and keep Hermes sign-in enabled. Limit access in your tailnet policy. Don't use Funnel or forward either port from your router.
+
+1. Join the host and your client devices to the tailnet. Enable MagicDNS and [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) if required. The certified device name can appear in public Certificate Transparency logs even though access stays private.
+2. On the host, start Serve at `/`. Check that this HTTPS port is free if the node already runs Serve. This example runs in the foreground; see the [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve) for persistent `--bg` mode.
+
+   ```sh
+   tailscale serve --https=443 http://127.0.0.1:8500
+   ```
+
+3. Copy the HTTPS URL Serve prints, for example `https://device-name.tailnet-name.ts.net`. In `$WINGS_ROOT/profile/config.yaml`, replace `webapp.public_url` with that URL and restart Hermes. Restart Wings with the same URL as `--public-origin` in its start command. Use the scheme and hostname exactly as printed, without a path or trailing slash. Omit `:443` for default HTTPS; keep the port if you explicitly use a non-default one. Leave `webapp.host`, both HTTP ports, the profile path, and the registry path unchanged.
+4. On a permitted tailnet device, open that HTTPS URL. Check that you see the Hermes login, then open a topic and send a message to confirm the WebSocket works. After the switch, the old loopback URL no longer matches the Wings origin. Each origin has its own browser sign-in cookies, appearance settings, and drafts.
+
+Browsers treat `http://wings.localhost` as a secure context on the host. Plain HTTP on a tailnet hostname or IP doesn't get that exception, even over Tailscale's encrypted network. Use tailnet HTTPS for browser install and service worker features such as [Web Push](#web-push); availability depends on the browser and device. On iPhone or iPad, use Safari's **Add to Home Screen** and launch from that icon for push.
+
+The loopback steps were tested with a fresh Hermes profile, an empty Wings registry, and a local test model. The Serve steps were checked against Tailscale's documentation, not run on a tailnet.
+
 ## Controls and limits
 
-The registry owns each topic’s name, pin, and optional emoji, even before its first session exists. Topics sort pinned first, then by recent activity. Names, emoji, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
+### Topics and context
 
-Electric blue is the default appearance. In **App settings → Appearance**, choose a fixed theme or turn on **Use system setting** and choose separate Light and Dark themes. System mode starts with Mist and Electric blue. Turning it off restores your fixed theme. Choices apply immediately and are saved in this browser.
-The Compact Stack wing appears in the header, on fresh browser tabs, and in new installs. The header mark follows the selected palette. Reload a browser tab if it still shows the old favicon.
+Pinned topics sort first. Everything else sorts by recent activity. Names, pins, emoji, and bookmarks follow you to other signed-in devices. Drafts and appearance stay in the browser where you saved them.
 
-Wings is the new display name for Channels. Existing installs, bookmarks, and browser settings keep the same identity. Some browsers or home-screen launchers may retain the old display name until they refresh the app metadata.
+Open **Topic actions → Topic settings** to change a name, add instructions, or set an emoji such as 🌱. Leaving a field saves it. Wings includes your instructions as plain text in each subsequent message to Hermes, including in history. Clear the field to stop including them. Wings doesn't send the placeholder.
 
-For an existing install, reopen Wings and accept **Review app update** if Chrome offers it. Browsers and launchers control when or whether installed icons refresh; reloading a tab does not update a pinned shortcut. If the old icon persists, remove the shortcut and add it again from the browser (Safari: **Share → Add to Home Screen**). If reinstalling, avoid clearing site data and check that device notifications are still enabled.
+You can name and pin a topic before Hermes has a session for it. The first send creates a local GUI session. **Start fresh** keeps the bookmark and puts a **Fresh context** separator in the timeline. In an unused topic it replaces only the empty-context token. In a used topic it links a new empty session and leaves the old transcript in view. Topic instructions carry over; old turns don't go to the new session. The Hermes profile, memory, skills, tools, and filesystem are still shared.
 
-Three dots above the input indicate a reply in progress. On connection loss, Wings keeps loaded topics, history and drafts in view, retries automatically with capped backoff, and refreshes history before re-enabling Send. Automatic recovery never resends. To interrupt an active reply, open **Topic actions → Stop**.
+Wings reads transcript pages and verified media receipts for each linked session. Removing a transcript or file in Hermes also removes it from Wings. Hermes retention, compression, and transcript projection limits still apply. Search, Files, and Jump work within the open topic. Wings doesn't adopt legacy or messaging histories. There is no all-topic search, Runs queue, delete/restore, or approval prompt.
 
-During a running reply, the Send button changes to **Steer** (a bent arrow). Press it or Enter to offer text guidance without stopping Hermes. If the reply finishes before Hermes can use the guidance, stock Hermes may run it as a follow-up. Attachments are not supported for steering. A refused or unconfirmed request keeps the draft; Wings never retries it automatically.
+### Sending and reconnecting
 
-**Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Wings instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.
+Three dots above the composer mean a reply is in progress. Use **Topic actions → Stop** to interrupt it. Press **Steer** (the bent arrow) or Enter to offer text guidance without stopping Hermes. Steering doesn't accept attachments. If the reply finishes before Hermes uses the guidance, Hermes may run it as a follow-up. Wings keeps the draft if Hermes refuses the request or Wings can't confirm it.
 
-Open **Topic actions → Topic settings** to edit the name or instructions directly, or to start fresh. Names and instructions save automatically when you leave the field. Instructions survive **Start fresh** and are included as plain text in each subsequent Wings message to Hermes, including in history. Clear the box to stop including them. The example placeholder is never sent.
+If the connection drops, Wings leaves loaded topics, history, and drafts in view. It retries with capped backoff and refreshes history before enabling Send again. Reconnect doesn't replay messages or steering. Review a stale draft before sending it to a fresh context.
 
-In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears in the topic list and chat header. Color is the default. Turn on **App settings → Appearance → Monochrome topic emoji** for two neutral shades that adapt to the theme. The rocket beside the switch previews the current style. The switch applies immediately in this browser and does not change saved emoji.
+### Model settings
 
-**App settings** sets the default model family and thinking level for this Wings workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a family for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Existing Codex and Claude selections keep their settings. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
+Set the default model family and thinking level in **App settings**. In **Topic actions → Topic settings**, choose **App default** to inherit both, or pick a family for that topic. Overrides survive **Start fresh**. Changes save automatically, with a toast on exit. Existing Codex and Claude selections keep their settings. If a selection becomes unavailable, Wings keeps the draft and asks you to revisit settings.
 
-The model family picker in App and Topic settings overlays nearby controls without moving them. Use the arrow keys to move through choices, and Escape to dismiss the list and return focus to its trigger.
+The model family list opens over nearby controls without moving them. Use the arrow keys to move through the choices and Escape to close the list and return focus to its trigger. On desktop, the provider check also leaves the settings below the picker in place.
 
-On desktop, the provider check keeps the settings below the model controls in place when it finishes.
+Wings queries stock `model.options` with `explicit_only: true`. It shows families from authenticated native provider rows and picks the first matching model Hermes doesn't mark unavailable. Hermes can return a cached or curated catalog, so a listed model can still fail because of account access, quota, or network errors.
 
-The picker uses stock `model.options` with `explicit_only: true`. It shows families only from authenticated native provider rows and chooses the first matching stock model that Hermes does not mark unavailable. Hermes can supply a cached or curated catalog, not a live entitlement check for every model; network, quota, or account access can still cause a turn to fail.
+Wings sends `prompt.submit.model_override` for the turn without changing the profile default. Codex and Claude thinking levels need the matching stock Python environment. Google AI Studio (Gemini), DeepSeek, and xAI API (Grok) use the thinking policy already in Hermes. Stock inventory doesn't provide reliable model-specific levels for those routes.
 
-Wings uses stock `prompt.submit.model_override` to set the provider and model for each send without changing the profile default. Run the proxy in the matching stock Hermes Python environment for the Codex and Claude thinking mappings. Google AI Studio (Gemini), DeepSeek, and xAI API (Grok) use Hermes’s existing thinking policy: stock inventory reports capabilities but not reliable, model-specific choices for those routes. No thinking override is sent for them.
+xAI OAuth and Vertex AI have separate stock authentication and routing and aren't exposed by this picker. Direct OpenAI API is separate from Codex even when family names overlap. Aggregators and custom endpoints have no standard family mapping. You can still set a stock provider as the profile default in Hermes.
 
-Other routes remain stock-only: xAI OAuth and Vertex AI have distinct authentication and routing paths not verified by these fixtures. Direct OpenAI API is separate from Codex and has overlapping family names; Wings does not conflate the two routes. Aggregators and custom providers have endpoint-specific catalogs and no stock family mapping that Wings can use without guessing.
+### Messages and attachments
 
-The browser pages through each Wings generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Wings messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Wings too; stock retention, compression and projection limits still apply.
+Replies render Markdown, including headings, lists, tables, and code blocks. Raw HTML stays text. Images embedded in Markdown don't load; verified Wings attachments appear inline. Links use the current palette, open in a new tab, wrap on narrow screens, and show a keyboard focus ring. Use the **Underline message links** switch under **App settings → Message links** to keep them underlined in this browser. The switch starts off.
 
-Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Wings attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
-Links in assistant replies use the current palette, show the keyboard focus ring, and wrap long URLs on narrow screens. They open in a new tab. Use the **Underline message links** switch under **App settings → Message links** to always underline them in this browser. The switch is off by default.
+Use **Attach files** on phone or desktop to select up to three files. PNG, JPEG, GIF, and WebP use the vision path (5 MiB each). Other files, including videos, use Hermes file attachments (16 MiB each). Hermes tools can access the uploaded video, but Wings doesn't send its frames to the model. You can preview selected images, remove files, and send with or without text. A failed upload leaves the draft intact.
 
-Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. General reply downloads require a standalone `MEDIA:` line in a completed reply naming a file directly inside `$HERMES_HOME/cache/generated/files`. Wings verifies the persisted turn and returns an attachment-only download; it does not publish a general filesystem route. The old Runs queue, all-topic search, delete/restore and approval prompts are not wired.
+### Appearance and install
+
+Electric blue is the default. In **App settings → Appearance**, choose a fixed theme or turn on **Use system setting** for separate light and dark palettes. System mode starts with Mist and Electric blue. Turning it off restores your fixed theme. Changes apply immediately in this browser.
+
+A topic's emoji appears in its list row and chat header. Turn on **Monochrome topic emoji** to display emoji in two neutral shades that fit the current palette. The rocket beside the switch previews the style. This changes how the browser draws emoji without changing the saved topic.
+
+Wings was previously named Channels. Existing bookmarks, settings, and installs keep the same identity. Browsers and launchers can show the old name until they refresh the app metadata. The Compact Stack wing appears in the header, on fresh tabs, and in new installs. The header mark follows your palette.
+
+Reload the tab if its favicon is stale. For an installed copy, reopen Wings and accept **Review app update** if Chrome offers it. The browser or launcher decides when to refresh the installed icon; reloading the tab doesn't update a pinned shortcut. If the old icon persists, remove the shortcut and add Wings again (in Safari, **Share → Add to Home Screen**). Keep site data when reinstalling, and check that device notifications are still enabled.
 
 ### Scheduled results
 
-Wings displays stock Hermes cron notes from its linked local sessions. A Hermes job with `deliver: origin` and a local chat origin writes the result into that chat without another model turn. Wings labels it **Scheduled result** rather than a user message. Telegram-origin jobs do not change destinations automatically. Start fresh keeps earlier sessions and their notes visible, but does not retarget the originating job. Push notifications and cron management are separate.
+Hermes jobs configured with `deliver: origin` from a local chat write results to that session without running another model turn to add them to the transcript. Wings shows them as **Scheduled result**. **Start fresh** leaves old results visible and doesn't retarget jobs. Telegram-origin jobs keep their existing destination.
 
-The topic list badge counts unread Hermes replies and scheduled results, including replies that finish while Wings is closed. It shows 1–9 or an unnumbered dot for 10 or more. Opening the topic in the foreground clears the badge once the latest unread message loads. Read state is shared across your signed-in devices.
+The topic list counts unread replies and scheduled results even when Wings is closed. It shows a number up to 9, then a dot. Opening a topic in the foreground clears its count after the latest unread message loads. Read state is shared across signed-in devices.
 
-Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
+Use **App settings → View scheduled jobs** to see this profile's jobs, schedules, next runs in your device's time zone, and destinations. Wings can't edit a job or show its prompt, script, or run history.
 
 #### Web Push
 
-With Web Push enabled on the server, turn on **Scheduled results**, **New replies**, or both in **App settings → Notifications**. The switches are independent and apply only to this device. Existing preferences carry over. Your own messages never trigger alerts. Alert text is limited to “New message” or “New scheduled result.” A reply alert opens its topic; a scheduled alert scrolls to the result if it is still available. Turn off both switches or block notifications in your browser or device settings to stop all alerts.
+With server-side Web Push enabled, use **App settings → Notifications** to choose **Scheduled results**, **New replies**, or both. Each switch is per device; existing preferences carry over. You won't get alerts for your own messages. The alert says "New message" or "New scheduled result" and opens its topic. A scheduled alert also jumps to the result if it's still available. To stop alerts, turn both switches off or block notifications on that device.
 
-Web Push works without an open Wings tab on supported browsers. On iPhone or iPad, open Wings from the Home Screen (iOS/iPadOS 16.4+). The browser and OS control delivery, including after the browser quits, while the device is offline, and in Focus or battery-saving modes. This is best-effort, not a delivery guarantee. Telegram delivery and Hermes scheduling are unchanged.
+On supported browsers, alerts can arrive when the Wings tab is closed. iOS/iPadOS 16.4+ requires opening Wings from the Home Screen. The browser and OS decide when to deliver, including after the browser quits or when the device is offline, in Focus, or in battery-saving mode. Web Push doesn't change Hermes scheduling or Telegram delivery.
 
-On Android Chrome and other browsers that show notification action buttons, **Mark as read** clears the topic’s unread count without opening Wings, but only if the alert still matches its latest unread event. Swiping an alert away does not mark it read. If the action is unavailable, or Wings is offline or signed out, open the topic to read it instead.
+Where notification buttons are supported, **Mark as read** clears the unread count only if the alert still matches the topic's latest unread event. Dismissing an alert doesn't clear the count. If the button isn't available, or you're offline or signed out, open the topic when you're back online and signed in.
 
-On iOS/iPadOS, the Wings Home Screen icon shows the total unread count when Badges are enabled in system notification settings. The count includes unread replies and scheduled results across all topics, regardless of which alert types are enabled. It updates when you open Wings and during real pushes if the device can reach Wings and is signed in. Reads on another device can leave the icon out of date until the next refresh.
+On iOS and iPadOS, enable Badges in system notification settings to see the total unread count on the Home Screen icon. It includes replies and scheduled results regardless of which switches are on. The icon updates when you open Wings and on push if the device can reach Wings and you're signed in. Reads on other devices may not show until the next refresh.
 
-Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. It uses the publisher’s existing metadata-only activity projection, checks exact Wings bindings, skips activity before opt-in, and expires events after 15 minutes. The publisher and sender poll independently, so alerts can lag the timeline; a prolonged outage or busy profile can skip alerts.
+To enable server-side push, run the private Matrix publisher with the current `matrix_projection.py`. Install `pywebpush==2.2.0` in the proxy Python environment, and start Wings with `--push-config /private/push.json` alongside `--matrix-index`. The JSON file contains `private_key` (a persistent URL-safe unpadded P-256 private scalar) and `subject` (your contact as a `mailto:` URI). Keep the file private and back up the key; changing it requires devices to subscribe again.
 
-Run `python -m unittest test_channels_push` in the proxy environment and `node --test push-worker.test.mjs` for unread state, delivery, and worker behavior. Verify Notification Center buttons and Home Screen badges on physical Android and iOS devices.
+The sender uses the publisher's metadata-only activity projection, checks exact Wings bindings, and contacts only allowlisted browser push providers. It skips activity from before opt-in, and events expire after 15 minutes. The publisher and sender poll independently, so an alert can lag the timeline or be missed after an outage or heavy profile activity.
+
+Run `python -m unittest test_channels_push` in the proxy environment and `node --test push-worker.test.mjs` for unread state, delivery, and worker behavior. Check notification buttons and Home Screen badges on physical Android and iOS devices.
+
+## Operating a workspace
+
+### Backups and upgrades
+
+Keep `links.sqlite` and its private state directory paired with exactly one stock Hermes profile and Webapp. Back them up together. The registry includes the image signing key alongside topic metadata and session links. Replacing a used registry with an empty file loses the bookmarks and bindings.
+
+The registry upgrade preserves Matrix topics, app-created topics, and roots explicitly rotated through the registry. Those topics keep their bookmarks and session bindings. Stock sessions that only appeared in the old picker are neither adopted nor deleted. An older single-session UI can't reconstruct linked topics; rolling back code alone won't show new topics or metadata changes. No historical Channels chat-store import is needed. The Node release (`298cc02`) and its rollout instructions describe a different architecture.
+
+### Deploy verified `main` to private Poseidon
+
+After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
+
+```sh
+python3 -B deploy_poseidon.py <verified-main-sha>
+```
+
+Pass the full 40-character SHA, not a branch name, tag, or PR head. The command fetches GitHub `main`, checks first-parent membership, and runs the Python and Node regression checks from the exact Git archive. It refuses downgrades, unexpected live mounts/configuration, and live files that differ from their labeled Git release. A squash-merged live release is eligible only if its identical Git tree appears in the candidate’s first-parent history. Reconcile live-only changes in `main` before proceeding; do not bypass these checks.
+
+Under Poseidon’s `.release.lock`, the command verifies the staged bytes, saves the current systemd drop-in and a checked SQLite online backup in a private `ROLLBACK_DIR`, then changes only the read-only `/app` mount. It verifies the running release, unchanged Docker runtime and private Tailscale route, signed-out auth and denied filesystem access, and exact bytes at canonical HTTPS asset URLs. Success reports `LIVE_SHA`. A failed activation or health check restores and verifies the preceding app release, reports its SHA, and exits nonzero.
+
+This is an app-only rollout. Do not use it for a release that requires changing the host unit, Hermes, routing, push credentials, or a registry migration that the preceding app cannot read. Rollback never restores SQLite or discards newer writes. If recovery cannot be verified or the connection is lost, inspect the actual `/app` mount and service before retrying. For manual recovery, take the same rollout lock, restore the saved drop-in from `ROLLBACK_DIR` atomically, reload systemd, restart `channels-tailnet-8451.service`, and verify the previous mount, sign-in gate, and served assets. Keep the SQLite backup for separate, explicit data recovery.
+
+Run `python3 -B -m unittest test_deploy_poseidon` for the disposable release fixtures. They do not contact Poseidon.
+
+### Topics seeded from The Matrix
+
+`--matrix-index /matrix/index.json` enables metadata import from the initiating forum configured in `matrix_projection.py`. An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The publisher skips missing, ambiguous, and per-user routes. It publishes the canonical chat ID, thread ID, and label, with no Telegram session IDs or messages.
+
+Wings uses `(chat_id, thread_id)` to identify imported metadata. Each topic receives its own bookmark. Wings strips the `The Matrix / ` prefix from directory names and displays a fallback `topic N` as `Topic N` with a **Suggested name** label. Topic names needn't be unique. Refreshing the source doesn't duplicate topics, overwrite custom names, or remove linked conversations that are no longer eligible.
+
+Each seeded topic has its own native Wings conversation. Wings never sends to Telegram or mounts a Telegram history reader. It exposes no raw directory, database, or imported history over HTTP or WebSocket. Removing the old viewer doesn't delete stored records or stop the publisher.
+
+`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and approved fallback samples. The private service refreshes metadata every minute. A source outage pauses new imports without hiding existing topics. The old `--history` and `--history-counts` modes are no longer available.
+
+## What crosses the proxy
+
+The proxy serves an allowlist of static assets. The HTML shell contains no session data. Stock login, logout, identity, and ticket routes pass through with the browser's own cookies; the proxy forwards no `Authorization` or `X-Hermes-Session-Token`. It doesn't exchange native tokens, expose launch links, or accept a browser-selected backend or profile.
+
+Each `/api/ws` connection uses a new stock ticket. Hermes authorizes local session, transcript, receipt, and admission operations. The browser can't choose a Telegram chat, thread, or arbitrary Hermes session. Access is scoped to the signed-in Hermes operator.
+
+### Session rotation and media
+
+Stock reset can retain a logical ID but lose its prior display projection and pin. Compression continues the same conversation. Wings uses an idempotent stock request, verifies the new GUI session is empty, then appends its binding in a SQLite transaction. The immutable current binding ID identifies a generation. Admission, interrupt, and rotation check the binding under the same lock.
+
+The proxy uses `/media/{images,videos}/<name>` to construct managed downloads or streams within the stock generated-media tree. It doesn't open local media paths, and it passes video byte ranges through. Wings attaches outputs from the producing turn. A generated image needs a matching successful tool result and a reply `MEDIA:` marker. A successful `video_generate.video` result from the exact turn can supply a video without that marker. These owner-scoped URLs use mutable names, so the original file must remain available.
+
+General reply downloads need a standalone `MEDIA:` line in a completed reply. The file must be directly inside `$HERMES_HOME/cache/generated/files`. The proxy verifies the persisted turn and returns an attachment-only download. It doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
+
+For image uploads, the proxy checks size, MIME, and magic bytes on same-origin POSTs to `/media/uploads/<submission>/<caption-present>` before forwarding to stock `POST /api/chat/image-upload`. Callers don't supply filenames, paths, or profile selectors. It streams other files from `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`, signs the staging descriptor for the submission, and redeems it with stock `file.attach` after checking the topic's current binding. Hermes authenticates all uploads and stores the staged bytes.
+
+When reading a stock user row, Wings recognizes only its own signed image names, bound to the stock submission ID and content digest. `/media/inputs/…` maps those names into `cache/documents/native-inputs` and reads them through authenticated stock `/api/media`. It verifies the MIME and exact hash before returning the bytes. There is no generic stock upload or media route. Legacy files outside the stock media roots and arbitrary assistant path mentions don't become attachments.
+
+Wings vendors the upstream `markdown-it@15.0.3` browser ES module as `markdown-it.mjs`. See [the MIT license](markdown-it-LICENSE.txt).
 
 ## Rendered UI regression
 
-The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). The [runner](e2e/run.py) starts a disposable, password-gated stock Hermes on loopback, with a fresh profile and SQLite registry per check. It uses synthetic topics and a local deterministic model, with no production URL or credentials.
+The timeline and composer contract is in [UI-DECISIONS.md](UI-DECISIONS.md). The [browser runner](e2e/run.py) starts a password-protected Hermes instance on loopback with a fresh profile and SQLite registry for each check. It uses synthetic topics and a deterministic local model.
 
 ```sh
 # Linux, Python 3.11+, Node 22+, npm and uv. Use a separate stock checkout.
@@ -129,7 +265,7 @@ npm --prefix e2e exec -- playwright install --only-shell chromium
 python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite model-families` (or another suite below) and `--device phone|desktop` to narrow the JSON receipts and screenshots.
+Use the stock revision pinned in `e2e/run.py`. If Chromium can't start because of missing system libraries, install the ones reported by Playwright. Use `--suite model-families` (or another suite below) and `--device phone|desktop` to limit the run.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
@@ -137,10 +273,11 @@ The runner requires the stock revision pinned in `e2e/run.py`; do not point it a
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, and reject extra emoji; verify color by default, both monochrome shades in light and dark themes, browser-local persistence, and accessible topic names.
 - [Model families](e2e/model-families.browser.mjs): check signed-in family filtering, saved defaults and overrides, and the provider, model and protocol of the actual stock inference requests using loopback endpoints.
+- [Appearance](e2e/appearance.browser.mjs): fixed and system palettes, browser persistence, theme colors, and the system appearance switch.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 
 Run `node reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`; optionally set `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The test creates synthetic topics and verifies both cold-start and in-conversation recovery on phone and desktop.
 
-For image or attachment-control changes, run `../proof/paperclip_measure.py . phone` and `../proof/paperclip_measure.py . desktop` with the same stock venv and clean environment. The fixture measures the paperclip’s painted bounds and keyboard target; it also checks the actual model image parts, stock tool output, exact inline bytes and reload, upload refusal and draft recovery.
+If you have the separate paperclip fixture (`../proof/paperclip_measure.py`, not included in this checkout), run `../proof/paperclip_measure.py . phone` and `../proof/paperclip_measure.py . desktop` for image or attachment-control changes. Use the same stock Python environment and a clean profile. The fixture checks the painted icon bounds and keyboard target, model image parts, stock tool output, exact inline bytes before and after reload, and draft recovery after a refused upload.
 
