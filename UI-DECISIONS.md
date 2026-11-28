@@ -40,6 +40,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer. Keep the normal send control in place during a reply.
+- **Steer** is a separate text-only action during a running reply. Enter and Send never steer. Keep the draft if Hermes refuses or does not confirm the request, and never retry automatically. Stock Hermes can use late guidance as a follow-up.
 - Use an upward arrow for Send, with a 44 × 44 CSS px target and the accessible name **Send**.
 - The attachment picker is separate from the dots overlay. Preview images and list other selected files by name; every attachment can be removed before sending. Text is optional. Keep attachments and caption on failure, without an automatic resend.
 - Center the paperclip’s painted stroke in the 44 × 44 CSS px **Attach files** button; do not move or resize the hit target.

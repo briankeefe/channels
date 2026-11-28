@@ -452,12 +452,13 @@ export class HermesClient {
         return true;
       case 'session.info': {
         const wasBusy = topic.busy;
+        const generation = topic.generation;
         const wasRunning = topic.running;
         const payload = event.payload;
         if (typeof payload?.running === 'boolean' && Array.isArray(payload.pending)) this.#state(topic, payload);
         const renamed = typeof payload?.title === 'string' && payload.title !== topic.title;
         if (renamed) topic.title = payload.title;
-        return wasBusy !== topic.busy || wasRunning !== topic.running || renamed;
+        return wasBusy !== topic.busy || wasRunning !== topic.running || generation !== topic.generation || renamed;
       }
       default:
         return true;
@@ -478,7 +479,8 @@ export class HermesClient {
       if (segment !== segments[0]) messages.push({role: 'separator', id: `fresh:${segment}`, content: 'Fresh context'});
       for (const message of await this.#messages(link, active, segment)) messages.push(message);
     }
-    return {messages, busy: active.busy, fence: segments.at(-1)};
+    return {messages, busy: active.busy, fence: target,
+      runningGeneration: active.running && Number.isSafeInteger(active.generation) ? active.generation : null};
   }
 
   async #messages(link, topic, session_id) {
@@ -647,6 +649,17 @@ export class HermesClient {
       throw new Error('Hermes receipt destination mismatch.');
     }
     remember(topic, receipt.admission_id, submissionId);
+    return true;
+  }
+
+  async steer(id, fence, generation, text) {
+    const result = await this.#call(await this.#connected(), 'session.steer', {
+      session_id: fence, topic_id: id, expected_target: fence, execution_generation: generation, text,
+    });
+    if (result?.status === 'rejected' && result.execution_generation === generation) return false;
+    if (result?.status !== 'queued' || result.execution_generation !== generation || result.text !== text) {
+      throw new Error('Unexpected Hermes steering response.');
+    }
     return true;
   }
 
