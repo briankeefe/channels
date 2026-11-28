@@ -16,7 +16,7 @@ async function updateBadge() {
   if (Number.isSafeInteger(unreadCount) && unreadCount >= 0) await navigator.setAppBadge(unreadCount);
 }
 
-// Push delivery must not wait for every existing Channels tab to close after an update.
+// Push delivery must not wait for every existing app tab to close after an update.
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 
 self.addEventListener('push', event => {
@@ -26,7 +26,7 @@ self.addEventListener('push', event => {
   const reply = typeof item.event === 'string' && replyId.test(item.event);
   if (!reply && item.test !== true && (typeof item.event !== 'string' || !eventId.test(item.event))) return;
   const test = item.test === true;
-  const shown = self.registration.showNotification('Channels', {
+  const shown = self.registration.showNotification('Wings', {
     body: reply ? 'New message' : test ? 'Test notification' : 'New scheduled result',
     icon: '/channels-icon-192.png',
     tag: reply ? `${item.topic}:${item.event}` : `scheduled:${item.topic}`,

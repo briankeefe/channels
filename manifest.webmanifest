@@ -1,7 +1,8 @@
 {
   "id": "/",
-  "name": "Hermes Channels",
-  "short_name": "Channels",
+  "name": "Wings",
+  "short_name": "Wings",
+  "description": "A workspace for Hermes conversations",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

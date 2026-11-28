@@ -6,7 +6,9 @@ product
 
 ## Users and purpose
 
-Channels is the signed-in Hermes operator’s workspace for organized conversations on phone and desktop. Topics are durable bookmarks; Hermes owns execution and history.
+A workspace for Hermes conversations
+
+Wings is for the signed-in Hermes operator on phone and desktop. Topics are durable bookmarks; Hermes owns execution and history.
 
 ## Personality and anti-references
 
@@ -28,14 +30,14 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 
 ### Implemented on main
 
-- [x] Let users set an emoji per channel. [#10](https://github.com/briankeefe/channels/pull/10) adds one color emoji per topic in the list and chat header.
+- [x] Let users set an emoji per topic. [#10](https://github.com/briankeefe/channels/pull/10) adds one color emoji per topic in the list and chat header.
 - [x] Offer a two-tone monochrome topic emoji option in App settings → Appearance. Color remains the default.
 - [x] Send PWA notifications for regular messages. [#6](https://github.com/briankeefe/channels/pull/6) adds a per-device **New replies** switch independent of **Scheduled results**. Alerts require Web Push and do not fire for the operator’s own messages.
 - [x] Redesign how links look. [#2](https://github.com/briankeefe/channels/pull/2) updates assistant reply links and adds optional persistent underlines.
 - [x] Animate outgoing messages when they’re sent. [#14](https://github.com/briankeefe/channels/pull/14) animates the outgoing bubble immediately on Send.
 - [x] Animate incoming messages when they arrive. [#14](https://github.com/briankeefe/channels/pull/14) animates live arrivals, not loaded history or reconnect catch-up. Reduced motion disables both arrival animations.
-- [x] Keep the channel list visible beside the conversation on desktop; reserve the full-screen channel layout for mobile. [#20](https://github.com/briankeefe/channels/pull/20) keeps the desktop Topics rail visible and compact Topics and Chat separate.
-- [x] Place the desktop channel header at the top of the viewport and keep it visible while the conversation scrolls. [#20](https://github.com/briankeefe/channels/pull/20) aligns the headers at the top and scrolls the panes below them.
+- [x] Keep the topic list visible beside the conversation on desktop; reserve the full-screen topic layout for mobile. [#20](https://github.com/briankeefe/channels/pull/20) keeps the desktop Topics rail visible and compact Topics and Chat separate.
+- [x] Place the desktop chat header at the top of the viewport and keep it visible while the conversation scrolls. [#20](https://github.com/briankeefe/channels/pull/20) aligns the headers at the top and scrolls the panes below them.
 - [x] Remove the placeholder text from empty chats. [#18](https://github.com/briankeefe/channels/pull/18) leaves the timeline and message field blank while keeping the field’s accessible name.
 - [x] Reconsider the line beneath the message input. [#18](https://github.com/briankeefe/channels/pull/18) removes the field’s focus underline, moving focus feedback to the composer perimeter and keeping the composer boundary.
 - [x] Add more themes. [#9](https://github.com/briankeefe/channels/pull/9) adds Mist, Lilac, Citrus, and Lagoon.
@@ -47,7 +49,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 ### Partial on main
 
 - [ ] Rethink the header. [#12](https://github.com/briankeefe/channels/pull/12) makes the compact chat title a heading and keeps one Topic actions trigger; [#20](https://github.com/briankeefe/channels/pull/20) handles desktop placement. Neither is a broader header redesign.
-- [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API are supported. See [provider coverage and limits](README.md#controls-and-limits) for routes and thinking levels Channels does not override.
+- [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API are supported. See [provider coverage and limits](README.md#controls-and-limits) for routes and thinking levels Wings does not override.
 
 ### Explore
 

@@ -136,7 +136,7 @@ def scheduled_jobs(raw, topics):
                 session = origin['chat_id']
                 row = topics.db.execute('''SELECT title FROM topics WHERE id=?
                     OR id=(SELECT topic FROM segments WHERE segment=?) LIMIT 1''', (session, session)).fetchone()
-                return f'Channels · {row[0]}' if row else 'Original Hermes chat'
+                return f'Wings · {row[0]}' if row else 'Original Hermes chat'
         if platform == 'telegram':
             chat, _, thread = address.partition(':')
             if value == 'origin':

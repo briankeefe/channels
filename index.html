@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="format-detection" content="telephone=no,email=no,address=no,date=no,url=no">
-  <title>Hermes Channels</title>
+  <meta name="description" content="A workspace for Hermes conversations">
+  <title>Wings</title>
   <link rel="icon" type="image/svg+xml" href="./channels-icon.svg">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./channels-icon-192.png">
@@ -35,7 +36,7 @@
     <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
   </div>
   <header class="identity">
-    <div class="brand"><svg class="brand-mark" aria-hidden="true"><use href="#channels-mark"/></svg><span>Channels</span></div>
+    <div class="brand"><svg class="brand-mark" aria-hidden="true"><use href="#channels-mark"/></svg><span>Wings</span></div>
     <button id="new-topic" class="channel-action" type="button" aria-label="New topic" title="New topic" aria-haspopup="dialog" aria-controls="topic-task" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></button>
     <button type="button" class="settings-gear" id="app-gear" title="App settings" aria-label="App settings" aria-haspopup="dialog" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
   </header>
@@ -175,12 +176,12 @@
 <dialog id="topic-task" class="compact-task" data-kind="create" aria-labelledby="topic-task-title" aria-describedby="topic-task-note" closedby="any">
   <header class="scope-bar"><button type="button" id="topic-back"><span aria-hidden="true">‹</span> Back</button><span>Topics</span></header>
   <div class="task-content">
-    <div class="task-eyebrow">Channels</div>
+    <div class="task-eyebrow">Wings</div>
     <h2 id="topic-task-title">New topic</h2>
     <p id="topic-task-note" class="task-note">Start a separate conversation in your workspace.</p>
     <form id="topic-form">
       <div id="create-fields">
-        <label for="topic-name">Channel name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
+        <label for="topic-name">Topic name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
       </div>
       <p id="topic-error" role="status"></p>
     </form>
@@ -191,7 +192,7 @@
   <section id="app-settings" class="settings-page" aria-labelledby="app-title">
     <header class="settings-bar"><div><button type="button" id="app-back" class="back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Workspace</span></div></header>
     <div class="settings-scroll"><div class="settings-measure">
-      <div class="settings-intro"><div class="kicker">All channels</div><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div>
+      <div class="settings-intro"><div class="kicker">All topics</div><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div>
       <div id="app-model-fields" class="model-settings">
         <div class="settings-row">
           <div><h3 id="app-family-title">Default model family</h3><p>Used in topics without an override.</p></div>
@@ -206,7 +207,7 @@
         </div>
         <p id="app-model-status" class="model-settings-status" role="status"></p>
       </div>
-      <section class="settings-row"><div><h3>Appearance</h3><p>Applies to every channel in this browser.</p></div>
+      <section class="settings-row"><div><h3>Appearance</h3><p>Applies to every topic in this browser.</p></div>
         <div class="appearance-settings">
           <button type="button" class="appearance-toggle" id="follow-system" role="switch" aria-checked="false">Use system setting<span aria-hidden="true"></span></button>
           <div id="system-palettes" hidden>
