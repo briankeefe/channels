@@ -73,7 +73,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   const closeAppSettings = () => button(appSettings, 'Back').click();
   const expectInk = async (locator, light) => {
     await eventually(async () => (await locator.textContent()) === rocket, 'Saved rocket is unchanged');
-    // Check the painted silhouette, not just the CSS filter declaration.
+    // Require both shades in the painted glyph, not just the CSS filter declaration.
     const png = await locator.screenshot();
     const inkPixels = await page.evaluate(async ({png, light}) => {
       const bitmap = await createImageBitmap(new Blob([Uint8Array.from(png)], {type: 'image/png'}));
@@ -81,14 +81,18 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
       const pen = canvas.getContext('2d');
       pen.drawImage(bitmap, 0, 0);
       const {data} = pen.getImageData(0, 0, bitmap.width, bitmap.height);
-      let count = 0;
+      const shades = light ? [33, 108] : [137, 240];
+      const counts = [0, 0];
       for (let i = 0; i < data.length; i += 4) {
         const [r, g, b] = data.subarray(i, i + 3);
-        if (r === g && g === b && (light ? r < 60 : r > 225)) count++;
+        if (r !== g || g !== b) continue;
+        for (const [band, shade] of shades.entries()) {
+          if (Math.abs(r - shade) <= 2) counts[band]++;
+        }
       }
-      return count;
+      return counts;
     }, {png: [...png], light});
-    assert.ok(inkPixels >= 10, `Expected flat ${light ? 'dark' : 'light'} ink in ${locator}`);
+    assert.ok(inkPixels.every(count => count >= 5), `Expected both ${light ? 'light theme' : 'dark theme'} inks in ${locator}; found ${inkPixels} pixels`);
   };
   await button(page, 'App settings').click();
   assert.equal(await monochrome.getAttribute('aria-checked'), 'false');

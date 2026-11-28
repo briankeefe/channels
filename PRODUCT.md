@@ -29,7 +29,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 ### Implemented on main
 
 - [x] Let users set an emoji per channel. [#10](https://github.com/briankeefe/channels/pull/10) adds one color emoji per topic in the list and chat header.
-- [x] Offer a flat, monochrome topic emoji option in App settings → Appearance. Color remains the default.
+- [x] Offer a two-tone monochrome topic emoji option in App settings → Appearance. Color remains the default.
 - [x] Send PWA notifications for regular messages. [#6](https://github.com/briankeefe/channels/pull/6) adds a per-device **New replies** switch independent of **Scheduled results**. Alerts require Web Push and do not fire for the operator’s own messages.
 - [x] Redesign how links look. [#2](https://github.com/briankeefe/channels/pull/2) updates assistant reply links and adds optional persistent underlines.
 - [x] Animate outgoing messages when they’re sent. [#14](https://github.com/briankeefe/channels/pull/14) animates the outgoing bubble immediately on Send.
