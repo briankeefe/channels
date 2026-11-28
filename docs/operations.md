@@ -50,6 +50,8 @@ Codex and Claude thinking levels need the matching stock Python environment. Goo
 
 Start fresh preserves the topic's bookmark, instructions, and model settings. Previous turns stay visible while Hermes retains them, and they don't go to the new session. The Hermes profile, memory, skills, tools, and filesystem are still shared. Wings includes topic instructions as plain text in each subsequent message to Hermes, including in history; clear the field to stop sending them. An operator who deletes a transcript or media file in Hermes also removes it from Wings.
 
+To set a topic emoji, focus its emoji field in Topic settings. On macOS, press Ctrl+Cmd+Space or Fn+E to open the [Character Viewer](https://support.apple.com/en-us/102650). On Windows, press Win+. to open the [emoji panel](https://support.microsoft.com/en-us/windows/hardware/input-devices/windows-keyboard-tips-and-tricks). On Linux, the shortcut depends on your desktop and input method; [KDE's picker](https://linux.kde.org/docs/char-input/) copies the emoji for you to paste. To replace an emoji, select it first.
+
 A message can carry up to three attachments. PNG, JPEG, GIF, and WebP use the vision path (5 MiB per file); other files use Hermes file attachments (16 MiB per file). Hermes tools can access uploaded video, but Wings doesn't send its frames to the model.
 
 To attach a PNG from Hermes, ask it to copy the file directly into `$HERMES_HOME/cache/generated/files` and put `MEDIA:/absolute/path/to/cache/generated/files/name.png` on its own line in the final reply. Wings shows the original PNG inline and in Files. A scratch path or a mention of the file doesn't attach it. Wings displays the Hermes Desktop directive `::preview{file="…"}` as text.
