@@ -98,11 +98,8 @@ body:has(dialog[open]) #typing-indicator{visibility:hidden}
 .compose-box{position:relative;margin-block-start:14px;display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:end;gap:2px;padding:3px;border-radius:12px;background:var(--field)}
 #draft{display:block;width:100%;min-width:0;height:44px;min-height:44px;max-height:min(156px,25dvh);padding:8px;border:0;resize:none;background:transparent;color:var(--heading);caret-color:var(--accent)}
 @supports(field-sizing:content){#draft{field-sizing:content;height:auto}}
-#draft::placeholder,#keyword::placeholder{color:var(--muted)}
-#draft:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#keyword::placeholder{color:var(--muted)}
 #draft:focus{outline:0}
-#draft:focus-visible:not([data-pointer-focus]){box-shadow:inset 0 -2px var(--muted)}
-@media(forced-colors:active){#draft:focus-visible:not([data-pointer-focus]){outline:2px solid Highlight;outline-offset:-2px}}
 .square{display:grid;place-items:center;min-width:44px;height:44px;border-radius:8px;color:var(--muted)}
 #send,.primary{background:var(--send);color:var(--on-send)}
 #send:hover:not(:disabled),.primary:hover:not(:disabled){background:var(--accent-hover)}
