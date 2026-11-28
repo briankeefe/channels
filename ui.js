@@ -7,6 +7,15 @@ const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop')
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
+const skeletonRow = topicsSkeleton.firstElementChild;
+new ResizeObserver(([{contentRect: {height}}]) => {
+  if (!height) return;
+  // Include the separator after the first row, and clip any partial last row.
+  const count = Math.ceil((height + 1) / (skeletonRow.getBoundingClientRect().height + 1));
+  while (topicsSkeleton.childElementCount < count) topicsSkeleton.append(skeletonRow.cloneNode(true));
+  while (topicsSkeleton.childElementCount > count) topicsSkeleton.lastElementChild.remove();
+}).observe(topicsSkeleton);
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
@@ -44,6 +53,7 @@ const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
+let topicsSkeletonTimer;
 let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
 let appModelView;
 let pickerOwner;
@@ -189,12 +199,22 @@ function controls() {
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
-  $('#topics-skeleton').hidden = registryKnown;
+  if (registryKnown || suspended) {
+    clearTimeout(topicsSkeletonTimer);
+    topicsSkeletonTimer = undefined;
+    topicsSkeleton.hidden = true;
+  } else if (topicsSkeleton.hidden && topicsSkeletonTimer === undefined) {
+    topicsSkeletonTimer = setTimeout(() => {
+      topicsSkeletonTimer = undefined;
+      topicsSkeleton.hidden = false;
+    }, 150);
+  }
   $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
   $('#topics-resume').hidden = !ready || !topicsNote;
   resume.hidden = !ready || !topic?.readFailed;
   const recovery = !navigator.onLine ? 'Offline. Reconnecting when back online…' : 'Reconnecting…';
-  text($('#topics-status'), ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
+  topicsStatus.classList.toggle('sr', !registryKnown && starting);
+  text(topicsStatus, ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
   const label = !ready ? recovery : topic?.readFailed ? 'History unavailable' :
     op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
     op === 'steer' ? 'Requesting steering…' :
