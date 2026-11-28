@@ -208,7 +208,7 @@ function controls() {
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
   const reply = composition?.reply;
   replyDraft.hidden = !reply;
-  text(replyExcerpt, reply?.excerpt ?? '');
+  text(replyExcerpt, reply ?? '');
   removeReply.disabled = draft.readOnly;
   const images = composition?.images ?? [];
   const steering = !reply && Number.isSafeInteger(topic?.snapshot?.runningGeneration);
@@ -1228,7 +1228,7 @@ async function chatAction(action) {
       const body = composition.value.trim();
       const reply = composition.reply;
       const message = {role: 'user', submissionId, files: [],
-        text: reply ? `Replying to an earlier ${reply.role} message:\n${reply.excerpt.replace(/^/gm, '> ')}\n\n${body}` : body,
+        text: reply ? `Replying to an earlier assistant message:\n${reply.replace(/^/gm, '> ')}\n\n${body}` : body,
         fileNames: composition.images.map(({file}) => file.name)};
       pendingMessages.set(id, message);
       renderMessages(snapshot.messages, false, message, true);

@@ -76,6 +76,16 @@ function showImage(file, url) {
 }
 preview.addEventListener('close', () => { if (!preview.open) imageContent.replaceChildren(); });
 
+async function copyText(value, status) {
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(value);
+    status.textContent = 'Copied';
+  } catch {
+    status.textContent = 'Copy unavailable';
+  }
+}
+
 function replyProse(text) {
   const prose = node('div', 'reply-copy');
   prose.innerHTML = renderReplyMarkdown(text);
@@ -85,16 +95,7 @@ function replyProse(text) {
     const bar = node('div', 'reply-code-bar');
     const status = node('span', 'reply-code-status');
     status.setAttribute('role', 'status');
-    const copy = button('reply-code-copy', 'Copy', async () => {
-      status.textContent = '';
-      try {
-        await navigator.clipboard.writeText(code.textContent);
-        status.textContent = 'Copied';
-      } catch {
-        status.textContent = 'Copy unavailable';
-      }
-    });
-    copy.setAttribute('aria-label', 'Copy code');
+    const copy = button('reply-code-copy', 'Copy', () => copyText(code.textContent, status));
     bar.append(node('span', 'reply-code-language', /^(?:sh|bash|shell)$/i.test(language) ? 'Shell' : language || 'Text'), status, copy);
     const block = node('div', 'reply-code');
     pre.replaceWith(block);
@@ -182,20 +183,28 @@ function sameMessage(a, b) {
     (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
-function addReplyAction(article, message) {
-  if (!Number.isSafeInteger(message.id) || !['user', 'assistant'].includes(message.role) || !message.text) return;
-  // Quote display text only. Omit path-bearing lines rather than trying to recover prose around a filename.
+function addMessageActions(article, message) {
+  if (message.role !== 'assistant' || !Number.isSafeInteger(message.id) || !message.text) return;
+  // Copy and quote display text only. Leave path-bearing lines out.
   const safe = message.text.split(/\r?\n/).filter(line =>
     !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)).join('\n').trim();
   if (!safe) return;
   const excerpt = safe.length > 500 ? `${safe.slice(0, 500).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : safe;
   const reply = button('message-reply', '', () => {
-    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: {excerpt, role: message.role}}));
+    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
   });
   reply.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>';
   reply.title = 'Reply';
-  reply.setAttribute('aria-label', `Reply to ${message.role} message`);
-  article.append(reply);
+  reply.setAttribute('aria-label', 'Reply to assistant message');
+  const status = node('span', 'message-copy-status');
+  status.setAttribute('role', 'status');
+  const copy = button('message-copy', '', () => copyText(safe, status));
+  copy.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>';
+  copy.title = 'Copy';
+  copy.setAttribute('aria-label', 'Copy assistant message');
+  const actions = node('div', 'message-actions');
+  actions.append(copy, reply, status);
+  article.append(actions);
 }
 
 function messageRow(message, id) {
@@ -236,7 +245,7 @@ function messageRow(message, id) {
       article.append(fileLink(file, url));
     }
   }
-  addReplyAction(article, message);
+  addMessageActions(article, message);
   return article;
 }
 function placeChildren(parent, children) {
@@ -499,7 +508,6 @@ export function renderMessages(messages, live, pending, animatePending = false) 
         element = pendingRow.element;
         element.dataset.id = id;
         element.setAttribute('aria-label', 'User');
-        addReplyAction(element, message);
       } else {
         element = messageRow(message, id);
       }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {button, createTopic, draft, eventually, run, status} from './browser.mjs';
 
-await run('reply-to-message', async ({page, screenshot}) => {
+await run('reply-to-message', async ({context, page, screenshot}) => {
   const submissions = [], steering = [];
   let continued = false;
   await page.routeWebSocket('**/api/ws?*', browser => {
@@ -31,14 +31,19 @@ await run('reply-to-message', async ({page, screenshot}) => {
   await status(page, 'Ready');
   assert.ok(continued, 'Wings read a real older transcript page');
   const rowId = await original.getAttribute('data-id');
-  const originalText = await original.textContent();
+  const originalText = await original.locator('.reply-copy').textContent();
   assert.match(originalText, /cache\/scratch\/card\.html/);
   assert.equal(await reply.count(), 1);
-  const userReply = button(user, 'Reply to user message');
-  assert.equal(await userReply.count(), 1, 'The exact persisted echo gains a Reply action');
-  await userReply.focus();
+  assert.equal(await user.getByRole('button').count(), 0, 'The user bubble has no message actions');
+  const copy = button(original, 'Copy assistant message');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await copy.click();
+  await original.getByRole('status').filter({hasText: /^Copied$/}).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), definition);
+  assert.equal(await excerpt.isVisible(), false, 'Copy does not select a reply');
+  await reply.focus();
   await page.keyboard.press('Enter');
-  assert.equal(await excerpt.textContent(), question);
+  assert.equal(await excerpt.textContent(), definition);
   assert.equal(await send.isEnabled(), false, 'A quote alone does not send');
   assert.ok(await message.evaluate(field => field === document.activeElement));
   await message.fill('A draft to keep');
@@ -109,7 +114,7 @@ await run('reply-to-message', async ({page, screenshot}) => {
   await status(page, 'Ready');
   assert.deepEqual(submissions, [question, 'Timeline first turn, held by the fixture',
     `Replying to an earlier assistant message:\n> ${definition}\n\n${followup}`]);
-  assert.equal(await original.textContent(), originalText, 'Reply did not edit the historical message');
+  assert.equal(await original.locator('.reply-copy').textContent(), originalText, 'Reply did not edit the historical message');
   assert.equal(await excerpt.isVisible(), false);
   assert.equal(await message.inputValue(), '');
   return {stockModelReceivedExactQuote: true, persistedPage: true, freshContext: true,

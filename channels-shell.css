@@ -11,10 +11,11 @@
 .draft-image{display:flex;align-items:center;gap:6px;min-width:0;border:1px solid var(--divider);border-radius:6px;padding-inline-start:4px}
 .draft-image img{display:block;width:44px;height:44px;object-fit:contain}
 .draft-image span{max-width:10rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8125rem}
-.message-reply,#remove-reply{min-width:44px;min-height:44px;color:var(--muted);border-radius:6px}
-.message-reply{display:grid;place-items:center}
-.yours .message-reply{margin-inline-start:auto}
-:is(.message-reply,#remove-reply):is(:hover,:focus-visible,:active){color:var(--link)}
+.message-actions{display:flex;align-items:center;color:var(--muted)}
+.message-actions button,#remove-reply{min-width:44px;min-height:44px;color:var(--muted);border-radius:6px}
+.message-actions button{display:grid;place-items:center}
+.message-copy-status{font:500 .8125rem/1.25 var(--sans)}
+:is(.message-actions button,#remove-reply):is(:hover,:focus-visible,:active){color:var(--link)}
 #reply-draft{
   display:flex;align-items:center;justify-content:space-between;gap:4px;
   margin-block-start:6px;padding-inline-start:10px;border:1px solid var(--divider);
