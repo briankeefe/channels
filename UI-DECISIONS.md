@@ -8,6 +8,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Topic and App settings use the same horizontal padding on the text Back button.
 - Topic settings centers the Back chevron beside its label and gives the button a visible outline at rest and distinct hover and press feedback.
 - The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.
+- The desktop chat header gives the topic name the space before its actions. Keep the topic glyph, not a redundant Channel label or breadcrumb.
 
 ## Topic list
 

@@ -47,7 +47,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 ### Partial on main
 
 - [ ] Rethink the header. [#12](https://github.com/briankeefe/channels/pull/12) makes the compact chat title a heading and keeps one Topic actions trigger; [#20](https://github.com/briankeefe/channels/pull/20) handles desktop placement. Neither is a broader header redesign.
-- [ ] Make it easy to choose a model family per topic (e.g., Astra, Sol, Terra, Luna). Support equivalent family-level choices across major providers without listing individual model versions. Show only families from providers signed into Hermes. [#8](https://github.com/briankeefe/channels/pull/8) offers family choices without version selection for signed-in Codex and Claude providers only; other providers are not covered.
+- [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API are supported. See [provider coverage and limits](README.md#controls-and-limits) for routes and thinking levels Channels does not override.
 - [ ] Let users send a steering message to guide an active Hermes turn without stopping it or queuing the message for the next turn. [#11](https://github.com/briankeefe/channels/pull/11) adds text-only **Steer** without stopping the turn or queuing in Channels. Stock Hermes can still run late guidance as a follow-up.
 
 ### Explore

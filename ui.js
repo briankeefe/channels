@@ -749,7 +749,7 @@ async function loadModelOptions(picker, view) {
       view.saved = options.app_default;
       renderModel(picker, JSON.stringify(view.saved));
     }
-    text(picker.status, options.families.length ? '' : 'No Codex or Claude families available. Check provider sign-in in Hermes.');
+    text(picker.status, options.families.length ? '' : 'No supported families available. Check provider sign-in in Hermes.');
   } catch {
     if (picker.request === request) text(picker.status, 'Couldn’t check signed-in providers. Reopen settings to try again.');
   } finally {

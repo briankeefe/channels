@@ -16,7 +16,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
-SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance')
+SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
+          'model-families')
 
 
 def ports():
@@ -38,8 +39,20 @@ def run_check(hermes, python, suite, device, artifacts):
         release_tool = Event()
         release_reply = Event()
         late_started = Event()
+        model_requests = []
 
         class Model(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if suite != 'model-families' or self.path != '/model-requests':
+                    self.send_error(404)
+                    return
+                body = json.dumps(model_requests).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
             def do_POST(self):
                 if gate := {'/release': release, '/release-tool': release_tool, '/release-reply': release_reply}.get(self.path):
                     gate.set()
@@ -50,10 +63,29 @@ def run_check(hermes, python, suite, device, artifacts):
                     self.send_response(204 if late_started.wait(12) else 504)
                     self.end_headers()
                     return
-                if self.path != '/v1/chat/completions':
+                path = self.path.removeprefix('/deepseek').removeprefix('/gemini').removeprefix('/xai')
+                if path not in ('/v1/chat/completions', '/v1/responses'):
                     self.send_error(404)
                     return
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                if suite == 'model-families':
+                    model_requests.append({'path': self.path, 'model': request.get('model'),
+                                           'authorization': self.headers.get('Authorization')})
+                if path == '/v1/responses':
+                    item = {'type': 'message', 'id': 'msg_fixture', 'role': 'assistant', 'status': 'completed',
+                            'content': [{'type': 'output_text', 'text': 'Fixture reply', 'annotations': []}]}
+                    response = {'id': 'resp_fixture', 'object': 'response', 'created_at': 1,
+                                'model': request['model'], 'status': 'completed', 'output': [item]}
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'text/event-stream')
+                    self.end_headers()
+                    for sequence, (kind, fields) in enumerate((
+                        ('response.output_item.done', {'output_index': 0, 'item': item}),
+                        ('response.completed', {'response': response}),
+                    )):
+                        event = {'type': kind, 'sequence_number': sequence, **fields}
+                        self.wfile.write(f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode())
+                    return
                 last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
                 tool_turn = ('Steering tool turn' in last_user and
                              not any(m.get('role') == 'tool' for m in request['messages']))
@@ -119,12 +151,17 @@ def run_check(hermes, python, suite, device, artifacts):
         stack.callback(model.shutdown)
         stock_env = {'HOME': directory, 'HERMES_HOME': str(profile), 'OPENAI_API_KEY': 'fixture-only',
                      'HERMES_DASHBOARD_FILES_ROOT': str(generated),
+                     'HERMES_DISABLE_LAZY_INSTALLS': '1',
                      'PATH': os.pathsep.join((str(python.parent), os.defpath))}
         password = secrets.token_urlsafe(24)
         hashed = subprocess.check_output([python, '-B', '-c',
             'from plugins.dashboard_auth.basic import hash_password; import sys; print(hash_password(sys.stdin.read()))'],
             input=password, text=True, cwd=hermes, env=stock_env).strip()
         model_origin = f'http://127.0.0.1:{model.server_port}'
+        if suite == 'model-families':
+            stock_env.update(DEEPSEEK_API_KEY='sk-fixture-deepseek', DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
+                             GEMINI_API_KEY='fixture-gemini', GEMINI_BASE_URL=model_origin + '/gemini/v1',
+                             XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')
         (profile / 'config.yaml').write_text(json.dumps({
             'gateway': {'multiplex_profiles': False},
             'model': {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,

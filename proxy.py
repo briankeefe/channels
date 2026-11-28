@@ -188,9 +188,19 @@ class Refusal(Exception):
 def valid_model_settings(payload):
     return (isinstance(payload, dict) and payload.keys() == {'family', 'effort', 'previous'}
             and isinstance(payload['previous'], list) and len(payload['previous']) == 2
-            and all(isinstance(value, str) and len(value) <= 16
+            and all(isinstance(value, str) and len(value) <= 24
                     for value in (payload['family'], payload['effort'], *payload['previous']))
             and (payload['family'] or not payload['effort']))
+
+
+# Native provider slugs and model names from stock Hermes. Persist the family,
+# not the SKU: stock catalog ordering chooses the first available match.
+EXTRA_MODEL_FAMILIES = {
+    'gemini': ('Gemini', re.compile(
+        r'gemini-\d+(?:\.\d+)*(?:-(pro|flash-lite|flash|neon|hydrogen|carbon|argon))(?:-preview(?:-\d{2}-\d{2})?)?')),
+    'deepseek': ('DeepSeek', re.compile(r'deepseek-(?:v\d+(?:\.\d+)*-)?(pro|flash)(?:-\d{4})?')),
+    'xai': ('xAI', re.compile(r'(grok)-\d+(?:\.\d+)+')),
+}
 
 
 def model_families(inventory):
@@ -202,9 +212,12 @@ def model_families(inventory):
     families = {}
     for row in inventory['providers']:
         provider = row.get('slug')
-        if provider not in ('openai-codex', 'anthropic') or row.get('authenticated') is not True:
+        if row.get('authenticated') is not True:
             continue
         if row.get('is_user_defined'):
+            continue
+        extra = EXTRA_MODEL_FAMILIES.get(provider)
+        if not extra and provider not in ('openai-codex', 'anthropic'):
             continue
         unavailable = set(row.get('unavailable_models') or [])
         for model in row.get('models', []):
@@ -214,14 +227,18 @@ def model_families(inventory):
                 match = re.fullmatch(r'gpt-\d+(?:\.\d+)*(?:-(astra|sol|terra|luna))?', model)
                 family = (match[1] or 'gpt') if match else None
                 brand = 'Codex'
-            else:
+            elif provider == 'anthropic':
                 match = re.fullmatch(r'claude-(opus|sonnet|haiku|fable|mythos)(?:-[0-9][0-9.-]*)?(?:-latest)?', model)
                 family = match[1] if match else None
                 brand = 'Claude'
+            else:
+                brand, pattern = extra
+                match = pattern.fullmatch(model)
+                family = f'{provider}-{match[1]}' if match else None
             if not family or family in families:
                 continue
             levels = []
-            if (row.get('capabilities') or {}).get(model, {}).get('reasoning') is not False:
+            if not extra and (row.get('capabilities') or {}).get(model, {}).get('reasoning') is not False:
                 if provider == 'openai-codex':
                     levels = list(codex_supported_efforts(model))
                 else:
@@ -234,7 +251,8 @@ def model_families(inventory):
                             if wire not in wire_settings:
                                 wire_settings.append(wire)
                                 levels.append(level)
-            families[family] = {'label': family.upper() if family == 'gpt' else family.title(), 'brand': brand,
+            label = match[1].title() if extra else family.upper() if family == 'gpt' else family.title()
+            families[family] = {'label': label, 'brand': brand,
                                 'model': model, 'provider': provider, 'levels': levels}
     return families
 
