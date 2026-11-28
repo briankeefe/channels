@@ -42,6 +42,7 @@
   <nav id="topics" aria-labelledby="topics-title">
     <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
     <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
+    <p id="row-action-status" class="sr" role="status"></p>
     <button id="topics-resume" class="connection-action" type="button" hidden>Refresh topics</button>
     <div id="topics-rows-state" aria-busy="true">
       <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
@@ -50,8 +51,12 @@
       </div>
       <div id="topic-rows"></div>
     </div>
+    <div id="row-actions" popover="auto" role="group" aria-label="Topic actions">
+      <button type="button" id="row-pin" autofocus></button>
+    </div>
     <template id="topic-row"><div class="topic-row">
       <button class="channel-item" type="button"><span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span><span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span></span><span class="unread-mark" hidden><span class="unread-count" aria-hidden="true"></span><span class="sr"></span></span><span class="pin-mark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span class="sr">Pinned</span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button class="channel-action row-overflow" type="button" aria-controls="row-actions" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
     </div></template>
     <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
   </nav>

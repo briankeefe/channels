@@ -311,13 +311,21 @@ export class HermesClient {
       {title: name, request_id: requestId()}));
   }
 
-  async #metadata(id, fence, operation, payload) {
-    return this.#call(await this.#connected(), 'topic.metadata',
+  async #metadata(id, fence, operation, payload, link) {
+    return this.#call(link ?? await this.#connected(), 'topic.metadata',
       {session_id: id, expected_target: fence, operation, payload});
   }
 
   renameTopic(id, name, fence) { return this.#metadata(id, fence, 'rename', {title: name}); }
-  pinTopic(id, pinned, fence) { return this.#metadata(id, fence, 'sidebar', {pinned}); }
+  async pinTopic(id, pinned, fence) {
+    const link = await this.#connected();
+    if (fence === undefined) {
+      const {target} = await this.#call(link, 'topic.history', {session_id: id});
+      if (!EMPTY_TARGET.test(target) && !LOCAL_SESSION.test(target)) throw new Error('Invalid topic target.');
+      fence = target;
+    }
+    return this.#metadata(id, fence, 'sidebar', {pinned}, link);
+  }
   setInstructions(id, text, previous, fence) { return this.#metadata(id, fence, 'instructions', {text, previous}); }
   setTopicEmoji(id, emoji, previous, fence) { return this.#metadata(id, fence, 'emoji', {emoji, previous}); }
   setModel(id, family, effort, previous, fence) { return this.#metadata(id, fence, 'model', {family, effort, previous}); }

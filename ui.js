@@ -8,6 +8,7 @@ const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
+const rowMenu = $('#row-actions'), rowPin = $('#row-pin'), rowStatus = $('#row-action-status');
 const skeletonRow = topicsSkeleton.firstElementChild;
 new ResizeObserver(([{contentRect: {height}}]) => {
   if (!height) return;
@@ -58,6 +59,7 @@ let topicsSkeletonTimer;
 let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
 let appModelView;
 let pickerOwner;
+let rowMenuTopic;
 
 function text(element, value) {
   if (element.textContent !== value) element.textContent = value;
@@ -181,6 +183,11 @@ function controls() {
   openTopicSettings.disabled = !topic;
   pin.disabled = !confirmed;
   text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
+  if (rowMenuTopic) {
+    const {id} = rowMenuTopic;
+    text(rowPin, topics.get(id)?.pinned ? 'Unpin topic' : 'Pin topic');
+    rowPin.setAttribute('aria-disabled', String(!ready || !topics.has(id) || operations.has(operationKey(id))));
+  }
   stop.disabled = !confirmed || !busy || pendingStop;
   const blockedFresh = busy || deliveryPending;
   const actionNote = !ready || topic?.readFailed ? 'Reconnect before changing this topic.' :
@@ -244,6 +251,36 @@ function controls() {
   $('#resume-sending').hidden = !confirmed || busy || !(missingAccepted || (unresolved && !delivery.admitted));
 }
 
+function showRowMenu(id, trigger) {
+  const wasOpen = rowMenuTopic?.id === id;
+  rowMenu.hidePopover();
+  if (wasOpen) return;
+  const {top, bottom, right} = trigger.getBoundingClientRect();
+  rowMenu.style.setProperty('--actions-right', `${Math.max(8, innerWidth - right)}px`);
+  rowMenu.style.setProperty('--actions-top', `${bottom + 54 <= innerHeight ? bottom + 4 : Math.max(8, top - 50)}px`);
+  rowMenuTopic = {id, trigger};
+  trigger.setAttribute('aria-expanded', 'true');
+  controls();
+  trigger.focus({preventScroll: true}); // Safari does not focus buttons on pointer activation.
+  rowMenu.showPopover({source: trigger});
+}
+rowMenu.addEventListener('beforetoggle', event => {
+  if (event.newState === 'closed') {
+    rowMenuTopic?.trigger.setAttribute('aria-expanded', 'false');
+    rowMenuTopic = undefined;
+  }
+});
+$('#topics').addEventListener('scroll', () => rowMenu.hidePopover(), {passive: true});
+window.addEventListener('resize', () => rowMenu.hidePopover());
+rowPin.onclick = () => {
+  if (rowPin.getAttribute('aria-disabled') === 'true' || !rowMenuTopic) return;
+  const {id, trigger} = rowMenuTopic;
+  const {pinned, name} = topics.get(id);
+  rowMenu.hidePopover();
+  trigger.focus({preventScroll: true});
+  void changeTopic('pin', {id, owner: connection, pinned, rowName: name});
+};
+
 function updateCurrentRow() {
   for (const [id, button] of topicButtons) {
     if (current?.id === id) button.setAttribute('aria-current', 'true');
@@ -258,6 +295,7 @@ function renderTopics() {
   const template = $('#topic-row');
   for (const [id, button] of topicButtons) {
     if (!topics.has(id)) {
+      if (rowMenuTopic?.id === id) rowMenu.hidePopover();
       button.parentElement.remove();
       topicButtons.delete(id);
     }
@@ -272,8 +310,11 @@ function renderTopics() {
       button.dataset.topicId = id;
       button.onclick = () => visit(id);
       topicButtons.set(id, button);
+      const trigger = row.querySelector('.row-overflow');
+      trigger.onclick = () => showRowMenu(id, trigger);
     }
     text(button.querySelector('.topic-name'), topic.name);
+    button.nextElementSibling.setAttribute('aria-label', `More actions for ${topic.name}`);
     renderTopicEmoji(button.querySelector('.topic-glyph'), topic.emoji, '#');
     const source = button.querySelector('.name-source');
     const label = topic.nameSource === 'fallback' ? 'Suggested name' : topic.nameSource === 'directory' ? 'Directory name' : '';
@@ -289,7 +330,10 @@ function renderTopics() {
     }
     const row = button.parentElement;
     if (row === cursor) cursor = cursor.nextElementSibling;
-    else topicRows.insertBefore(row, cursor);
+    else {
+      if (rowMenuTopic?.id === id) rowMenu.hidePopover();
+      topicRows.insertBefore(row, cursor);
+    }
   }
   if (focus !== document.activeElement && focus?.isConnected && topicRows.contains(focus)) focus.focus({preventScroll: true});
   updateCurrentRow();
@@ -317,6 +361,7 @@ function showRoute(id, focus = false) {
   }
   if (taskDialog.open) taskDialog.close();
   menu.hidePopover();
+  rowMenu.hidePopover();
   closeTopicSettings(false);
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
@@ -391,12 +436,13 @@ topicsBack.onclick = () => {
 
 // listTopics is the authority for both labels and pinned/recent order.
 // A newer notification invalidates any listing still in flight.
-async function refreshTopics() {
+function refreshTopics() {
   if (phase !== 'ready') return;
   const owner = connection;
   owner.listDirty = true;
-  if (owner.listing) return;
-  owner.listing = true;
+  return owner.listing ??= updateTopics(owner);
+}
+async function updateTopics(owner) {
   try {
     while (connection === owner && owner.listDirty) {
       owner.listDirty = false;
@@ -415,7 +461,7 @@ async function refreshTopics() {
       controls();
     }
   } finally {
-    owner.listing = false;
+    owner.listing = null;
   }
 }
 
@@ -521,6 +567,8 @@ function disconnected() {
 }
 function clearAccount() {
   menu.hidePopover();
+  rowMenu.hidePopover();
+  text(rowStatus, '');
   if (taskDialog.open) taskDialog.close();
   closeTopicSettings(false);
   if (settings.open) settings.close();
@@ -644,7 +692,7 @@ window.addEventListener('pageshow', event => {
 });
 
 function captureTopicAction() {
-  return {view: current, owner: connection, fence: current.snapshot.fence,
+  return {id: current.id, view: current, owner: connection, fence: current.snapshot.fence,
     name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
 }
 
@@ -1033,10 +1081,11 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name, previous) {
-  const id = view.id, actor = account, key = operationKey(id);
+async function changeTopic(kind, {id, owner, fence, pinned, instructions, rowName}, name, previous) {
+  const actor = account, key = operationKey(id);
   operations.set(key, kind);
   notices.delete(key);
+  if (rowName !== undefined) text(rowStatus, '');
   controls();
   try {
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
@@ -1045,18 +1094,29 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
     else if (kind === 'emoji') await owner.client.setTopicEmoji(id, name, previous, fence);
     else if (kind === 'model') await owner.client.setModel(id, ...JSON.parse(name), JSON.parse(previous), fence);
     else await owner.client.freshTopic(id, fence);
-    if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
+    if (account === actor && kind === 'pin') {
+      if (rowName !== undefined) {
+        rowStatus.classList.add('sr');
+        text(rowStatus, pinned ? `Unpinned ${rowName}.` : `Pinned ${rowName}.`);
+      } else notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
+    }
     return true;
   } catch {
-    if (account === actor && (kind === 'pin' || kind === 'fresh')) {
+    if (account === actor && rowName !== undefined) {
+      rowStatus.classList.remove('sr');
+      text(rowStatus, `The pin change for ${rowName} wasn’t confirmed. Check Topics before trying again.`);
+    } else if (account === actor && (kind === 'pin' || kind === 'fresh')) {
       notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
     }
     return false;
   } finally {
+    if (rowName !== undefined && account === actor) await refreshTopics();
     operations.delete(key);
     if (account === actor) {
-      refreshTopics();
-      if (current?.id === id) refreshCurrent();
+      if (rowName === undefined) {
+        refreshTopics();
+        if (current?.id === id) refreshCurrent();
+      }
     }
     controls();
   }

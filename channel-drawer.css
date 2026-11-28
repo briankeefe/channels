@@ -4,6 +4,11 @@
 .topic-row,.deleted-topic{display:flex;align-items:center;gap:4px}
 #new-topic{width:44px;margin-inline-start:auto;color:var(--link)}
 .channel-item{display:flex;flex:1;min-width:44px;align-items:center;gap:9px;min-height:53px;padding:5px max(16px,env(safe-area-inset-right)) 5px max(16px,env(safe-area-inset-left));color:var(--heading)}
+#topic-rows .topic-row{gap:0;padding-inline-end:env(safe-area-inset-right)}
+#topic-rows .channel-item{padding-inline-end:4px;align-self:stretch}
+.row-overflow{inline-size:44px;block-size:44px;margin-inline-end:4px}
+.topic-row:has(.channel-item[aria-current=true]){background:var(--selected)}
+#row-action-status:not(.sr):not(:empty){padding:8px 16px;color:var(--muted);font:normal .875rem/1.45 var(--sans)}
 .unread-mark{display:flex;flex:none;align-items:center}
 .unread-count{
   display:grid;place-items:center;inline-size:1.125rem;block-size:1.125rem;border-radius:50%;
@@ -98,14 +103,14 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 .channel-item .count{margin:0;border-radius:1em;padding-inline:7px;color:var(--active)}
 .channel-item>.icon{display:none}
 .topic-action-label{display:none}
-#topic-actions{
+:is(#topic-actions,#row-actions){
   position:fixed;inset:auto var(--actions-right) auto auto;top:var(--actions-top);margin:0;
   width:min(13rem,calc(100% - 16px));max-height:calc(100dvh - var(--actions-top) - max(8px,env(safe-area-inset-bottom)));
   padding:0;border:1px solid var(--border);border-radius:7px;overflow:auto;
   background:var(--menu);color:var(--text);box-shadow:0 8px 24px var(--sheet-shadow,#0004);
 }
 .topic-action-list{display:grid}
-#topic-actions .topic-action-list button{
+:is(#topic-actions .topic-action-list,#row-actions) button{
   display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;min-height:44px;
   padding:6px 12px;color:var(--text);font-weight:500;box-shadow:none;
 }
@@ -115,7 +120,11 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 #topic-actions .topic-action-label{display:inline}
 #app #topic-actions #files{border-radius:0}
 #topic-actions #action-note:not(:empty){padding:8px 12px;border-block-start:1px solid var(--divider)}
-#topic-actions button:focus-visible{outline-offset:-2px}
+:is(#topic-actions,#row-actions) button:focus-visible{outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+  #row-actions:popover-open{animation:row-actions-in .15s ease-out}
+  @keyframes row-actions-in{from{opacity:0}}
+}
 
 @media(max-width:740px), (orientation:landscape) and (max-height:600px){
   #topic-header{display:flex;align-items:center;min-width:0;gap:4px}
@@ -146,7 +155,7 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 .archive-meta{font-variant-numeric:tabular-nums}
 .topic-row+.topic-row{border-top:1px solid var(--divider)}
 button.channel-item:is(:hover,:active){background:var(--hover)}
-#topics :is(.channel-item,#recent-topics):focus-visible{outline-offset:-2px}
+#topics :is(.channel-item,.row-overflow,#recent-topics):focus-visible{outline-offset:-2px}
 #recent-archive .archive-icon{
   display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;
   background:var(--canvas);border:1px solid var(--divider);border-radius:6px;
