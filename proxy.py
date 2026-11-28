@@ -671,6 +671,24 @@ class Topics:
                     LEFT JOIN topic_emoji e ON e.topic=t.id
                 ''')]
 
+    def unread_count(self):
+        self.refresh()
+        return self.db.execute('''
+            SELECT COALESCE(SUM(u.unread_count), 0)
+            FROM scheduled_unread u JOIN topics t ON t.id=u.topic WHERE u.seen=0
+        ''').fetchone()[0]
+
+    async def mark_read(self, root, event):
+        if not isinstance(event, str) or not re.fullmatch(r'(?:[a-f0-9]{32}|reply:[1-9][0-9]{0,18})', event):
+            raise ValueError('invalid unread event')
+        self.refresh()
+        with self.db:
+            updated = self.db.execute(
+                'UPDATE scheduled_unread SET seen=1 WHERE topic=? AND event=? AND seen=0 '
+                'AND EXISTS (SELECT 1 FROM topics WHERE id=?)', (root, event, root))
+        if updated.rowcount:
+            await self.changed(root)
+
     def create(self, title, request):
         with self.db:
             self.db.execute('''
@@ -1000,14 +1018,10 @@ class ChannelSocket:
             ):
                 raise Refusal('invalid_params')
         if method == 'topic.read':
-            event = params.get('event')
-            if not isinstance(event, str) or not re.fullmatch(r'(?:[a-f0-9]{32}|reply:[1-9][0-9]{0,18})', event):
-                raise Refusal('invalid_params')
-            with self.topics.db:
-                updated = self.topics.db.execute(
-                    'UPDATE scheduled_unread SET seen=1 WHERE topic=? AND event=? AND seen=0', (root, event))
-            if updated.rowcount:
-                await self.topics.changed(root)
+            try:
+                await self.topics.mark_read(root, params.get('event'))
+            except ValueError:
+                raise Refusal('invalid_params') from None
             return {}
         if method == 'topic.history':
             segments = self.topics.history(root)
