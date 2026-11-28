@@ -8,7 +8,9 @@
   --link:var(--accent); --active:var(--accent); --selected:var(--field); --send:var(--accent);
   --on-send:var(--on-accent); --focus:var(--accent); --status:var(--muted); --error:var(--accent);
   --mist-canvas:oklch(97% .009 205); --mist-text:oklch(24% .023 205); --mist-accent:oklch(38% .072 202);
-  --ochre-canvas:oklch(22% .018 77); --ochre-text:oklch(95% .016 86); --ochre-accent:oklch(73% .124 84);
+  --lilac-canvas:oklch(96% .025 305); --lilac-text:oklch(22% .04 305); --lilac-accent:oklch(38% .145 302);
+  --citrus-canvas:oklch(97% .045 109); --citrus-text:oklch(22% .035 118); --citrus-accent:oklch(38% .085 118);
+  --lagoon-canvas:oklch(26% .05 206); --lagoon-text:oklch(97% .012 190); --lagoon-accent:oklch(76% .145 101);
   --serif:Georgia,'Times New Roman',serif; --sans:system-ui,-apple-system,'Segoe UI',sans-serif;
   --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
 }
@@ -40,10 +42,24 @@
   --accent-hover:oklch(35% .065 202); --hover:oklch(89% .026 205); --control-border:oklch(53% .04 205);
   --destructive:oklch(43% .137 28);
 }
-:root[data-palette="ochre"] {
-  --canvas:var(--ochre-canvas); --panel:oklch(18% .016 77); --field:oklch(27% .025 77); --border:oklch(40% .033 77); --divider:oklch(32% .027 77);
-  --heading:oklch(97% .016 86); --text:var(--ochre-text); --muted:oklch(75% .044 82); --accent:var(--ochre-accent); --on-accent:oklch(20% .025 77);
-  --accent-hover:oklch(84% .118 84); --hover:oklch(31% .032 77); --control-border:oklch(60% .043 77);
+:root[data-palette="lilac"] {
+  color-scheme:light;
+  --canvas:var(--lilac-canvas); --panel:oklch(92% .045 305); --field:oklch(89% .055 305); --border:oklch(75% .065 305); --divider:oklch(83% .056 305);
+  --heading:oklch(18% .05 305); --text:var(--lilac-text); --muted:oklch(41% .06 305); --accent:var(--lilac-accent); --on-accent:oklch(98% .012 305);
+  --accent-hover:oklch(33% .13 302); --hover:oklch(87% .06 305); --control-border:oklch(51% .065 305);
+  --destructive:oklch(43% .137 28);
+}
+:root[data-palette="citrus"] {
+  color-scheme:light;
+  --canvas:var(--citrus-canvas); --panel:oklch(93% .075 110); --field:oklch(91% .09 113); --border:oklch(76% .075 113); --divider:oklch(84% .08 113);
+  --heading:oklch(18% .04 118); --text:var(--citrus-text); --muted:oklch(41% .055 118); --accent:var(--citrus-accent); --on-accent:oklch(98% .022 109);
+  --accent-hover:oklch(33% .075 118); --hover:oklch(88% .093 113); --control-border:oklch(51% .065 118);
+  --destructive:oklch(43% .137 28);
+}
+:root[data-palette="lagoon"] {
+  --canvas:var(--lagoon-canvas); --panel:oklch(20% .04 206); --field:oklch(32% .059 206); --border:oklch(44% .064 206); --divider:oklch(38% .059 206);
+  --heading:oklch(98% .014 190); --text:var(--lagoon-text); --muted:oklch(78% .06 191); --accent:var(--lagoon-accent); --on-accent:oklch(21% .034 206);
+  --accent-hover:oklch(86% .146 101); --hover:oklch(36% .065 206); --control-border:oklch(65% .075 194);
 }
 .appearance{position:relative;display:inline-flex;font:14px var(--sans);color:var(--text)}
 .appearance button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;padding:0;background:none;color:var(--muted);border-radius:4px;cursor:pointer}

@@ -1,6 +1,6 @@
 // Parser-blocking on purpose: apply local appearance preferences before paint.
 (() => {
-  const palettes = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'parchment', 'mist', 'ochre'];
+  const palettes = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'parchment', 'mist', 'lilac', 'citrus', 'lagoon'];
   const preference = 'channels.palette';
   const underlinePreference = 'channels.underline-message-links';
   let selected = palettes[0];
