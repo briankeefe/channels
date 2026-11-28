@@ -143,10 +143,10 @@
     <div id="topic-model-fields" class="model-settings">
       <div class="settings-row">
         <div><h2 id="topic-family-title">Model family</h2><p>Override the app default for this topic.</p></div>
-        <details class="family-picker">
-          <summary aria-labelledby="topic-family-title topic-family-current" aria-describedby="topic-family-source"><strong id="topic-family-current">App default</strong><small id="topic-family-source"></small></summary>
-          <fieldset id="topic-family" aria-labelledby="topic-family-title" aria-describedby="topic-model-status" disabled></fieldset>
-        </details>
+        <div class="family-picker">
+          <button type="button" popovertarget="topic-family" aria-controls="topic-family" aria-expanded="false" aria-labelledby="topic-family-title topic-family-current" aria-describedby="topic-family-source"><strong id="topic-family-current">App default</strong><small id="topic-family-source"></small></button>
+          <fieldset id="topic-family" popover="auto" aria-labelledby="topic-family-title" aria-describedby="topic-model-status" disabled></fieldset>
+        </div>
       </div>
       <div class="settings-row">
         <div><h2><label for="topic-effort">Thinking level</label></h2><p>Levels depend on the selected family.</p></div>
@@ -196,10 +196,10 @@
       <div id="app-model-fields" class="model-settings">
         <div class="settings-row">
           <div><h3 id="app-family-title">Default model family</h3><p>Used in topics without an override.</p></div>
-          <details class="family-picker">
-            <summary aria-labelledby="app-family-title app-family-current"><strong id="app-family-current">Hermes default</strong></summary>
-            <fieldset id="app-family" aria-labelledby="app-family-title" aria-describedby="app-model-status" disabled></fieldset>
-          </details>
+          <div class="family-picker">
+            <button type="button" popovertarget="app-family" aria-controls="app-family" aria-expanded="false" aria-labelledby="app-family-title app-family-current"><strong id="app-family-current">Hermes default</strong></button>
+            <fieldset id="app-family" popover="auto" aria-labelledby="app-family-title" aria-describedby="app-model-status" disabled></fieldset>
+          </div>
         </div>
         <div class="settings-row">
           <div><h3><label for="app-effort">Default thinking level</label></h3><p>Levels depend on the selected family.</p></div>

@@ -73,6 +73,8 @@ In **Topic settings → Topic emoji**, type or paste one emoji, or clear the fie
 
 **App settings** sets the default model family and thinking level for this Wings workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a family for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Existing Codex and Claude selections keep their settings. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
+The model family picker in App and Topic settings overlays nearby controls without moving them. Use the arrow keys to move through choices, and Escape to dismiss the list and return focus to its trigger.
+
 On desktop, the provider check keeps the settings below the model controls in place when it finishes.
 
 The picker uses stock `model.options` with `explicit_only: true`. It shows families only from authenticated native provider rows and chooses the first matching stock model that Hermes does not mark unavailable. Hermes can supply a cached or curated catalog, not a live entitlement check for every model; network, quota, or account access can still cause a turn to fail.
