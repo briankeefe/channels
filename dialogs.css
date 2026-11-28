@@ -92,6 +92,8 @@
 .family-picker input{flex:none;margin:0;accent-color:var(--accent)}
 @media(min-width:741px) and (min-height:601px){
  .model-settings :is(.family-picker,select){max-inline-size:20rem}
+ /* Keep lower rows still when the provider check clears its status. */
+ #app-settings #app-model-status{display:block;min-block-size:1lh}
 }
 #options :is(#delete-channel,#alerts,#load-models,form[action="/logout"] button){border:1px solid var(--control-border);border-radius:6px;color:var(--text);padding-inline:14px;font-weight:650;font-size:.9rem}
 #account button{justify-self:start}

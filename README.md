@@ -69,6 +69,8 @@ In **Topic settings → Topic emoji**, type or paste one emoji, or clear the fie
 
 **App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a Codex or Claude family and its supported thinking level for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Channels lists only families from signed-in providers in stock Hermes. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
+On desktop, the provider check keeps the settings below the model controls in place when it finishes.
+
 The picker uses stock `model.options` and per-admission `prompt.submit.model_override`. Run the proxy with the matching stock Hermes Python environment so it can use Hermes’s Codex and Anthropic thinking mappings without reading provider credentials or changing the profile’s default.
 
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
