@@ -158,7 +158,7 @@ def run_check(hermes, python, suite, device, artifacts):
             'from plugins.dashboard_auth.basic import hash_password; import sys; print(hash_password(sys.stdin.read()))'],
             input=password, text=True, cwd=hermes, env=stock_env).strip()
         model_origin = f'http://127.0.0.1:{model.server_port}'
-        if suite == 'model-families':
+        if suite in ('model-families', 'settings-toasts'):
             stock_env.update(DEEPSEEK_API_KEY='sk-fixture-deepseek', DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
                              GEMINI_API_KEY='fixture-gemini', GEMINI_BASE_URL=model_origin + '/gemini/v1',
                              XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')

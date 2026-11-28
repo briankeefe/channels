@@ -807,11 +807,13 @@ function sizeTopicForms(event) {
   const surface = taskDialog.open ? taskDialog : !topicSettings.hidden && topicSettings;
   if (!surface) return;
   const viewport = window.visualViewport;
+  const topStyle = surface === topicSettings ? document.body.style : surface.style;
+  const topProperty = surface === topicSettings ? '--topic-settings-top' : '--task-top';
   if (viewport?.scale === 1) {
-    surface.style.setProperty('--task-top', `${viewport.offsetTop}px`);
+    topStyle.setProperty(topProperty, `${viewport.offsetTop}px`);
     surface.style.setProperty('--task-height', `${viewport.height}px`);
   } else {
-    surface.style.removeProperty('--task-top');
+    topStyle.removeProperty(topProperty);
     surface.style.removeProperty('--task-height');
   }
   const field = document.activeElement;
@@ -899,7 +901,7 @@ function staleTopicEdit({edit, property}) {
     current.topic[property] !== edit.previous;
 }
 const toastMotion = matchMedia('(prefers-reduced-motion: no-preference)');
-const toastOffset = {opacity: 0, transform: 'translateY(8px)'};
+const toastOffset = {opacity: 0, transform: 'translateY(-8px)'};
 const toastRest = {opacity: 1, transform: 'translateY(0)'};
 let settingsToast;
 function clearSettingsToast(view) {
