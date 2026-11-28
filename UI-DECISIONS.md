@@ -31,6 +31,8 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 
 ## Timeline
 
+- When keyboard focus is on the scrollable transcript, show a short focus line centered below the header, not an outline around the pane. Keep keyboard scrolling and focus indicators on individual messages and controls.
+
 - Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
 - Matrix-derived topics are ordinary editable Wings conversations. Keep their names, pins and bookmarks, but show only native Wings messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Wings does not delete Telegram history or contact Telegram.
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Wings context under the same bookmark; earlier Wings messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
