@@ -17,7 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
 SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
-          'model-families', 'settings-toasts')
+          'model-families', 'settings-toasts', 'reply-attachments')
 
 
 def ports():
@@ -33,6 +33,22 @@ def run_check(hermes, python, suite, device, artifacts):
         profile = home / 'profile'
         generated = profile / 'cache/generated'
         generated.mkdir(parents=True)
+        if suite == 'reply-attachments':
+            import struct
+            import zlib
+
+            def chunk(kind, data):
+                return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+            bands = [bytes.fromhex(color) * 160 for color in ('242b55', '556bd5', '93b3ff', 'f3cc98')]
+            png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 640, 240, 8, 2, 0, 0, 0)) +
+                   chunk(b'IDAT', zlib.compress(b''.join(b'\0' + b''.join(bands[i:] + bands[:i])
+                                                       for i in range(4) for _ in range(60)))) + chunk(b'IEND', b''))
+            for folder in (generated / 'files', profile / 'cache/scratch'):
+                folder.mkdir(parents=True)
+                (folder / 'fixture.png').write_bytes(png)
+            (profile / 'cache/scratch/example-preview.html').write_text('<p>Synthetic preview</p>')
+            (artifacts / 'fixture.png').write_bytes(png)
         proxy_port, stock_port = ports()
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
@@ -108,6 +124,15 @@ def run_check(hermes, python, suite, device, artifacts):
                     reply = 'The original reply finished.'
                 elif 'Late steering guidance' in last_user:
                     reply = 'Stock Hermes ran a follow-up.'
+                elif suite == 'reply-attachments':
+                    scratch = profile / 'cache/scratch'
+                    managed = generated / 'files'
+                    if 'Try a Desktop preview' in last_user:
+                        reply = (f'Desktop preview attempt.\n\n::preview{{file="{scratch}/example-preview.html"}}\n'
+                                 f'MEDIA:{scratch}/fixture.png')
+                    else:
+                        folder = managed if f'MEDIA:{managed}/' in last_user and '::preview' in last_user else scratch
+                        reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'

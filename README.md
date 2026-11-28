@@ -162,6 +162,8 @@ Replies render Markdown, including headings, lists, tables, and code blocks. Raw
 
 Use **Attach files** on phone or desktop to select up to three files. PNG, JPEG, GIF, and WebP use the vision path (5 MiB each). Other files, including videos, use Hermes file attachments (16 MiB each). Hermes tools can access the uploaded video, but Wings doesn't send its frames to the model. You can preview selected images, remove files, and send with or without text. A failed upload leaves the draft intact.
 
+For a PNG generated or exported by Hermes, ask it to copy the real file directly into `$HERMES_HOME/cache/generated/files` and put `MEDIA:/absolute/path/to/cache/generated/files/name.png` on its own line in the final reply. Wings shows the original PNG inline and in **Files**. A path mention, a claim that a file was attached, or a `MEDIA:` line pointing to a scratch file does not deliver it. `::preview{file="…"}` is a Hermes Desktop HTML widget directive, not a Wings attachment; Wings leaves it as text.
+
 ### Appearance and install
 
 Electric blue is the default. In **App settings → Appearance**, choose a fixed theme or turn on **Use system setting** for separate light and dark palettes. System mode starts with Mist and Electric blue. Turning it off restores your fixed theme. Changes apply immediately in this browser.
@@ -242,7 +244,7 @@ Stock reset can retain a logical ID but lose its prior display projection and pi
 
 The proxy uses `/media/{images,videos}/<name>` to construct managed downloads or streams within the stock generated-media tree. It doesn't open local media paths, and it passes video byte ranges through. Wings attaches outputs from the producing turn. A generated image needs a matching successful tool result and a reply `MEDIA:` marker. A successful `video_generate.video` result from the exact turn can supply a video without that marker. These owner-scoped URLs use mutable names, so the original file must remain available.
 
-General reply downloads need a standalone `MEDIA:` line in a completed reply. The file must be directly inside `$HERMES_HOME/cache/generated/files`. The proxy verifies the persisted turn and returns an attachment-only download. It doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
+General reply attachments need a standalone `MEDIA:` line in a completed reply. Exported files must be directly inside `$HERMES_HOME/cache/generated/files`. On text turns, Wings sends that instruction to Hermes through stock model-only prompt text without adding it to the user’s transcript. The proxy verifies the persisted turn and issues a signed URL; stock Hermes still authenticates and validates the file on retrieval. PNGs use the existing inline image viewer, while the URL still serves an attachment-only download. The proxy doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
 
 For image uploads, the proxy checks size, MIME, and magic bytes on same-origin POSTs to `/media/uploads/<submission>/<caption-present>` before forwarding to stock `POST /api/chat/image-upload`. Callers don't supply filenames, paths, or profile selectors. It streams other files from `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`, signs the staging descriptor for the submission, and redeems it with stock `file.attach` after checking the topic's current binding. Hermes authenticates all uploads and stores the staged bytes.
 
@@ -268,6 +270,7 @@ python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipt
 Use the stock revision pinned in `e2e/run.py`. If Chromium can't start because of missing system libraries, install the ones reported by Playwright. Use `--suite model-families` (or another suite below) and `--device phone|desktop` to limit the run.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
+- [Reply attachments](e2e/reply-attachments.browser.mjs): exported PNG delivery through an authenticated stock receipt, full-resolution bytes, preview, reload and Files Jump; scratch paths and Desktop preview directives stay inert.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Wings retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
