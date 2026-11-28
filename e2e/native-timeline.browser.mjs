@@ -106,7 +106,24 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(await message.evaluate(el => el.matches(':focus-visible')), true);
   assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
   assert.equal(await message.evaluate(el => getComputedStyle(el).boxShadow), 'none', 'Focus does not underline the input');
+  for (const key of ['a', 'b', 'Backspace', 'Backspace']) {
+    await message.press(key);
+    assert.equal(await send.isEnabled(), Boolean(await message.inputValue()));
+    assert.equal(await send.locator('.send-arrow').isVisible(), true, 'Draft edits keep the Send arrow');
+    assert.equal(await send.locator('.send-spinner').isVisible(), false, 'Draft edits do not show sending progress');
+  }
   await screenshot('empty-conversation-focused');
+  const chooser = page.waitForEvent('filechooser');
+  await attach.click();
+  await (await chooser).setFiles({
+    name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent attachment'),
+  });
+  assert.equal(await send.isEnabled(), true, 'An attachment-only draft can be sent');
+  assert.equal(await send.locator('.send-arrow').isVisible(), true);
+  assert.equal(await send.locator('.send-spinner').isVisible(), false, 'Staging an attachment is not sending');
+  await button(page, 'Remove draft.txt').click();
+  assert.equal(await send.isEnabled(), false);
+  await message.focus();
   await page.emulateMedia({forcedColors: 'active'});
   assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
   await page.emulateMedia({forcedColors: null});
