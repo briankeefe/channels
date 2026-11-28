@@ -341,7 +341,7 @@ export class HermesClient {
     if (!topic) this.#topics.set(id, topic = {target: id, root, admissions: new Map(), tools: new Map()});
     if (topic.root !== root) throw new Error('Unexpected topic for execution binding.');
     if (topic.mount?.link === link) return topic.mount.done;
-    const mount = {link, events: []};
+    const mount = {link, events: [], subscription: Symbol()};
     topic.mount = mount;
     mount.done = this.#restore(link, id, topic, mount).catch(error => {
       if (topic.mount === mount) topic.mount = undefined;
@@ -480,7 +480,7 @@ export class HermesClient {
       if (segment !== segments[0]) messages.push({role: 'separator', id: `fresh:${segment}`, content: 'Fresh context'});
       for (const message of await this.#messages(link, active, segment)) messages.push(message);
     }
-    return {messages, busy: active.busy, fence: target,
+    return {messages, busy: active.busy, fence: target, subscription: active.mount?.subscription,
       runningGeneration: active.running && Number.isSafeInteger(active.generation) ? active.generation : null};
   }
 

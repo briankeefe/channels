@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import {button, draft, eventually, origin, run, status} from './browser.mjs';
+import {button, draft, eventually, origin, run, status, trackMessageArrivals} from './browser.mjs';
 
 await run('native-timeline', async ({context, page, screenshot}) => {
   const desktop = process.argv[2] === 'desktop';
+  const arrivals = await trackMessageArrivals(page);
   let continued = false;
+  const first = '**Timeline first turn**' + '\nReading position fixture.'.repeat(55);
+  let omitOlder = false;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
     browser.onMessage(raw => {
@@ -12,6 +15,12 @@ await run('native-timeline', async ({context, page, screenshot}) => {
       // Exercise the real stock cursor without generating 100 messages.
       continued ||= Boolean(frame.params.cursor);
       stock.send(JSON.stringify({...frame, params: {...frame.params, limit: 1}}));
+    });
+    stock.onMessage(raw => {
+      const frame = JSON.parse(raw);
+      if (!omitOlder || !Array.isArray(frame.result?.rows)) return browser.send(raw);
+      frame.result.rows = frame.result.rows.filter(row => row.text !== first);
+      browser.send(JSON.stringify(frame));
     });
   });
   await page.goto(`${origin}/#/topics`);
@@ -109,9 +118,17 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await cdp.detach();
   }
 
-  const first = '**Timeline first turn**';
+  await page.evaluate(() => { window.captureArrival = true; });
   await draft(page).fill(first);
   await send.click();
+  const pending = page.getByRole('article', {name: 'Unconfirmed user message', exact: true});
+  await pending.waitFor();
+  const outgoing = await pending.elementHandle();
+  assert.deepEqual(await arrivals(), ['user'], 'Send animates before the model is released');
+  assert.equal(await assistant.count(), 0);
+  assert.equal(await pending.textContent(), first, 'No delivery label is painted in the bubble');
+  await screenshot('outgoing-pending');
+  await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
   await dots.waitFor({state: 'visible'});
   assert.equal(await dots.locator('span').count(), 3);
   assert.equal(await button(page, 'Steer').isVisible(), true);
@@ -126,6 +143,16 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await assistant.locator('strong').filter({hasText: /^Fixture reply$/}).waitFor();
   await assistant.getByRole('listitem').filter({hasText: /^Verified list item$/}).waitFor();
   await status(page, 'Ready');
+  assert.equal(await pending.count(), 0);
+  assert.ok(await user.evaluate((row, previous) => row === previous, outgoing), 'The exact echo settles the existing bubble');
+  assert.deepEqual(await arrivals(), ['user', 'assistant']);
+  assert.ok(await feed.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight <= 1),
+    'The latest messages stay in view at the bottom');
+  await screenshot('incoming-reply');
+  await page.locator('#thread').evaluate(thread => {
+    for (const animation of thread.getAnimations({subtree: true})) animation.finish();
+    window.captureArrival = false;
+  });
   assert.equal(await user.textContent(), first, 'User Markdown must remain literal');
   assert.equal(await draft(page).inputValue(), '');
   assert.equal(await dots.isVisible(), false);
@@ -163,20 +190,34 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await status(page, 'Ready');
   assert.equal(page.url(), bookmark);
   assert.equal(await user.textContent(), first);
-  const second = 'Timeline second turn';
-  await draft(page).fill(`${second}\n${'A line of scrollable history.\n'.repeat(28).trimEnd()}`);
+  assert.deepEqual(await arrivals(), ['user', 'assistant'], 'Start fresh does not replay motion');
+  await feed.evaluate(el => { el.scrollTop = 80; });
+  const readingPosition = await feed.evaluate(el => el.scrollTop);
+  assert.equal(readingPosition, 80, 'The fixture has enough history to scroll back');
+  await draft(page).fill('Timeline second turn');
   await draft(page).press('Enter');
   await eventually(async () => await assistant.count() === 2, 'new context received a separate assistant reply');
   await status(page, 'Ready');
+  assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant']);
+  assert.equal(await feed.evaluate(el => el.scrollTop), readingPosition, 'Arrivals must not jump a reader to the bottom');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await draft(page).fill('Timeline reduced-motion turn');
+  await draft(page).press('Enter');
+  await eventually(async () => await assistant.count() === 3, 'reduced motion preserves both messages');
+  await status(page, 'Ready');
   const rows = await page.getByRole('region', {name: 'Message history'}).locator('article, [role="separator"]').allTextContents();
   assert.deepEqual(rows.map(row => row.trim().split('\n')[0]),
-    [first, 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply']);
+    [first.split('\n')[0], 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply',
+      'Timeline reduced-motion turn', 'Fixture reply']);
+  assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant'], 'Reduced motion skips both arrivals');
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   const header = page.locator(desktop ? '.chat-head' : '#topic-header');
   const initialHeader = await header.boundingBox();
   assert.equal(initialHeader.y, 0);
   const scrollTop = () => feed.evaluate(node => node.scrollTop);
+  await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const bottom = await scrollTop();
-  assert.ok(bottom > 0, 'Opening the latest turn follows the bottom of the transcript');
+  assert.ok(bottom > 0, 'The transcript has room to scroll');
   await feed.focus();
   await page.keyboard.press('PageUp');
   await eventually(async () => await scrollTop() < bottom, 'PageUp scrolls the transcript');
@@ -202,10 +243,17 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(await scrollTop(), 0, 'Switching topics restores the earlier transcript position');
     await screenshot('switched-topic');
   }
+  omitOlder = true;
   await page.reload();
   await separator.waitFor();
   await status(page, 'Ready');
   assert.equal(await user.count(), 2);
+  assert.deepEqual(await arrivals(), [], 'Initial history stays still');
+  omitOlder = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await eventually(async () => await user.count() === 3, 'An older stock page restores the omitted row');
+  await status(page, 'Ready');
+  assert.deepEqual(await arrivals(), [], 'An older page inserted into live history stays still');
   await button(page, 'Search').click();
   const searchHeader = await page.locator('#workspace .work-head').boundingBox();
   assert.equal(searchHeader.y, 0);
@@ -216,5 +264,6 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await page.getByRole('button', {name: /Timeline first turn/}).click();
   await eventually(() => user.first().evaluate(row => row === document.activeElement), 'Search jumps to and focuses the old message');
   await screenshot('preserved-history');
-  return {bookmark: new URL(bookmark).hash, transcriptCursor: continued, rowsAfterFreshContext: rows.length};
+  return {bookmark: new URL(bookmark).hash, transcriptCursor: continued, rowsAfterFreshContext: rows.length,
+    animated: ['user', 'assistant'], readingPosition, reducedMotion: 'no arrivals', reloadMotion: 'no arrivals'};
 });
