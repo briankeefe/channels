@@ -53,12 +53,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 
 - [ ] Offer a flat, monochrome emoji option. [#10](https://github.com/briankeefe/channels/pull/10) implements color emoji only.
 
-### Deferred
-
-- [ ] Explore drag gestures to pin or discard topics, with animations. No pin swipe or discard gesture. Keep Pin/Unpin in the conversation’s **Topic actions** menu; the per-row menu in [draft #27](https://github.com/briankeefe/channels/pull/27) was closed without merging.
-- [ ] Consider a splash screen. Leave the installed PWA launch as-is: no manifest changes or second splash. Revisit only with a real-device recording of a repeatable startup gap.
-
 ### Explore
 
-- [ ] Explore long-pressing a topic to speak to its agent.
+- [ ] Verify that built-in keyboard dictation produces an editable draft in the open topic without sending it. Consider a discoverability hint only if device testing warrants it.
 - [ ] Explore letting agents create topics.
