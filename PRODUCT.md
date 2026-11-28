@@ -55,5 +55,4 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 
 ### Explore
 
-- [ ] Verify that built-in keyboard dictation produces an editable draft in the open topic without sending it. Consider a discoverability hint only if device testing warrants it.
 - [ ] Explore letting agents create topics.
