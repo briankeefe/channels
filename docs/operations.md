@@ -1,0 +1,71 @@
+# Wings operations
+
+## Backups and upgrades
+
+Keep `links.sqlite` and its private state directory paired with exactly one stock Hermes profile and Webapp. Back them up together. The registry stores the image signing key, topic metadata, and session bindings. Replacing a used registry with an empty one loses the bookmarks and bindings.
+
+The registry upgrade preserves Matrix topics, app-created topics, and roots explicitly rotated through the registry. Standalone stock sessions from the old picker are neither adopted nor deleted. An older single-session UI cannot reconstruct linked topics; rolling back code alone won't show new topics or metadata changes. No historical Channels chat-store import is needed. The Node release (`298cc02`) uses a different architecture.
+
+## Deploy verified `main` to private Poseidon
+
+After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
+
+```sh
+python3 -B deploy_poseidon.py <verified-main-sha>
+```
+
+Pass the full 40-character SHA. The command fetches GitHub `main`, checks first-parent membership, and runs the Python and Node regression checks from the exact Git archive. It refuses downgrades, unexpected live mounts or configuration, and live files that differ from their labeled Git release. A squash-merged live release is eligible only if its identical Git tree appears in the candidate's first-parent history. Reconcile live-only changes in `main` before proceeding.
+
+Under Poseidon's `.release.lock`, the command verifies the staged bytes and saves the current systemd drop-in and a checked SQLite online backup in a private `ROLLBACK_DIR`. It changes only the read-only `/app` mount. It then verifies the running release, unchanged Docker runtime and private Tailscale route, signed-out auth and denied filesystem access, and exact bytes at canonical HTTPS asset URLs. Success reports `LIVE_SHA`. If activation or a health check fails, the command restores and verifies the preceding app release, reports its SHA, and exits nonzero.
+
+This is an app-only rollout. Do not use it to change the host unit, Hermes, routing, or push credentials, or for a registry migration that the preceding app cannot read. Rollback never restores SQLite or discards newer writes. If recovery cannot be verified or the connection drops, inspect the actual `/app` mount and service before retrying. For manual recovery, take the same rollout lock, restore the saved drop-in from `ROLLBACK_DIR` atomically, reload systemd, restart `channels-tailnet-8451.service`, and verify the previous mount, sign-in gate, and served assets. Keep the SQLite backup for separate, explicit data recovery.
+
+Run `python3 -B -m unittest test_deploy_poseidon` for the disposable release fixtures. They do not contact Poseidon.
+
+## Topics seeded from The Matrix
+
+`--matrix-index /matrix/index.json` enables metadata import from the initiating forum configured in [`matrix_projection.py`](../matrix_projection.py). An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The publisher skips missing, ambiguous, and per-user routes. It publishes the canonical chat ID, thread ID, and label, with no Telegram session IDs or messages.
+
+Wings identifies imported topics by `(chat_id, thread_id)`. Refreshing the source doesn't duplicate topics, overwrite custom names, or remove linked conversations that are no longer eligible. Each seeded topic has its own native Wings conversation; Wings doesn't contact Telegram or serve its history.
+
+`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and approved fallback samples. The private service refreshes metadata every minute. A source outage pauses new imports without hiding existing topics.
+
+## Web Push
+
+Run the private Matrix publisher with the current `matrix_projection.py`. Install `pywebpush==2.2.0` in the proxy Python environment and start Wings with `--push-config /private/push.json` alongside `--matrix-index`. The JSON file contains `private_key` (a persistent URL-safe unpadded P-256 private scalar) and `subject` (your contact as a `mailto:` URI). Keep the file private and back up the key. Changing it requires devices to subscribe again.
+
+In App settings > Notifications, enable Scheduled results or New replies separately on each device. The sender checks exact Wings bindings, contacts only allowlisted browser push providers, skips activity from before opt-in, and expires events after 15 minutes. The publisher and sender poll independently, so delivery can lag or miss events. Web Push does not change Hermes scheduling or Telegram delivery. A job configured with `deliver: origin` keeps its original destination after Start fresh.
+
+Push needs a secure browser context. Use [Tailscale HTTPS](../README.md#private-access-over-tailscale) on remote devices. On iOS/iPadOS 16.4+, use Safari's Add to Home Screen and launch from that icon. Enable Badges in system notification settings to show the total unread count. The browser and OS decide when to deliver alerts. Where supported, Mark as read only clears the count if the alert matches the latest unread event; dismissing the alert does not clear it.
+
+From the repository root, run `python -m unittest test_channels_push` in the proxy environment and `node --test push-worker.test.mjs`. Check notification buttons and Home Screen badges on physical Android and iOS devices.
+
+## Provider coverage and limits
+
+Wings queries stock `model.options` with `explicit_only: true`. It shows families from authenticated native provider rows and picks the first matching model Hermes doesn't mark unavailable. A listed model can still fail because of account access, quota, or network errors. Wings sends `prompt.submit.model_override` for the turn without changing the profile default.
+
+Codex and Claude thinking levels need the matching stock Python environment. Google AI Studio (Gemini), DeepSeek, and xAI API (Grok) use the thinking policy already in Hermes. The stock catalog doesn't report reliable individual thinking levels for those routes. The Wings picker doesn't expose xAI OAuth or Vertex AI. Direct OpenAI API and Codex are separate providers. Aggregators and custom endpoints have no standard family mapping. Set those as the profile default in Hermes.
+
+## Topic and attachment limits
+
+Start fresh preserves the topic's bookmark, instructions, and model settings. Previous turns stay visible while Hermes retains them, and they don't go to the new session. The Hermes profile, memory, skills, tools, and filesystem are still shared. Wings includes topic instructions as plain text in each subsequent message to Hermes, including in history; clear the field to stop sending them. An operator who deletes a transcript or media file in Hermes also removes it from Wings.
+
+A message can carry up to three attachments. PNG, JPEG, GIF, and WebP use the vision path (5 MiB per file); other files use Hermes file attachments (16 MiB per file). Hermes tools can access uploaded video, but Wings doesn't send its frames to the model.
+
+## What crosses the proxy
+
+The proxy serves an allowlist of static assets. The HTML shell contains no session data. Stock login, logout, identity, and ticket routes pass through with the browser's cookies; the proxy forwards neither `Authorization` nor `X-Hermes-Session-Token`. It doesn't exchange native tokens, expose launch links, or accept a browser-selected backend or profile.
+
+Each `/api/ws` connection uses a new stock ticket. Hermes authorizes local session, transcript, receipt, and admission operations. The browser can't choose a Telegram chat, thread, or arbitrary Hermes session. Access is scoped to the signed-in Hermes operator.
+
+### Session rotation and media
+
+Stock reset can retain a logical ID but lose its prior display projection and pin. Compression continues the same conversation. Wings uses an idempotent stock request, verifies the new GUI session is empty, then appends its binding in a SQLite transaction. The immutable current binding ID identifies a generation. Admission, interrupt, and rotation check the binding under the same lock.
+
+The proxy uses `/media/{images,videos}/<name>` to construct managed downloads or streams within the stock generated-media tree. It doesn't open local media paths, and it passes video byte ranges through. A generated image needs a matching successful tool result and a reply `MEDIA:` marker. A successful `video_generate.video` result from the exact turn can supply a video without that marker. These owner-scoped URLs use mutable names, so the original file must remain available.
+
+General reply downloads need a standalone `MEDIA:` line in a completed reply. The file must be directly inside `$HERMES_HOME/cache/generated/files`. The proxy verifies the persisted turn and returns an attachment-only download. It doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
+
+For image uploads, the proxy checks size, MIME, and magic bytes on same-origin POSTs to `/media/uploads/<submission>/<caption-present>` before forwarding to stock `POST /api/chat/image-upload`. Callers don't supply filenames, paths, or profile selectors. The proxy streams other files from `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`, signs the staging descriptor for the submission, and redeems it with stock `file.attach` after checking the topic's current binding. Hermes authenticates uploads and stores the staged bytes.
+
+Wings recognizes only its own signed image names on stock user rows. The names bind the stock submission ID and content digest. `/media/inputs/…` maps those names into `cache/documents/native-inputs` and reads them through authenticated stock `/api/media`. The proxy verifies the MIME and exact hash before returning bytes. It exposes no generic stock upload or media route. Legacy files outside the stock media roots and arbitrary assistant path mentions don't become attachments.
