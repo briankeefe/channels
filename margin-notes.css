@@ -202,11 +202,7 @@
     width:auto;margin:0;padding-inline:var(--navigation-inline-start) var(--navigation-inline-end);
   }
   #app .chat-head>div{display:flex;align-items:center;min-width:0;gap:8px}
-  #app .chat-head .kicker{
-    display:flex;flex:none;align-items:center;gap:6px;font:700 .6875rem/1.5 var(--sans);letter-spacing:.1em;text-transform:uppercase;
-  }
-  #app .chat-head .kicker::after{content:'›';color:var(--accent)}
-  #app .chat-head #heading-emoji{color:var(--accent);font-size:.875rem}
+  #app .chat-head #heading-emoji{flex:none;color:var(--accent);font:700 .875rem/1.5 var(--sans)}
   #app .chat-head #title{
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 1px 0;
     font:500 1.75rem/1.1 var(--serif);letter-spacing:-.025em;
