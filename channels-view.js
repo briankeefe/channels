@@ -442,8 +442,8 @@ export function clearView() {
 }
 
 function animateArrival(element, sent = false) {
-  element.animate({opacity: [sent ? 0.55 : 0.2, 1], translate: [sent ? '10px 6px' : '0 10px', 'none']}, {
-    duration: sent ? 240 : 300,
+  element.animate({opacity: [sent ? 0.55 : 0.25, 1], translate: [sent ? '0 12px' : '0 8px', 'none']}, {
+    duration: sent ? 220 : 270,
     easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
   }).id = 'message-arrival';
 }
@@ -474,7 +474,6 @@ export function renderMessages(messages, live, pending, animatePending = false) 
         element = pendingRow.element;
         element.dataset.id = id;
         element.setAttribute('aria-label', 'User');
-        element.querySelector('.pending-label').remove();
       } else {
         element = messageRow(message, id);
       }
@@ -493,8 +492,7 @@ export function renderMessages(messages, live, pending, animatePending = false) 
     changed = true;
     if (pending) {
       const element = messageRow(pending, `pending:${pending.submissionId}`);
-      element.setAttribute('aria-label', 'Pending user message');
-      element.append(node('span', 'pending-label', 'Pending'));
+      element.setAttribute('aria-label', 'Unconfirmed user message');
       pendingRow = {message: pending, element};
     }
   }

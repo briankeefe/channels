@@ -41,11 +41,12 @@ await run('native-timeline', async ({page, screenshot}) => {
   await page.evaluate(() => { window.captureArrival = true; });
   await draft(page).fill(first);
   await send.click();
-  const pending = page.getByRole('article', {name: 'Pending user message', exact: true});
+  const pending = page.getByRole('article', {name: 'Unconfirmed user message', exact: true});
   await pending.waitFor();
   const outgoing = await pending.elementHandle();
   assert.deepEqual(await arrivals(), ['user'], 'Send animates before the model is released');
   assert.equal(await assistant.count(), 0);
+  assert.equal(await pending.textContent(), first, 'No delivery label is painted in the bubble');
   await screenshot('outgoing-pending');
   await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
   await dots.waitFor({state: 'visible'});

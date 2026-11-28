@@ -147,10 +147,13 @@ function controls() {
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
   const images = composition?.images ?? [];
   const steering = Number.isSafeInteger(topic?.snapshot?.runningGeneration);
+  const sending = op === 'send' || (ready && awaitingHistory && !busy && !topic.readFailed);
   send.dataset.action = steering ? 'steer' : 'send';
-  send.setAttribute('aria-label', steering ? 'Steer' : 'Send');
-  send.title = steering ? 'Steer this reply. Late guidance can start a follow-up.' : 'Send';
-  if (steering) send.setAttribute('aria-describedby', 'steer-hint');
+  send.toggleAttribute('data-sending', sending);
+  const sendLabel = sending ? 'Sending message' : steering ? 'Steer' : 'Send';
+  send.setAttribute('aria-label', sendLabel);
+  send.title = !sending && steering ? 'Steer this reply. Late guidance can start a follow-up.' : sendLabel;
+  if (!sending && steering) send.setAttribute('aria-describedby', 'steer-hint');
   else send.removeAttribute('aria-describedby');
   send.disabled = !confirmed || !composition || staleDraft || (steering
     ? pendingStop || (unresolved && !delivery.admitted) || !draft.value.trim() || images.length > 0

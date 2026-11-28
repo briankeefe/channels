@@ -109,7 +109,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   const resume = button(page, 'Resume sending');
   const notice = page.locator('#notice');
   const user = page.getByRole('article', {name: 'User', exact: true});
-  const pending = page.getByRole('article', {name: 'Pending user message', exact: true});
+  const pending = page.getByRole('article', {name: 'Unconfirmed user message', exact: true});
 
   async function submit(title, text, dropAck = false) {
     fault = {mode: 'hide', dropAck, filtered: 0};
@@ -201,8 +201,21 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   await draft(page).fill('Keep this unsent draft');
   await send.click();
   await pending.waitFor();
+  const sending = button(page, 'Sending message');
+  const spinner = sending.locator('.send-spinner');
+  await spinner.waitFor();
+  assert.equal(await sending.isEnabled(), false);
+  assert.equal(await sending.locator('.send-arrow').isVisible(), false);
+  assert.equal(await spinner.evaluate(icon => icon.getAnimations().length), 1);
+  await screenshot('sending-spinner');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  await eventually(() => spinner.evaluate(icon => icon.getAnimations().length === 0), 'Reduced motion keeps the spinner still');
+  assert.equal(await spinner.isVisible(), true);
   (await rejected)();
   await pending.waitFor({state: 'detached'});
+  await send.waitFor();
+  assert.equal(await send.locator('.send-arrow').isVisible(), true);
+  assert.equal(await send.locator('.send-spinner').isVisible(), false);
   assert.equal(await draft(page).inputValue(), 'Keep this unsent draft');
   assert.match(await notice.textContent(), /Not sent/);
   assert.equal(await user.count(), 0);
