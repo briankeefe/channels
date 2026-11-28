@@ -37,6 +37,7 @@ const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-
 const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
+const pendingMessages = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
@@ -64,6 +65,7 @@ function marker(id) {
   return deliveryMarkers.get(id);
 }
 function markDelivery(id, submissionId, admitted = false) {
+  if (!submissionId) pendingMessages.delete(id);
   deliveryMarkers.set(id, submissionId ? {submissionId, admitted, checks: 0} : undefined);
   try {
     if (submissionId) sessionStorage.setItem(`channels.webapp.delivery:${id}`, admitted ? `accepted:${submissionId}` : submissionId);
@@ -411,7 +413,7 @@ async function readCurrent(owner) {
         if (target.fresh) reconcileDelivery(owner, target);
         // A new connection or a replay-gap remount catches up history without motion.
         renderMessages(snapshot.messages, target.liveHistory &&
-          (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription));
+          (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription), pendingMessages.get(target.id));
         target.liveHistory = true;
         if (target.fresh && target.scheduled !== undefined) {
           revealScheduled(snapshot.messages, target.scheduled);
@@ -491,6 +493,7 @@ function clearAccount() {
   client?.close();
   client = null;
   deliveryMarkers.clear();
+  pendingMessages.clear();
   current = null;
   account = null;
   registryKnown = false;
@@ -1016,10 +1019,15 @@ async function chatAction(action) {
   try {
     if (submissionId) {
       composition.submissionId = submissionId;
-      const admitted = await owner.client.send(id, composition.value.trim(), submissionId, composition.fence, composition.images,
+      const message = {role: 'user', submissionId, text: composition.value.trim(), files: [],
+        fileNames: composition.images.map(({file}) => file.name)};
+      pendingMessages.set(id, message);
+      renderMessages(snapshot.messages, false, message, true);
+      const admitted = await owner.client.send(id, message.text, submissionId, composition.fence, composition.images,
         () => { if (account === actor) markDelivery(id, submissionId); });
       if (account === actor) {
         if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
+        if (!admitted && current?.id === id) renderMessages(current.snapshot.messages, false);
         if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
@@ -1035,6 +1043,7 @@ async function chatAction(action) {
   } catch (error) {
     if (submissionId && error?.notSubmitted === true && account === actor) {
       markDelivery(id, null);
+      if (current?.id === id) renderMessages(current.snapshot.messages, false);
       notices.set(key, error.modelNotice ?? error.imageNotice ??
         'Not sent. Your draft is intact. Check the current conversation before trying again.');
     } else if (action === 'steer' && account === actor) {
@@ -1105,6 +1114,7 @@ review.onclick = () => {
 $('#resume-sending').onclick = () => {
   if (!current || $('#resume-sending').hidden) return;
   markDelivery(current.id, null);
+  renderMessages(current.snapshot.messages, false);
   controls();
   draft.focus();
 };

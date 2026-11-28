@@ -58,12 +58,20 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   const arrivals = await trackMessageArrivals(page);
   const attempts = [];
   let fault;
+  let refuse;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
     const pending = new Map();
     browser.onMessage(raw => {
       const frame = JSON.parse(raw);
       if (frame.method === 'prompt.submit') {
+        if (refuse) {
+          const respond = refuse;
+          refuse = null;
+          respond(() => browser.send(JSON.stringify({jsonrpc: '2.0', id: frame.id,
+            error: {code: -32000, message: 'Fixture refusal', data: {reason: 'topic_model_unavailable'}}})));
+          return;
+        }
         const attempt = {params: frame.params, fault};
         attempts.push(attempt);
         pending.set(frame.id, attempt);
@@ -101,6 +109,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   const resume = button(page, 'Resume sending');
   const notice = page.locator('#notice');
   const user = page.getByRole('article', {name: 'User', exact: true});
+  const pending = page.getByRole('article', {name: 'Pending user message', exact: true});
 
   async function submit(title, text, dropAck = false) {
     fault = {mode: 'hide', dropAck, filtered: 0};
@@ -138,6 +147,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await notice.textContent(), '');
   assert.equal(await resume.isVisible(), false);
   assert.equal(await user.count(), 0);
+  assert.match(await pending.textContent(), /Accepted turn with delayed history/);
   await resume.waitFor();
   const delayedProof = await evidence(delayed);
   await reconnect();
@@ -147,6 +157,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   fault.mode = 'decoy';
   await reconnect();
   await user.getByText(delayed.params.text, {exact: true}).waitFor();
+  assert.equal(await pending.count(), 1, 'Same text with a different submission ID cannot settle the bubble');
   await resume.waitFor();
   assert.match(await notice.textContent(), /Hermes accepted the message, but it isn’t in history/);
   await draft(page).fill('Do not replay this next draft');
@@ -155,6 +166,8 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   fault.mode = 'pass';
   await reconnect();
   await resume.waitFor({state: 'hidden'});
+  assert.equal(await pending.count(), 0);
+  assert.equal(await user.count(), 1);
   assert.equal(await notice.textContent(), '');
   assert.equal(await draft(page).inputValue(), 'Do not replay this next draft');
   assert.equal(await send.isEnabled(), true);
@@ -168,8 +181,10 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await send.isEnabled(), false);
   const uncertainProof = await evidence(uncertain);
   await screenshot('unconfirmed');
+  assert.equal(await pending.count(), 1);
   await resume.click();
   assert.equal(await resume.isVisible(), false);
+  assert.equal(await pending.count(), 0);
   // The first send initialized a new binding. The retained draft still
   // belongs to the prior empty fence and needs a separate context review.
   assert.match(await notice.textContent(), /This draft was written in an earlier context/);
@@ -179,5 +194,17 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await draft(page).inputValue(), uncertain.params.text);
   assert.equal(await send.isEnabled(), true);
   assert.equal(attempts.length, 2, 'Reconnect and Resume sending must not submit either prompt again');
+
+  fault.mode = 'pass';
+  await createTopic(page, 'Definite non-submission');
+  const rejected = new Promise(resolve => { refuse = resolve; });
+  await draft(page).fill('Keep this unsent draft');
+  await send.click();
+  await pending.waitFor();
+  (await rejected)();
+  await pending.waitFor({state: 'detached'});
+  assert.equal(await draft(page).inputValue(), 'Keep this unsent draft');
+  assert.match(await notice.textContent(), /Not sent/);
+  assert.equal(await user.count(), 0);
   return {delayed: delayedProof, uncertain: uncertainProof, submittedFrames: attempts.length};
 });

@@ -41,6 +41,13 @@ await run('native-timeline', async ({page, screenshot}) => {
   await page.evaluate(() => { window.captureArrival = true; });
   await draft(page).fill(first);
   await send.click();
+  const pending = page.getByRole('article', {name: 'Pending user message', exact: true});
+  await pending.waitFor();
+  const outgoing = await pending.elementHandle();
+  assert.deepEqual(await arrivals(), ['user'], 'Send animates before the model is released');
+  assert.equal(await assistant.count(), 0);
+  await screenshot('outgoing-pending');
+  await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
   await dots.waitFor({state: 'visible'});
   assert.equal(await dots.locator('span').count(), 3);
   assert.equal(await button(page, 'Steer').isVisible(), true);
@@ -54,11 +61,13 @@ await run('native-timeline', async ({page, screenshot}) => {
   await assistant.locator('strong').filter({hasText: /^Fixture reply$/}).waitFor();
   await assistant.getByRole('listitem').filter({hasText: /^Verified list item$/}).waitFor();
   await status(page, 'Ready');
+  assert.equal(await pending.count(), 0);
+  assert.ok(await user.evaluate((row, previous) => row === previous, outgoing), 'The exact echo settles the existing bubble');
   assert.deepEqual(await arrivals(), ['user', 'assistant']);
   const feed = page.locator('#feed');
   assert.ok(await feed.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight <= 1),
     'The latest messages stay in view at the bottom');
-  await screenshot('message-arrivals');
+  await screenshot('incoming-reply');
   await page.locator('#thread').evaluate(thread => {
     for (const animation of thread.getAnimations({subtree: true})) animation.finish();
     window.captureArrival = false;

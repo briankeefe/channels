@@ -16,6 +16,7 @@ reducedMotion.addEventListener('change', () => {
 const positions = new Map();
 let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
 let stopBottom, newestRow = 0;
+let pendingRow;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -428,6 +429,7 @@ export function setViewedTopic(id) {
   topic = id;
   loaded = false;
   newestRow = 0;
+  pendingRow = undefined;
   restoreScroll = true;
   query = '';
   keyword.value = '';
@@ -439,8 +441,16 @@ export function clearView() {
   positions.clear();
 }
 
-export function renderMessages(messages, live) {
-  const animate = live && loaded && !reducedMotion.matches && !document.hidden && !conversation.hidden;
+function animateArrival(element, sent = false) {
+  element.animate({opacity: [sent ? 0.55 : 0.2, 1], translate: [sent ? '10px 6px' : '0 10px', 'none']}, {
+    duration: sent ? 240 : 300,
+    easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+  }).id = 'message-arrival';
+}
+
+export function renderMessages(messages, live, pending, animatePending = false) {
+  const motion = loaded && !reducedMotion.matches && !document.hidden && !conversation.hidden;
+  const animate = live && motion;
   // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
   const previousNewest = newestRow;
   const arrivals = animate ? [] : null;
@@ -453,13 +463,22 @@ export function renderMessages(messages, live) {
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
+    if (pending && message.role === 'user' && message.submissionId === pending.submissionId) pending = undefined;
+    const echo = pendingRow && message.role === 'user' && message.submissionId === pendingRow.message.submissionId;
     if (typeof message.id === 'number') newestRow = Math.max(newestRow, message.id);
     if (old && sameMessage(old.message, message)) {
       next.set(id, old);
     } else {
-      const element = messageRow(message, id);
-      if (arrivals && !old && typeof message.id === 'number' && message.id > previousNewest &&
-          (message.role === 'user' || message.role === 'assistant')) arrivals.push(element);
+      let element;
+      if (echo && sameMessage(pendingRow.message, message)) {
+        element = pendingRow.element;
+        element.dataset.id = id;
+        element.setAttribute('aria-label', 'User');
+        element.querySelector('.pending-label').remove();
+      } else {
+        element = messageRow(message, id);
+      }
+      if (arrivals && !old && message.role === 'assistant' && message.id > previousNewest) arrivals.push(element);
       if (old && match === old.element) {
         match = element;
         match.classList.add('matched');
@@ -469,23 +488,27 @@ export function renderMessages(messages, live) {
       changed = true;
     }
   }
+  if (pendingRow?.message !== pending) {
+    pendingRow = undefined;
+    changed = true;
+    if (pending) {
+      const element = messageRow(pending, `pending:${pending.submissionId}`);
+      element.setAttribute('aria-label', 'Pending user message');
+      element.append(node('span', 'pending-label', 'Pending'));
+      pendingRow = {message: pending, element};
+    }
+  }
   if (changed) {
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
-    placeChildren(thread, rows.size ? [...rows.values()].map(row => row.element) :
-      [node('p', 'empty', 'No Channels messages yet. Start the conversation below.')]);
+    const children = [...rows.values()].map(row => row.element);
+    if (pendingRow) children.push(pendingRow.element);
+    placeChildren(thread, children.length ? children : [node('p', 'empty', 'No Channels messages yet. Start the conversation below.')]);
     if (page === 'files') renderFiles();
   }
   loaded = true;
   restorePosition();
   if (follow && changed) feed.scrollTop = feed.scrollHeight;
-  if (arrivals) {
-    for (const element of arrivals) {
-      const sent = element.classList.contains('yours');
-      element.animate(sent ? {opacity: [0.65, 1], translate: ['0 4px', 'none']} : {opacity: [0.65, 1]}, {
-        duration: sent ? 160 : 200,
-        easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
-      }).id = 'message-arrival';
-    }
-  }
+  if (motion && animatePending && pendingRow) animateArrival(pendingRow.element, true);
+  if (arrivals) for (const element of arrivals) animateArrival(element);
 }
