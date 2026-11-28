@@ -42,12 +42,13 @@ await run('active-steering', async ({page, screenshot}) => {
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await steer.isVisible(), false);
   const live = page.locator('.tool-live');
+  const dots = page.locator('#typing-indicator');
   assert.equal(await live.count(), 0);
   await message.fill('Steering tool turn');
   await send.click();
   await status(page, 'Receiving reply');
-  await live.waitFor();
-  assert.equal(await live.innerText(), '', 'Only the indicator is visible before the first call');
+  await dots.waitFor();
+  assert.equal(await live.count(), 0, 'No timeline activity appears before the first call');
   assert.deepEqual(await steer.boundingBox(), target, 'Steer reuses the Send button position and size');
   assert.equal(await send.count(), 0);
   assert.equal(await page.locator('#composer button[type=submit]').count(), 1);
@@ -90,6 +91,7 @@ await run('active-steering', async ({page, screenshot}) => {
   assert.deepEqual([dot.width, dot.height, dot.animation], ['6px', '6px', 'none']);
   assert.equal(await page.getByRole('status').filter({hasText: /^Running a command…$/}).count(), 1);
   assert.equal(await live.getAttribute('aria-hidden'), 'true', 'The visible label does not announce separately');
+  assert.equal(await dots.isVisible(), false, 'Tool activity replaces the typing dots');
   await page.emulateMedia({reducedMotion: 'reduce'});
   assert.deepEqual(await indicator(), dot, 'Reduced motion preserves the steady dot');
   await page.emulateMedia({reducedMotion: 'no-preference'});
@@ -106,6 +108,7 @@ await run('active-steering', async ({page, screenshot}) => {
   await assistant.getByText('Guidance reached the current turn.').waitFor();
   await status(page, 'Ready');
   assert.equal(await live.count(), 0);
+  assert.equal(await dots.isVisible(), false);
   assert.equal(await page.getByText('Tool activity', {exact: true}).isVisible(), true);
   assert.deepEqual((await assistant.allTextContents()).map(text => text.trim()), ['Guidance reached the current turn.']);
   assert.deepEqual(await user.allTextContents(), ['Steering tool turn', 'Change the tool turn answer']);
@@ -126,7 +129,8 @@ await run('active-steering', async ({page, screenshot}) => {
   await send.click();
   await release('wait-late');
   await status(page, 'Receiving reply');
-  assert.equal(await live.innerText(), '', 'A new turn does not inherit the previous tool label');
+  assert.equal(await dots.isVisible(), true);
+  assert.equal(await live.count(), 0, 'A new turn does not inherit the previous tool label');
   await message.fill('Late steering guidance');
   fault = 'drop';
   await steer.click();

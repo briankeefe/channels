@@ -63,7 +63,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(await heading.isVisible(), true);
   const user = page.getByRole('article', {name: 'User', exact: true});
   const assistant = page.getByRole('article', {name: 'Assistant', exact: true});
-  const live = page.locator('.tool-live');
+  const dots = page.locator('#typing-indicator');
   const send = button(page, 'Send');
   const actions = button(page, 'Topic actions');
   const attach = button(page, 'Attach files');
@@ -86,7 +86,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await button(page, 'Back to chat').click();
   await eventually(() => (filesInHeader ? files : actions).evaluate(node => node === document.activeElement), 'Leaving Files returns focus to its trigger');
   assert.equal(await page.getByRole('article').count(), 0, 'Matrix topic opens with only its native history');
-  assert.equal(await live.isVisible(), false);
+  assert.equal(await dots.isVisible(), false);
   const target = await attach.boundingBox();
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await send.isEnabled(), false);
@@ -146,8 +146,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(await pending.textContent(), first, 'No delivery label is painted in the bubble');
   await screenshot('outgoing-pending');
   await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
-  await live.waitFor();
-  assert.equal(await live.innerText(), '', 'A tool-free reply shows only its progress indicator');
+  await dots.waitFor();
+  assert.equal(await dots.locator('span').count(), 3);
+  assert.equal(await page.locator('.tool-live').count(), 0, 'A tool-free reply keeps progress above the composer');
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  assert.equal(await dots.isVisible(), true);
+  assert.equal(await dots.evaluate(el => el.getAnimations({subtree: true}).length), 0);
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   await status(page, 'Receiving reply');
   assert.equal(await button(page, 'Steer').isVisible(), true);
   assert.equal(await button(page, 'Steer').isEnabled(), false);
@@ -173,7 +178,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   });
   assert.equal(await user.textContent(), first, 'User Markdown must remain literal');
   assert.equal(await draft(page).inputValue(), '');
-  assert.equal(await live.isVisible(), false);
+  assert.equal(await dots.isVisible(), false);
   assert.equal(await page.locator('details.tool-trace').count(), 0);
   assert.equal(await page.locator('#notice').textContent(), '');
   assert.ok(continued, 'The timeline must follow a stock cursor to include older rows');

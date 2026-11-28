@@ -544,9 +544,9 @@ export class HermesClient {
         messages.push(message);
       }
     }
-    const live = current && topic.running;
-    if (!live || !topic.tools.size) flushTools();
-    if (live) messages.push({
+    const live = current && topic.running && topic.tools.size;
+    if (!live) flushTools();
+    else messages.push({
       role: 'activity', id: `live:${session_id}`, calls: [...topic.tools.values()], live: true,
     });
     for (const [admissionId, entry] of topic.admissions) {
