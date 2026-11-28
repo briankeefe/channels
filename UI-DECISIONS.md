@@ -4,7 +4,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 
 - Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
-- Desktop keeps the same Topics rail on the index and beside Chat. Align the rail and chat headers at the viewport top; scroll the topic list and transcript independently below them. Compact Topics and Chat remain separate pages.
+- Desktop shows the same Topics rail on the index and beside Chat by default. Align the rail and chat headers at the viewport top; scroll the topic list and transcript independently below them. The pinned desktop chat header has a 44 × 44 CSS px panel button before the topic glyph. **Hide Topics** hides the identity header and entire rail without animation or a reserved column; **Show Topics** restores them. Chat keeps its existing reading-width cap, transcript position, and draft. The same button keeps focus and announces its current action and expanded state. Save explicit choices in the browser, but always show Topics without the toggle when no topic is selected. At compact sizes, ignore the preference and keep Topics and Chat separate with **Back to Topics**; restore the preference on return to desktop.
 - Topic and App settings use the same horizontal padding on the text Back button.
 - Topic settings centers the Back chevron beside its label and gives the button a visible outline at rest and distinct hover and press feedback.
 - The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.
@@ -32,6 +32,8 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 
 ## Timeline
 
+- When keyboard focus is on the scrollable transcript, show a short focus line centered below the header, not an outline around the pane. Keep keyboard scrolling and focus indicators on individual messages and controls.
+
 - Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
 - Matrix-derived topics are ordinary editable Wings conversations. Keep their names, pins and bookmarks, but show only native Wings messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Wings does not delete Telegram history or contact Telegram.
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Wings context under the same bookmark; earlier Wings messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
@@ -50,7 +52,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 ## Composer
 
 - Keep the composer boundary and bottom safe-area padding. Indicate text-field focus on the composer perimeter, including in forced colors, without underlining the field.
-- On desktop, unmodified Escape from the message field focuses the current Topic. Escape on a row returns to the same draft; activating a row returns focus to that topic's composer when it is ready. Neither action sends a draft or moves attachments between topics. Show “Esc: switch topic” beside the keyboard-focused field. Compact layouts have no custom topic shortcuts or shortcut help.
+- On desktop, unmodified Escape from the message field focuses the current Topic, temporarily revealing a hidden sidebar without changing the saved preference. Escape on a row returns to the same draft; activating a row returns focus to that topic's composer when it is ready. Neither action sends a draft or moves attachments between topics. Show “Esc: switch topic” beside the keyboard-focused field. Compact layouts have no custom topic shortcuts or shortcut help.
 - On phone and desktop, show three typing dots above the draft until the first tool call or until a tool-free reply settles. Keep the dots still in reduced motion and hide them when the timeline shows tool progress. Idle and settled states have no visible routine status. Keep actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, a spinner labeled **Sending message** during submission or a brief idle history check, and a bent arrow labeled **Steer** during a running reply. Editing a draft or staging attachments alone does not show a spinner. The spinner stays still with reduced motion. Enter follows the current action.

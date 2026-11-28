@@ -71,7 +71,15 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .screen[data-split] .work-inner{display:flex;flex-direction:column;min-height:0}
 .screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block:8px}
 .screen[data-split] #work-content button:focus-visible{outline-offset:-2px}
-#feed:focus-visible{outline-offset:-2px}
+#feed:focus-visible{outline:none}
+.conversation:has(>#feed:focus-visible){position:relative}
+.conversation:has(>#feed:focus-visible)::after{
+  content:'';position:absolute;inset-block-start:0;inset-inline:0;margin-inline:auto;
+  inline-size:44px;border-block-start:2px solid var(--focus);pointer-events:none;
+}
+@media(forced-colors:active){
+  .conversation:has(>#feed:focus-visible)::after{border-color:Highlight}
+}
 .stream{width:min(740px,calc(100% - 48px));padding:20px 0 32px}
 .msg+.msg{margin-top:26px}
 .boundary{margin-top:20px}

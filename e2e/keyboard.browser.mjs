@@ -116,6 +116,22 @@ await run('keyboard', async ({page}) => {
   assert.equal(await page.getByRole('article', {name: 'User', exact: true}).count(), 0);
   await attachment.click();
 
+  const hideTopics = button(page, 'Hide Topics');
+  const showTopics = button(page, 'Show Topics');
+  await hideTopics.click();
+  await message.focus();
+  await press('Escape');
+  assert.equal(await focused(middle), true, 'Escape reveals the hidden sidebar');
+  await press('Escape');
+  assert.equal(await focused(message), true);
+  assert.equal(await showTopics.isVisible(), true, 'Cancel restores the hidden sidebar');
+  await press('Escape');
+  await press('ArrowUp');
+  await press('Enter');
+  await eventually(() => focused(message), 'Switching from a hidden sidebar focuses the destination composer');
+  assert.equal(await showTopics.isVisible(), true, 'Switching restores the hidden sidebar');
+  assert.equal(await message.inputValue(), 'Destination draft');
+
   await message.fill('One line');
   await press('Home');
   assert.equal(await message.evaluate(el => el.selectionStart), 0);
