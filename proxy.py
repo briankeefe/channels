@@ -23,14 +23,14 @@ from aiohttp.payload import AsyncIterablePayload
 from multidict import CIMultiDict
 
 ROOT = Path(__file__).resolve().parent
+ICONS = {'channels-icon.svg', 'channels-icon-192.png', 'channels-icon-512.png', 'channels-icon-maskable.png'}
 ASSETS = {
     'index.html', 'ui.js', 'channels-view.js', 'hermes-client.js', 'appearance.js',
     'reply-markdown.mjs', 'markdown-it.mjs',
     'push-settings.js', 'push-worker.js',
     'style.css', 'appearance.css', 'channel-drawer.css', 'dialogs.css', 'margin-notes.css', 'channels-shell.css',
-    'margin-newsreader.woff2', 'margin-commissioner.woff2', 'channels-icon.svg',
-    'manifest.webmanifest', 'channels-icon-192.png', 'channels-icon-512.png', 'channels-icon-maskable.png',
-}
+    'margin-newsreader.woff2', 'margin-commissioner.woff2', 'manifest.webmanifest',
+} | ICONS
 # No wildcard prefix, launch links, native token exchange, settings or filesystem API.
 AUTH = {
     ('GET', '/login'): {'next'}, ('GET', '/auth/login'): {'provider', 'next'},
@@ -1169,7 +1169,10 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
             if req.headers.getall('Origin', []) != [origin]:
                 raise web.HTTPForbidden()
         asset = 'index.html' if path == '/' else path[1:]
-        if req.method in ('GET', 'HEAD') and asset in ASSETS and not req.query_string:
+        query = req.rel_url.raw_query_string
+        # Installed Chromium apps skip icon downloads if the manifest entries are unchanged.
+        static_query = not query or (asset in ICONS and query == 'v=compact-stack')
+        if req.method in ('GET', 'HEAD') and asset in ASSETS and static_query:
             return web.FileResponse(ROOT / asset, headers={
                 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
                 'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
