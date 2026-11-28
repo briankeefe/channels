@@ -5,6 +5,7 @@ import {loadPushSettings} from './push-settings.js';
 const $ = selector => document.querySelector(selector);
 const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
+const replyDraft = $('#reply-draft'), replyExcerpt = $('#reply-excerpt'), removeReply = $('#remove-reply');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const topicsToggle = $('#topics-toggle');
@@ -173,7 +174,7 @@ function renderDraftImages() {
       composition.images.splice(composition.images.indexOf(item), 1);
       delete composition.submissionId;
       if (item.url) URL.revokeObjectURL(item.url);
-      if (!composition.value && !composition.images.length) drafts.delete(owner.id);
+      if (!composition.value && !composition.images.length && !composition.reply) drafts.delete(owner.id);
       notices.delete(operationKey(owner.id));
       renderDraftImages();
       controls();
@@ -205,19 +206,24 @@ function controls() {
   draft.readOnly = op === 'send' || op === 'steer';
   addImage.disabled = !topic?.snapshot || draft.readOnly;
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
+  const reply = composition?.reply;
+  replyDraft.hidden = !reply;
+  text(replyExcerpt, reply?.excerpt ?? '');
+  removeReply.disabled = draft.readOnly;
   const images = composition?.images ?? [];
-  const steering = Number.isSafeInteger(topic?.snapshot?.runningGeneration);
+  const steering = !reply && Number.isSafeInteger(topic?.snapshot?.runningGeneration);
   const sending = op === 'send' || (ready && awaitingHistory && !busy && !topic.readFailed);
   send.dataset.action = steering ? 'steer' : 'send';
   send.toggleAttribute('data-sending', sending);
   const sendLabel = sending ? 'Sending message' : steering ? 'Steer' : 'Send';
   send.setAttribute('aria-label', sendLabel);
-  send.title = !sending && steering ? 'Steer this reply. Late guidance can start a follow-up.' : sendLabel;
+  send.title = !sending && steering ? 'Steer this reply. Late guidance can start a follow-up.' :
+    reply && busy ? 'Send when Hermes is idle' : sendLabel;
   if (!sending && steering) send.setAttribute('aria-describedby', 'steer-hint');
   else send.removeAttribute('aria-describedby');
   send.disabled = !confirmed || !composition || staleDraft || (steering
     ? pendingStop || (unresolved && !delivery.admitted) || !draft.value.trim() || images.length > 0
-    : busy || deliveryPending || images.some(item => item.invalid) || (!draft.value.trim() && !images.length));
+    : busy || deliveryPending || images.some(item => item.invalid) || (!draft.value.trim() && (reply || !images.length)));
   review.hidden = !confirmed || !staleDraft;
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
@@ -286,6 +292,7 @@ function controls() {
   text($('#notice'), [
     ready && (topic?.readFailed ? 'Could not load this conversation. Try again.' : key && notices.get(key)),
     deliveryNotice,
+    reply && busy && !op ? 'Send your reply when Hermes is idle.' : '',
     ready && topicsNote,
     staleDraft ? 'This draft was written in an earlier context. Review the conversation before using it here.' : '',
   ].filter(Boolean).join(' '));
@@ -1218,7 +1225,10 @@ async function chatAction(action) {
   try {
     if (submissionId) {
       composition.submissionId = submissionId;
-      const message = {role: 'user', submissionId, text: composition.value.trim(), files: [],
+      const body = composition.value.trim();
+      const reply = composition.reply;
+      const message = {role: 'user', submissionId, files: [],
+        text: reply ? `Replying to an earlier ${reply.role} message:\n${reply.excerpt.replace(/^/gm, '> ')}\n\n${body}` : body,
         fileNames: composition.images.map(({file}) => file.name)};
       pendingMessages.set(id, message);
       renderMessages(snapshot.messages, false, message, true);
@@ -1227,7 +1237,8 @@ async function chatAction(action) {
       if (account === actor) {
         if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
         if (!admitted && current?.id === id) renderMessages(current.snapshot.messages, false);
-        if (drafts.get(id) === composition) clearDraft(id);
+        if (!admitted && reply) notices.set(key, 'Hermes didn’t accept the reply. Your draft is intact.');
+        else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
       const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, composition.value.trim());
@@ -1261,6 +1272,24 @@ async function chatAction(action) {
   }
 }
 $('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
+$('#thread').addEventListener('message-reply', event => {
+  if (!current?.snapshot || draft.readOnly) return;
+  const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
+  composition.reply = event.detail;
+  delete composition.submissionId;
+  drafts.set(current.id, composition);
+  controls();
+  draft.focus({preventScroll: true});
+});
+removeReply.onclick = () => {
+  const composition = drafts.get(current?.id);
+  if (!composition?.reply || draft.readOnly) return;
+  delete composition.reply;
+  delete composition.submissionId;
+  if (!composition.value && !composition.images.length) drafts.delete(current.id);
+  controls();
+  draft.focus({preventScroll: true});
+};
 stop.onclick = () => void chatAction('stop');
 addImage.onclick = () => {
   pickerOwner = current;
@@ -1290,7 +1319,7 @@ draft.oninput = () => {
     const composition = drafts.get(current.id) ?? {fence: current.snapshot.fence, images: []};
     composition.value = draft.value;
     delete composition.submissionId;
-    if (draft.value || composition.images.length) drafts.set(current.id, composition);
+    if (draft.value || composition.images.length || composition.reply) drafts.set(current.id, composition);
     else drafts.delete(current.id);
   }
   controls();

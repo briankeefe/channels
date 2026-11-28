@@ -11,6 +11,20 @@
 .draft-image{display:flex;align-items:center;gap:6px;min-width:0;border:1px solid var(--divider);border-radius:6px;padding-inline-start:4px}
 .draft-image img{display:block;width:44px;height:44px;object-fit:contain}
 .draft-image span{max-width:10rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8125rem}
+.message-reply,#remove-reply{min-width:44px;min-height:44px;color:var(--muted);border-radius:6px}
+.message-reply{display:grid;place-items:center}
+.yours .message-reply{margin-inline-start:auto}
+:is(.message-reply,#remove-reply):is(:hover,:focus-visible,:active){color:var(--link)}
+#reply-draft{
+  display:flex;align-items:center;justify-content:space-between;gap:4px;
+  margin-block-start:6px;padding-inline-start:10px;border:1px solid var(--divider);
+  border-radius:6px;background:var(--field);font:500 .8125rem/1.25 var(--sans);
+}
+#reply-draft div{min-width:0}
+#reply-draft span{display:block}
+#reply-draft span:first-child{font-weight:650}
+#reply-excerpt{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#remove-reply{font-size:1.125rem}
 .connection-action,#options form[action="/auth/logout"] button{
   border:1px solid var(--control-border);border-radius:6px;padding-inline:12px;color:var(--link);font-size:.875rem;font-weight:600;
 }

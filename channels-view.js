@@ -182,6 +182,22 @@ function sameMessage(a, b) {
     (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
+function addReplyAction(article, message) {
+  if (!Number.isSafeInteger(message.id) || !['user', 'assistant'].includes(message.role) || !message.text) return;
+  // Quote display text only. Omit path-bearing lines rather than trying to recover prose around a filename.
+  const safe = message.text.split(/\r?\n/).filter(line =>
+    !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)).join('\n').trim();
+  if (!safe) return;
+  const excerpt = safe.length > 500 ? `${safe.slice(0, 500).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : safe;
+  const reply = button('message-reply', '', () => {
+    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: {excerpt, role: message.role}}));
+  });
+  reply.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>';
+  reply.title = 'Reply';
+  reply.setAttribute('aria-label', `Reply to ${message.role} message`);
+  article.append(reply);
+}
+
 function messageRow(message, id) {
   if (message.role === 'activity') return activityRow(message);
   if (message.role === 'separator') {
@@ -220,6 +236,7 @@ function messageRow(message, id) {
       article.append(fileLink(file, url));
     }
   }
+  addReplyAction(article, message);
   return article;
 }
 function placeChildren(parent, children) {
@@ -482,6 +499,7 @@ export function renderMessages(messages, live, pending, animatePending = false) 
         element = pendingRow.element;
         element.dataset.id = id;
         element.setAttribute('aria-label', 'User');
+        addReplyAction(element, message);
       } else {
         element = messageRow(message, id);
       }

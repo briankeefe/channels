@@ -48,6 +48,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
 - Show Wings image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
+- Offer one **Reply** action on persisted user and assistant messages with quotable text, including across **Fresh context**. Do not offer it on pending messages, tool activity, scheduled results, or attachment-only rows.
 
 ## Composer
 
@@ -57,6 +58,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, a spinner labeled **Sending message** during submission or a brief idle history check, and a bent arrow labeled **Steer** during a running reply. Editing a draft or staging attachments alone does not show a spinner. The spinner stays still with reduced motion. Enter follows the current action.
 - **Steer** is text-only. Keep the draft if Hermes refuses or does not confirm the request, and never retry automatically. Stock Hermes can use late guidance as a follow-up.
+- Reply selects one excerpt and focuses the message field without sending. Show a one-line preview above the composer with a **Remove reply quote** button. Keep the selection with that topic’s draft, including on failure. The next deliberate **Send** with follow-up text submits a bounded plain-text quote and the new text, without copying attachments, file paths, or tool output or changing history. While Hermes is busy, Send waits for the operator to try again when idle; a quoted draft is never Steer.
 - The attachment picker is separate from the dots overlay. Preview images and list other selected files by name; every attachment can be removed before sending. Text is optional. Keep attachments and caption on failure, without an automatic resend.
 - Center the paperclip’s painted stroke in the 44 × 44 CSS px **Attach files** button; do not move or resize the hit target.
 - A verified admission may reach the browser before the turn reaches history. Keep that gap quiet while checking history a bounded number of times; a still-missing accepted turn and an unconfirmed submission are distinct actionable states. Only the exact submission ID on a user row resolves either automatically. Reconnect and **Resume sending** never resend; a definite non-submission keeps the draft.
