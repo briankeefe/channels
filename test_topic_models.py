@@ -25,3 +25,19 @@ class TopicModelsTest(unittest.TestCase):
             {'slug': 'anthropic', 'authenticated': False, 'models': ['claude-sonnet-5']},
             {'slug': 'openai-api', 'authenticated': True, 'models': ['gpt-6-sol']},
         ]}), {})
+
+    def test_extra_families_require_an_authenticated_native_row_and_available_matching_model(self):
+        families = model_families({'providers': [
+            {'slug': 'gemini', 'authenticated': True, 'models': [
+                'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite', 'gemini-embedding-2'],
+             'unavailable_models': ['gemini-3.8-flash'],
+             'capabilities': {'gemini-3.7-flash': {'reasoning': True}}},
+            {'slug': 'deepseek', 'authenticated': False, 'models': ['deepseek-v4-pro']},
+            {'slug': 'xai', 'authenticated': True, 'is_user_defined': True, 'models': ['grok-4.6']},
+            {'slug': 'xai-oauth', 'authenticated': True, 'models': ['grok-4.6']},
+        ]})
+        self.assertEqual(families, {
+            'gemini-flash': dict(label='Flash', brand='Gemini', model='gemini-3.7-flash', provider='gemini', levels=[]),
+            'gemini-flash-lite': dict(label='Flash-Lite', brand='Gemini', model='gemini-3.5-flash-lite',
+                                      provider='gemini', levels=[]),
+        })
