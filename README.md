@@ -138,6 +138,10 @@ You can name and pin a topic before Hermes has a session for it. The first send 
 
 Wings reads transcript pages and verified media receipts for each linked session. Removing a transcript or file in Hermes also removes it from Wings. Hermes retention, compression, and transcript projection limits still apply. Search, Files, and Jump work within the open topic. Wings doesn't adopt legacy or messaging histories. There is no all-topic search, Runs queue, delete/restore, or approval prompt.
 
+On desktop, find **Keyboard help** in **App settings**. Tab and Shift+Tab move between controls. On a focused Topic row, Up/Down moves focus, Home/End jumps to the first/last row, and Enter opens it. In the composer, Shift+Enter adds a new line.
+
+From a focused message field, press Escape, choose a Topic with the arrow keys, then press Enter to keep typing in that topic. Escape from a Topic row returns to the original draft without switching.
+
 ### Sending and reconnecting
 
 Three dots above the composer mean a reply is in progress. Use **Topic actions → Stop** to interrupt it. Press **Steer** (the bent arrow) or Enter to offer text guidance without stopping Hermes. Steering doesn't accept attachments. If the reply finishes before Hermes uses the guidance, Hermes may run it as a follow-up. Wings keeps the draft if Hermes refuses the request or Wings can't confirm it.
@@ -271,6 +275,7 @@ Use the stock revision pinned in `e2e/run.py`. If Chromium can't start because o
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Wings retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
+- [Keyboard navigation](e2e/keyboard.browser.mjs): native Tab order and activation, Topic focus movement without opening or clearing unread, and keyboard help and composer controls.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, and reject extra emoji; verify color by default, both monochrome shades in light and dark themes, browser-local persistence, and accessible topic names.
 - [Model families](e2e/model-families.browser.mjs): check signed-in family filtering, saved defaults and overrides, and the provider, model and protocol of the actual stock inference requests using loopback endpoints.
 - [Appearance](e2e/appearance.browser.mjs): fixed and system palettes, browser persistence, theme colors, and the system appearance switch.

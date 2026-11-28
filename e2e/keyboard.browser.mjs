@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict';
+import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
+
+await run('keyboard', async ({page}) => {
+  await createTopic(page, 'Project notes');
+  await createTopic(page, 'Release planning');
+  await page.goto(`${origin}/#/topics`);
+
+  const gear = button(page, 'App settings');
+  const first = button(page, 'Release planning');
+  const middle = button(page, 'Project notes');
+  const last = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
+  const unread = last.getByText('1 unread', {exact: true});
+  await last.waitFor();
+  assert.equal(await unread.isVisible(), true);
+  const press = key => page.keyboard.press(key);
+  const focused = target => target.evaluate(el => document.activeElement === el);
+  if (process.argv[2] === 'phone') {
+    await gear.tap();
+    await page.getByRole('dialog', {name: 'App settings'}).waitFor();
+    assert.equal(await page.getByRole('heading', {name: 'Keyboard help'}).isVisible(), false);
+    await button(page, 'Back').tap();
+    await middle.focus();
+    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) {
+      await press(key);
+      assert.equal(await focused(middle), true, `Compact ${key} must not move Topic focus`);
+    }
+    await middle.tap();
+    await status(page, 'Ready');
+    const message = draft(page);
+    await message.fill('Draft on phone');
+    const chat = page.url();
+    await press('Escape');
+    assert.equal(await focused(message), true);
+    assert.equal(page.url(), chat);
+    assert.equal(await message.getAttribute('aria-keyshortcuts'), null);
+    assert.equal(await page.getByText('Esc: switch topic', {exact: true}).isVisible(), false);
+    await button(page, 'Back to Topics').tap();
+    await first.tap();
+    await status(page, 'Ready');
+    assert.equal(await page.getByRole('heading', {name: 'Release planning', level: 1}).isVisible(), true);
+    await button(page, 'Back to Topics').tap();
+    await middle.tap();
+    await status(page, 'Ready');
+    assert.equal(await message.inputValue(), 'Draft on phone');
+    return ['Compact shortcuts and help are off; tap navigation and drafts are unchanged'];
+  }
+  await gear.focus();
+  for (const [key, target] of [
+    ['Tab', first], ['Tab', middle], ['Shift+Tab', first], ['ArrowUp', first],
+    ['ArrowDown', middle], ['ArrowUp', first], ['End', last], ['ArrowDown', last],
+    ['Home', first], ['Control+End', first], ['Shift+ArrowDown', first], ['ArrowDown', middle],
+  ]) {
+    await press(key);
+    assert.equal(await focused(target), true, `Unexpected focus after ${key}`);
+    assert.equal(page.url(), `${origin}/#/topics`, `${key} opened a topic`);
+    assert.equal(await unread.isVisible(), true, `${key} cleared unread state`);
+  }
+  assert.equal(await middle.evaluate(el => el.matches(':focus-visible')), true);
+
+  await gear.click();
+  const settings = page.getByRole('dialog', {name: 'App settings'});
+  await settings.getByRole('heading', {name: 'Keyboard help'}).waitFor();
+  await press('Escape');
+  await press('Tab');
+  await press('ArrowDown');
+  await press('Enter');
+  await status(page, 'Ready');
+  assert.equal(await page.getByRole('heading', {name: 'Project notes', level: 1}).isVisible(), true);
+
+  await button(page, 'Topic actions').click();
+  const menuItem = button(page, 'Topic settings');
+  await eventually(() => focused(menuItem), 'Topic actions focuses its first item');
+  await press('ArrowDown');
+  assert.equal(await focused(menuItem), true, 'Topic navigation stays out of the menu');
+  await press('Escape');
+
+  const message = draft(page);
+  const source = page.url();
+  await message.fill('Original draft');
+  const chooser = page.waitForEvent('filechooser');
+  await button(page, 'Attach files').click();
+  await (await chooser).setFiles({name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent')});
+  const attachment = button(page, 'Remove notes.txt');
+  await attachment.waitFor();
+  await message.focus();
+  await page.getByText('Esc: switch topic', {exact: true}).waitFor();
+  await press('Shift+Escape');
+  await message.dispatchEvent('keydown', {key: 'Escape', isComposing: true, bubbles: true});
+  assert.equal(await focused(message), true, 'Modified and IME Escape stay in the composer');
+
+  await press('Escape');
+  assert.equal(await focused(middle), true, 'Escape focuses the open topic');
+  await press('ArrowUp');
+  assert.equal(await focused(first), true);
+  assert.equal(page.url(), source, 'Choosing a row does not switch until Enter');
+  await press('Escape');
+  assert.equal(await focused(message), true, 'Escape on a row restores the original composer');
+  assert.equal(await message.inputValue(), 'Original draft');
+  assert.equal(await attachment.isVisible(), true);
+
+  await press('Escape');
+  await press('ArrowUp');
+  await press('Enter');
+  await eventually(() => focused(message), 'Enter focuses the destination composer');
+  assert.equal(await page.getByRole('heading', {name: 'Release planning', level: 1}).isVisible(), true);
+  assert.equal(await message.inputValue(), '', 'Drafts do not move between topics');
+  assert.equal(await attachment.isVisible(), false);
+  await message.fill('Destination draft');
+  await press('Escape');
+  await press('ArrowDown');
+  await press('Enter');
+  await eventually(() => focused(message), 'Returning focuses the original composer');
+  assert.equal(await message.inputValue(), 'Original draft');
+  await attachment.waitFor();
+  assert.equal(await page.getByRole('article', {name: 'User', exact: true}).count(), 0);
+  await attachment.click();
+
+  const hideTopics = button(page, 'Hide Topics');
+  const showTopics = button(page, 'Show Topics');
+  await hideTopics.click();
+  await message.focus();
+  await press('Escape');
+  assert.equal(await focused(middle), true, 'Escape reveals the hidden sidebar');
+  await press('Escape');
+  assert.equal(await focused(message), true);
+  assert.equal(await showTopics.isVisible(), true, 'Cancel restores the hidden sidebar');
+  await press('Escape');
+  await press('ArrowUp');
+  await press('Enter');
+  await eventually(() => focused(message), 'Switching from a hidden sidebar focuses the destination composer');
+  assert.equal(await showTopics.isVisible(), true, 'Switching restores the hidden sidebar');
+  assert.equal(await message.inputValue(), 'Destination draft');
+
+  await message.fill('One line');
+  await press('Home');
+  assert.equal(await message.evaluate(el => el.selectionStart), 0);
+  await press('End');
+  await press('Shift+Enter');
+  await page.keyboard.type('Another line');
+  assert.equal(await message.inputValue(), 'One line\nAnother line');
+  await press('Enter');
+  await page.getByRole('article', {name: 'User', exact: true}).getByText('One line Another line').waitFor();
+  await page.getByRole('article', {name: 'Assistant', exact: true}).getByText('Fixture reply').waitFor();
+  return ['Tab order, focus and unread state', 'Workspace help and native topic activation',
+    'Escape from composer, cancel, switch, destination focus, and retained draft and attachment',
+    'Menu isolation and composer keys'];
+});

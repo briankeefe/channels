@@ -344,6 +344,42 @@ function renderTopics() {
   if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
+let switchingTopic = false;
+function setTopicSwitch(active) {
+  if (switchingTopic === active) return;
+  switchingTopic = active;
+  renderTopicsSidebar();
+}
+function isPlainEscape(event) {
+  return event.key === 'Escape' && !event.repeat && !event.defaultPrevented && !event.isComposing &&
+    event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
+app.addEventListener('focusin', event => {
+  if (!topicRows.contains(event.target)) setTopicSwitch(false);
+});
+
+topicRows.addEventListener('keydown', event => {
+  if (compact.matches || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
+      event.metaKey || event.shiftKey || !event.target.matches('button[data-topic-id]')) return;
+  if (switchingTopic && isPlainEscape(event)) {
+    event.preventDefault();
+    setTopicSwitch(false);
+    draft.focus({preventScroll: true});
+    return;
+  }
+  const row = event.target.parentElement;
+  let destination;
+  switch (event.key) {
+    case 'ArrowUp': destination = row.previousElementSibling; break;
+    case 'ArrowDown': destination = row.nextElementSibling; break;
+    case 'Home': destination = topicRows.firstElementChild; break;
+    case 'End': destination = topicRows.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  destination?.querySelector('button').focus();
+});
+
 function setTitle({name = '', emoji = ''} = {}) {
   text(title, name);
   const compactEmoji = $('#compact-topic-emoji');
@@ -370,6 +406,7 @@ function showRoute(id, focus = false) {
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
   setViewedTopic(current ? id : null);
+  setTopicSwitch(false);
   app.dataset.page = current ? 'chat' : 'topics';
   setTitle(topic);
   draft.value = drafts.get(id)?.value ?? '';
@@ -407,14 +444,22 @@ function applyLocation(focus = false) {
   }
 }
 function visit(id) {
-  if (backPending || !topics.has(id) || current?.id === id) return;
+  if (backPending || !topics.has(id)) return;
+  const fromComposer = switchingTopic;
+  setTopicSwitch(false);
+  if (current?.id === id) {
+    if (fromComposer) draft.focus({preventScroll: true});
+    return;
+  }
   const fromTopics = location.hash === topicsHash;
   history[fromTopics ? 'pushState' : 'replaceState']({channelsTopicsParent: fromTopics || history.state?.channelsTopicsParent === true}, '', chatHash + encodeURIComponent(id));
   showRoute(id, true);
+  if (fromComposer) current.focusDraft = true;
 }
 window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
+  setTopicSwitch(false);
   if (!topicSettings.hidden && topicEditors.some(editor => editor.edit) &&
       location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
     history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
@@ -524,6 +569,10 @@ async function readCurrent(owner) {
         target.readFailed = !target.dirty;
       }
       controls();
+      if (target.focusDraft && (!draft.disabled || target.readFailed)) {
+        delete target.focusDraft;
+        if (!compact.matches && !draft.disabled && document.activeElement === $('#feed')) draft.focus({preventScroll: true});
+      }
     }
   } finally {
     owner.reading = false;
@@ -601,6 +650,7 @@ function clearAccount() {
   notices.clear();
   stopRequested.clear();
   clearView();
+  setTopicSwitch(false);
   app.dataset.page = 'topics';
   setTitle();
   draft.value = '';
@@ -1246,6 +1296,14 @@ draft.oninput = () => {
   controls();
 };
 draft.onkeydown = event => {
+  if (!compact.matches && isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
+    const row = topicButtons.get(current?.id);
+    if (!row) return;
+    event.preventDefault();
+    setTopicSwitch(true);
+    row.focus();
+    return;
+  }
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     if (!send.disabled) $('#composer').requestSubmit();
@@ -1269,24 +1327,41 @@ $('#resume-sending').onclick = () => {
 };
 
 const topicsPreference = 'channels.topics-collapsed';
-function setTopicsCollapsed(collapsed) {
+let topicsCollapsed = false;
+function renderTopicsSidebar() {
+  const collapsed = topicsCollapsed && !switchingTopic;
   topicsToggle.ariaExpanded = String(!collapsed);
   topicsToggle.title = collapsed ? 'Show Topics' : 'Hide Topics';
   topicsToggle.ariaLabel = topicsToggle.title;
 }
-try { setTopicsCollapsed(localStorage.getItem(topicsPreference) === 'true'); } catch {}
+try { topicsCollapsed = localStorage.getItem(topicsPreference) === 'true'; } catch {}
+renderTopicsSidebar();
 topicsToggle.onclick = () => {
-  const collapsed = topicsToggle.ariaExpanded === 'true';
   topicsToggle.focus({preventScroll: true});
-  setTopicsCollapsed(collapsed);
-  try { localStorage.setItem(topicsPreference, String(collapsed)); } catch {}
+  topicsCollapsed = topicsToggle.ariaExpanded === 'true';
+  renderTopicsSidebar();
+  try { localStorage.setItem(topicsPreference, String(topicsCollapsed)); } catch {}
 };
 
 function placeActions() {
+  const narrow = compact.matches;
+  $('#keyboard-help').hidden = narrow;
+  $('#topic-switch-hint').hidden = narrow;
+  if (narrow) {
+    draft.removeAttribute('aria-describedby');
+    draft.removeAttribute('aria-keyshortcuts');
+    if (switchingTopic) {
+      setTopicSwitch(false);
+      draft.focus({preventScroll: true});
+    }
+  } else {
+    draft.setAttribute('aria-describedby', 'topic-switch-hint');
+    draft.setAttribute('aria-keyshortcuts', 'Escape');
+  }
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
-  topicsToggle.hidden = compact.matches;
-  if (compact.matches) {
+  topicsToggle.hidden = narrow;
+  if (narrow) {
     $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
     if (focused === files) overflow.focus({preventScroll: true});
