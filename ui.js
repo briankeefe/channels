@@ -6,7 +6,7 @@ const $ = selector => document.querySelector(selector);
 const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
-const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
@@ -42,9 +42,9 @@ const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
-let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
+let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
-let freshIntent, settingsSave, settingsOpener, settingsChanged, settingsBackPending = false;
+let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
 let appModelView;
 let pickerOwner;
 
@@ -272,9 +272,8 @@ function renderTopics() {
   controls();
 }
 function setTitle({name = '', emoji = ''} = {}) {
-  text($('#title'), name);
-  text(switcher.querySelector('.switch-name'), name);
-  const compactEmoji = switcher.firstElementChild;
+  text(title, name);
+  const compactEmoji = $('#compact-topic-emoji');
   renderTopicEmoji(compactEmoji, emoji, '');
   compactEmoji.hidden = !emoji;
   renderTopicEmoji($('#heading-emoji'), emoji, '#');
@@ -758,15 +757,13 @@ function closeTopicSettings(restoreFocus) {
   topicSettings.hidden = true;
   app.inert = false;
   if (restoreFocus) {
-    (settingsOpener?.getClientRects().length ? settingsOpener : overflow).focus({preventScroll: true});
+    overflow.focus({preventScroll: true});
     if (current?.topic.unread) refreshCurrent();
     if (settingsChanged) showSettingsToast('Changes saved.', true);
   }
-  settingsOpener = null;
 }
 openTopicSettings.onclick = () => {
   if (!current) return;
-  settingsOpener = menuOpener;
   history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
   showTopicSettings();
 };
@@ -1144,15 +1141,17 @@ function placeActions() {
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
   if (compact.matches) {
-    $('#topic-header').append(search, overflow);
+    $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
-    if (wasOpen || focused === files) overflow.focus({preventScroll: true});
+    if (focused === files) overflow.focus({preventScroll: true});
   } else {
+    $('.chat-head > div').append(title);
     $('.chat-head').append(search, files, overflow);
-    if (wasOpen || [switcher, overflow, topicsBack, files].includes(focused)) {
+    if (focused === topicsBack || focused === files) {
       (files.disabled ? $('#feed') : files).focus({preventScroll: true});
     }
   }
+  if (wasOpen || focused === overflow) overflow.focus({preventScroll: true});
   if (focused === search) search.focus({preventScroll: true});
 }
 compact.addEventListener('change', placeActions);
@@ -1165,27 +1164,26 @@ function positionTopicActions() {
 window.addEventListener('resize', () => {
   if (menu.matches(':popover-open')) positionTopicActions();
 });
-switcher.onclick = overflow.onclick = event => {
+overflow.onclick = event => {
   event.preventDefault();
   if (!current) return;
   if (menu.matches(':popover-open')) {
     menu.hidePopover();
     return;
   }
-  menuOpener = event.currentTarget;
   controls();
   positionTopicActions();
-  menuOpener.focus({preventScroll: true});
-  menu.showPopover({source: menuOpener});
+  overflow.focus({preventScroll: true});
+  menu.showPopover({source: overflow});
   menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
 };
 menu.addEventListener('toggle', () => {
   const open = menu.matches(':popover-open');
-  for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
+  overflow.setAttribute('aria-expanded', String(open));
 });
 search.onclick = () => openWorkspace('search', current.topic.name, search);
 files.onclick = () => {
-  const trigger = menu.matches(':popover-open') ? menuOpener : files;
+  const trigger = menu.matches(':popover-open') ? overflow : files;
   menu.hidePopover();
   openWorkspace('files', current.topic.name, trigger);
 };

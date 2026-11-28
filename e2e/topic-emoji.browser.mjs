@@ -7,7 +7,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   const rocket = '🚀', astronaut = '👩🏽‍🚀';
   const field = page.getByRole('textbox', {name: 'Topic emoji'});
   const topicSettings = page.getByRole('main', {name: 'Topic settings'});
-  const header = page.locator(phone ? '#switcher' : '.chat-head');
+  const header = page.locator(phone ? '#topic-header' : '.chat-head');
   const headerEmoji = header.locator('.topic-emoji');
   const topic = button(page, name);
   const rocketInList = topic.locator('.topic-emoji');
@@ -27,7 +27,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
     assert.equal(await locator.evaluate(node => getComputedStyle(node).filter), 'none');
   };
   const assertName = async () => {
-    await (phone ? button(page, name).and(header) : header.getByRole('heading', {name, exact: true})).waitFor();
+    await header.getByRole('heading', {name, exact: true}).waitFor();
   };
 
   await createTopic(page, name);
