@@ -457,8 +457,7 @@ export function renderMessages(messages) {
   if (changed) {
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
-    placeChildren(thread, rows.size ? [...rows.values()].map(row => row.element) :
-      [node('p', 'empty', 'No Channels messages yet. Start the conversation below.')]);
+    placeChildren(thread, [...rows.values()].map(row => row.element));
     if (page === 'files') renderFiles();
   }
   loaded = true;
