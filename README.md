@@ -47,6 +47,8 @@ Matrix-derived topics show only the native Channels conversation. The private se
 
 ## Release boundary
 
+The **Verify and package Channels** workflow runs unit tests on pull requests to `main` and on pushes to `main`. After a successful push run, download `channels-<sha>` from the run’s **Artifacts** section. It contains `channels-<sha>.tar.gz`, an archive of the exact commit, and a `.sha256` file. Run `sha256sum -c channels-<sha>.tar.gz.sha256` before extracting it. Artifacts expire after 30 days; the workflow does not deploy to Poseidon.
+
 Pair a private state directory with exactly one stock Webapp/profile. Back it up with that profile; never replace a used registry with an empty file. Do not roll an old single-session UI over a used registry: it cannot reconstruct linked topics. No import of historical Channels chat stores is required. The previous Node release (`298cc02`) and older rollout handoffs describe a different architecture.
 
 The registry upgrade preserves Matrix topics, topics created in Channels, and roots explicitly rotated through Channels. It keeps their old bookmarks and session bindings. Hermes sessions merely shown by the old picker are not adopted or deleted. Once the new registry has been used, rolling back the code alone will not show its new topics or metadata changes.
