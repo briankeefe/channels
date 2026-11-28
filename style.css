@@ -225,8 +225,8 @@ dialog form[action="/logout"]{border-top:1px solid var(--divider);margin-top:12p
     #feed{overscroll-behavior:auto}
     :root:has(#app:not([data-page=topics]) .conversation:not([hidden])){overscroll-behavior:contain}
   }
-  /* Keep the named channel heading available; its actions move to the top bar. */
-  .screen>.chat-head{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;border:0}
+  /* The title and chat actions move to the compact top bar. */
+  .screen>.chat-head{display:none}
   dialog h2{font-size:31px}
   .stream{width:calc(100% - 28px);padding:14px 0 20px}
   .msg+.msg{margin-top:20px}

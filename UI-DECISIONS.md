@@ -4,6 +4,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
+- The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.
 
 ## Topic list
 
@@ -14,6 +15,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - An accent badge counts unread replies and scheduled results independently of pins and the open-topic highlight. Show 1–9, then an unnumbered dot above 9 while retaining the count for assistive technology. Clear it once the latest unread message loads in the foreground.
 - Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Pin, Stop, and compact Files remain quick actions. Topic settings is a full-screen view with directly editable name and instructions fields. Changes autosave when leaving the field. Show one bottom-centered success toast on exit if changes saved, or a failure toast if an unsaved edit prevents closing. Keep failed edits. Start fresh still requires inline confirmation. Returning to chat preserves its draft and scroll position.
 - Keep per-topic model and thinking controls in Topic settings and the inherited defaults in App settings. Both autosave when a selection changes, with the same exit and failure toasts. No Save buttons.
+- The compact Topic emoji field accepts one emoji or an empty value and autosaves on blur. It decorates the list row and chat header in color without changing their accessible names. Topics without emoji keep their existing glyph and layout.
 - Show the effective model family in a collapsed settings row, with inheritance called out when active. Expand the row to choose a family. Thinking level stays a select.
 - Keep the New topic dialog actions above the software keyboard. Topic settings follows the visible viewport and scrolls to keep the focused instructions field visible.
 - Before the first topic list arrives, announce loading and show static, non-interactive row placeholders across the visible list only if loading exceeds 150 ms. Size them from the viewport, not saved topic data. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.

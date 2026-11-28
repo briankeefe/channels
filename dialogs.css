@@ -57,7 +57,13 @@
 #topic-settings .settings-row h2{font:normal 1.35rem/1.2 var(--serif);color:var(--heading)}
 #topic-settings .settings-row button{border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
 #fresh-form{margin-top:12px}
-#rename-name{display:block;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
+:is(#rename-name,#topic-emoji){display:block;min-height:44px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
+#rename-name{width:100%;padding:8px 10px}
+.topic-emoji-row{align-items:center;row-gap:6px}
+#topic-emoji{width:48px;height:48px;padding:0 3px;text-align:center;font:1.375rem/1.25 var(--sans)}
+#topic-emoji::placeholder{color:var(--muted);opacity:1}
+#topic-emoji-error{grid-column:1/-1;margin:0;color:var(--error);font-size:.875rem}
+#topic-emoji-error:empty{position:absolute}
 #topic-settings .dialog-actions{margin-top:12px}
 #fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
@@ -122,6 +128,7 @@
 body:has(dialog[open]){overflow:hidden}
 @media(max-width:640px){
  .settings-row{grid-template-columns:minmax(0,1fr);gap:12px;padding:18px 0 20px}
+ .settings-row.topic-emoji-row{grid-template-columns:minmax(0,1fr) 48px;gap:6px 12px}
  .settings-row>div:first-child p{max-width:none}
  #palette-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
