@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {HermesClient} from './hermes-client.js';
+import {HermesClient} from '../src/hermes-client.js';
 
 test('shows live tools, then the exact settled history without exposing arguments or results', async t => {
   const root = `topic-${'a'.repeat(32)}`, sid = `local-${'b'.repeat(64)}`, admission = 'c'.repeat(32);

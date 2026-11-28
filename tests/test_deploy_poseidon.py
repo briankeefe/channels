@@ -3,6 +3,7 @@ import fcntl
 import io
 import json
 import re
+import shlex
 import signal
 import sqlite3
 import subprocess
@@ -35,11 +36,9 @@ class RolloutTest(unittest.TestCase):
         self.db.commit()  # The baseline row may be in WAL, not the database file.
         self.drop_in = self.root / '50-channels-release.conf'
         self.original = (b'[Service]\nExecStart=\nExecStart=/usr/bin/docker run --read-only --mount '
-                         + release.app_token(self.previous) + b' --network host -- some-image\n'
-                         b'ExecStartPost=/bin/true\n')
-        self.drop_in.write_bytes(self.original)
-        self.loaded = self.original
-        self.mounted = self.previous
+                         + release.app_token(self.previous) + b' --network host -- some-image -IB /app/proxy.py'
+                         b' --port 990 --upstream-port 991 --profile-home /opt/data'
+                         b' --topic-state /topic-state/links.sqlite\nExecStartPost=/bin/true\n')
         self.restarts = []
         self.fail_restart = self.fail_assets = self.fail_rollback = False
 
@@ -49,7 +48,8 @@ class RolloutTest(unittest.TestCase):
             def do_GET(self):
                 name = release.ASSETS.get(self.path)
                 if name:
-                    body = (fixture.mounted / name).read_bytes()
+                    directory = Path(fixture.running_args[1]).relative_to('/app').parent
+                    body = (fixture.mounted / directory / name).read_bytes()
                     if fixture.fail_assets and fixture.mounted == fixture.candidate and self.path == '/ui.js':
                         body = b'stale bytes under an HTTP 200'
                     self.send_response(200)
@@ -68,20 +68,31 @@ class RolloutTest(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
         self.origin = f'http://127.0.0.1:{server.server_port}'
+        self.original = self.original.replace(b' --port', f' --public-origin {self.origin} --port'.encode())
+        self.drop_in.write_bytes(self.original)
+        self.loaded = self.original
+        self.mounted = self.previous
+        self.running_args = self.launch_args()
         stage = self.root / 'source'
-        stage.mkdir()
+        (stage / 'src').mkdir(parents=True)
+        (self.previous / 'proxy.py').touch()
+        (stage / 'src/proxy.py').touch()
         stream = io.BytesIO()
+        for name in release.ASSETS.values():
+            (self.previous / name).write_text(f'old {name}')
+            (stage / 'src' / name).write_text(f'new {name}')
         with tarfile.open(fileobj=stream, mode='w') as tar:
-            for name in release.ASSETS.values():
-                (self.previous / name).write_text(f'old {name}')
-                (stage / name).write_text(f'new {name}')
-                tar.add(stage / name, arcname=name)
+            tar.add(stage / 'src', arcname='src')
         self.archive = stream.getvalue()
         self.payload = dict(old=self.old, sha=self.new, old_manifest=release.tree(self.previous),
                             manifest=release.tree(stage), archive_sha256=release.digest(self.archive))
         self.enterContext(patch.object(release, 'run', self.sandbox_command))
         for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
             self.addCleanup(signal.signal, sig, signal.getsignal(sig))
+
+    def launch_args(self):
+        words = shlex.split(self.loaded.splitlines()[2].decode())
+        return words[words.index('some-image') + 1:]
 
     def sandbox_command(self, cmd, *args, **_):
         if cmd == 'tailscale':
@@ -97,10 +108,8 @@ class RolloutTest(unittest.TestCase):
                                 'HostConfig': {'NetworkMode': 'host', 'Mounts': [
                                     {'Target': '/app', 'Source': str(self.mounted), 'ReadOnly': True}]},
                                 'Image': 'image-id', 'Path': '/opt/hermes/.venv/bin/python',
-                                'Config': {'Hostname': str(len(self.restarts))},
-                                'Args': ['-IB', '/app/proxy.py', '--port', '990', '--upstream-port', '991',
-                                         '--profile-home', '/opt/data', '--public-origin', self.origin,
-                                         '--topic-state', '/topic-state/links.sqlite']}]).encode()
+                                'Config': {'Hostname': str(len(self.restarts)), 'Cmd': self.running_args},
+                                'Args': self.running_args}]).encode()
         self.assertEqual(cmd, 'systemctl')
         action = args[0]
         if action == 'show':
@@ -112,7 +121,9 @@ class RolloutTest(unittest.TestCase):
             self.assertEqual(prop, 'ExecStart')
             return b'{ argv[]=' + self.loaded.splitlines()[2].split(b'=', 1)[1] + b' ; ignore_errors=no ; }'
         if action == 'cat':
-            return b'# base service\n[Service]\nExecStop=/bin/true\n' + self.drop_in.read_bytes()
+            base = self.original.replace(release.app_token(self.previous),
+                                         release.app_token(self.releases / ('0' * 40)))
+            return b'# base service\n' + base + self.drop_in.read_bytes()
         if action == 'daemon-reload':
             self.loaded = self.drop_in.read_bytes()
         elif action == 'restart':
@@ -120,6 +131,9 @@ class RolloutTest(unittest.TestCase):
             self.restarts.append(app)
             if (app == self.candidate and self.fail_restart) or (app == self.previous and self.fail_rollback):
                 raise subprocess.CalledProcessError(1, (cmd, *args))
+            launched = self.launch_args()
+            self.assertTrue((app / Path(launched[1]).relative_to('/app')).is_file())
+            self.running_args = launched
             self.mounted = app
             if app == self.candidate:
                 self.db.execute("INSERT INTO topics VALUES ('during activation')")
@@ -137,12 +151,17 @@ class RolloutTest(unittest.TestCase):
         self.assertIn(f'LIVE_SHA={self.new}', self.activate())
         self.assertEqual(self.mounted, self.candidate)
         self.assertEqual(self.restarts, [self.candidate])
-        self.assertEqual(self.drop_in.read_bytes(), self.original.replace(os_path(self.previous), os_path(self.candidate)))
+        self.assertEqual(self.running_args[1], '/app/src/proxy.py')
+        self.assertEqual(self.drop_in.read_bytes(), self.original.replace(str(self.previous).encode(),
+                         str(self.candidate).encode()).replace(b'/app/proxy.py', b'/app/src/proxy.py'))
         backup, = self.root.glob('.rollback-*/links.sqlite')
         with contextlib.closing(sqlite3.connect(backup)) as snapshot:
             self.assertEqual(snapshot.execute('SELECT name FROM topics').fetchall(), [('before',)])
         self.assertEqual(self.db.execute('SELECT name FROM topics').fetchall(), [('before',), ('during activation',)])
         self.assertEqual(release.tree(self.candidate), self.payload['manifest'])
+        self.payload.update(old=self.new, old_manifest=self.payload['manifest'])
+        self.assertIn('already active and healthy', self.activate())
+        self.assertEqual(self.restarts, [self.candidate])
 
     def test_restart_failure_restores_previous_mount(self):
         self.fail_restart = True
@@ -158,6 +177,7 @@ class RolloutTest(unittest.TestCase):
             self.activate()
         self.assertEqual(self.mounted, self.previous)
         self.assertEqual(self.drop_in.read_bytes(), self.original)
+        self.assertEqual(self.running_args[1], '/app/proxy.py')
         self.assertEqual(self.db.execute('SELECT name FROM topics').fetchall(), [('before',), ('during activation',)])
 
     def test_failed_recovery_reports_unknown_live_sha(self):
@@ -172,7 +192,7 @@ class RolloutTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'transfer checksum mismatch'):
             self.activate()
         self.payload['archive_sha256'] = release.digest(self.archive)
-        self.payload['manifest']['ui.js'] = [False, release.digest(b'not the verified file')]
+        self.payload['manifest']['src/ui.js'] = [False, release.digest(b'not the verified file')]
         with self.assertRaisesRegex(RuntimeError, 'staged release bytes differ'):
             self.activate()
         self.assertFalse(self.candidate.exists())
@@ -197,10 +217,6 @@ class RolloutTest(unittest.TestCase):
                 self.activate()
         self.assertEqual(self.restarts, [])
         self.assertFalse(self.candidate.exists())
-
-
-def os_path(path):
-    return str(path).encode()
 
 
 class GitReleaseTest(unittest.TestCase):

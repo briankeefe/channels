@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {renderReplyMarkdown} from './reply-markdown.mjs';
+import {renderReplyMarkdown} from '../src/reply-markdown.mjs';
 
 test('formats assistant Markdown without loading remote media or rendering raw HTML', () => {
   const html = renderReplyMarkdown([

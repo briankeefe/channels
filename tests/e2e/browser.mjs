@@ -55,7 +55,7 @@ export async function run(suite, check) {
   const password = process.env.CHANNELS_TEST_PASSWORD;
   const artifacts = process.env.CHANNELS_TEST_ARTIFACTS;
   assert.match(origin ?? '', /^http:\/\/channels\.localhost:\d+$/);
-  assert.ok(password && artifacts && ['phone', 'desktop'].includes(device), 'Run through e2e/run.py');
+  assert.ok(password && artifacts && ['phone', 'desktop'].includes(device), 'Run through tests/e2e/run.py');
   const browser = await chromium.launch({headless: true});
   try {
     const context = await browser.newContext(device === 'phone'

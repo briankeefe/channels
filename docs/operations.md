@@ -11,34 +11,34 @@ The registry upgrade preserves Matrix topics, app-created topics, and roots expl
 After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
 
 ```sh
-python3 -B deploy_poseidon.py <verified-main-sha>
+python3 -B scripts/deploy_poseidon.py <verified-main-sha>
 ```
 
 Pass the full 40-character SHA. The command fetches GitHub `main`, checks first-parent membership, and runs the Python and Node regression checks from the exact Git archive. It refuses downgrades, unexpected live mounts or configuration, and live files that differ from their labeled Git release. A squash-merged live release is eligible only if its identical Git tree appears in the candidate's first-parent history. Reconcile live-only changes in `main` before proceeding.
 
-Under Poseidon's `.release.lock`, the command verifies the staged bytes and saves the current systemd drop-in and a checked SQLite online backup in a private `ROLLBACK_DIR`. It changes only the read-only `/app` mount. It then verifies the running release, unchanged Docker runtime and private Tailscale route, signed-out auth and denied filesystem access, and exact bytes at canonical HTTPS asset URLs. Success reports `LIVE_SHA`. If activation or a health check fails, the command restores and verifies the preceding app release, reports its SHA, and exits nonzero.
+Under Poseidon's `.release.lock`, the command verifies the staged bytes and saves the current systemd drop-in and a checked SQLite online backup in a private `ROLLBACK_DIR`. It switches the source of the read-only `/app` mount to the new SHA directory. When moving from a flat release to the `src/` layout, it also switches the proxy argument from `/app/proxy.py` to `/app/src/proxy.py`; other arguments, mounts, and configuration stay intact. It verifies the running release, Docker runtime, private Tailscale route, signed-out auth and denied filesystem access, and exact bytes at canonical HTTPS asset URLs. Success reports `LIVE_SHA`. If activation or a health check fails, the command restores the original drop-in (including its proxy argument), verifies the preceding release and reports its SHA, then exits nonzero.
 
 This is an app-only rollout. Do not use it to change the host unit, Hermes, routing, or push credentials, or for a registry migration that the preceding app cannot read. Rollback never restores SQLite or discards newer writes. If recovery cannot be verified or the connection drops, inspect the actual `/app` mount and service before retrying. For manual recovery, take the same rollout lock, restore the saved drop-in from `ROLLBACK_DIR` atomically, reload systemd, restart `channels-tailnet-8451.service`, and verify the previous mount, sign-in gate, and served assets. Keep the SQLite backup for separate, explicit data recovery.
 
-Run `python3 -B -m unittest test_deploy_poseidon` for the disposable release fixtures. They do not contact Poseidon.
+Run `PYTHONPATH=src:scripts python3 -B -m unittest discover -s tests -p test_deploy_poseidon.py` for the disposable release fixtures. They do not contact Poseidon.
 
 ## Topics seeded from The Matrix
 
-`--matrix-index /matrix/index.json` enables metadata import from the initiating forum configured in [`matrix_projection.py`](../matrix_projection.py). An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The publisher skips missing, ambiguous, and per-user routes. It publishes the canonical chat ID, thread ID, and label, with no Telegram session IDs or messages.
+`--matrix-index /matrix/index.json` enables metadata import from the initiating forum configured in [`matrix_projection.py`](../src/matrix_projection.py). An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The publisher skips missing, ambiguous, and per-user routes. It publishes the canonical chat ID, thread ID, and label, with no Telegram session IDs or messages.
 
 Wings identifies imported topics by `(chat_id, thread_id)`. Refreshing the source doesn't duplicate topics, overwrite custom names, or remove linked conversations that are no longer eligible. Each seeded topic has its own native Wings conversation; Wings doesn't contact Telegram or serve its history.
 
-`python3 -IB matrix_projection.py --dry-run /opt/data` prints counts and approved fallback samples. The private service refreshes metadata every minute. A source outage pauses new imports without hiding existing topics.
+`python3 -IB src/matrix_projection.py --dry-run /opt/data` prints counts and approved fallback samples. The private service refreshes metadata every minute. A source outage pauses new imports without hiding existing topics. Poseidon's Matrix publisher uses a separate pinned release; the app rollout does not upgrade it. Retain that release while the publisher uses it.
 
 ## Web Push
 
-Run the private Matrix publisher with the current `matrix_projection.py`. Install `pywebpush==2.2.0` in the proxy Python environment and start Wings with `--push-config /private/push.json` alongside `--matrix-index`. The JSON file contains `private_key` (a persistent URL-safe unpadded P-256 private scalar) and `subject` (your contact as a `mailto:` URI). Keep the file private and back up the key. Changing it requires devices to subscribe again.
+Run the private Matrix publisher with the current `src/matrix_projection.py`. Install `pywebpush==2.2.0` in the proxy Python environment and start Wings with `--push-config /private/push.json` alongside `--matrix-index`. The JSON file contains `private_key` (a persistent URL-safe unpadded P-256 private scalar) and `subject` (your contact as a `mailto:` URI). Keep the file private and back up the key. Changing it requires devices to subscribe again.
 
 In App settings > Notifications, enable Scheduled results or New replies separately on each device. The sender checks exact Wings bindings, contacts only allowlisted browser push providers, skips activity from before opt-in, and expires events after 15 minutes. The publisher and sender poll independently, so delivery can lag or miss events. Web Push does not change Hermes scheduling or Telegram delivery. A job configured with `deliver: origin` keeps its original destination after Start fresh.
 
 Push needs a secure browser context. Use [Tailscale HTTPS](../README.md#private-access-over-tailscale) on remote devices. On iOS/iPadOS 16.4+, use Safari's Add to Home Screen and launch from that icon. Enable Badges in system notification settings to show the total unread count. The browser and OS decide when to deliver alerts. Where supported, Mark as read only clears the count if the alert matches the latest unread event; dismissing the alert does not clear it.
 
-From the repository root, run `python -m unittest test_channels_push` in the proxy environment and `node --test push-worker.test.mjs`. Check notification buttons and Home Screen badges on physical Android and iOS devices.
+From the repository root, run `PYTHONPATH=src:scripts python3 -B -m unittest discover -s tests -p test_channels_push.py` in the proxy environment and `node --test tests/push-worker.test.mjs`. Check notification buttons and Home Screen badges on physical Android and iOS devices.
 
 ## Provider coverage and limits
 

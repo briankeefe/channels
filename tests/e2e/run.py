@@ -15,7 +15,8 @@ from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
 SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
           'model-families', 'settings-toasts', 'keyboard')
@@ -224,7 +225,7 @@ def run_check(hermes, python, suite, device, artifacts):
             return process
 
         stock = start('stock', [python, '-B', '-m', 'hermes_cli.main', 'gateway', 'run', '--no-supervise'], hermes)
-        proxy = start('proxy', [python, '-B', 'proxy.py', '--port', str(proxy_port), '--upstream-port',
+        proxy = start('proxy', [python, '-IB', str(ROOT / 'src/proxy.py'), '--port', str(proxy_port), '--upstream-port',
                                  str(stock_port), '--public-origin', origin, '--profile-home', str(profile),
                                  '--topic-state', str(home / 'topics.sqlite'), '--matrix-index', str(index)], ROOT)
         try:
@@ -248,7 +249,7 @@ def run_check(hermes, python, suite, device, artifacts):
                                      "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
-            subprocess.run(['node', f'e2e/{suite}.browser.mjs', device], cwd=ROOT,
+            subprocess.run(['node', str(HERE / f'{suite}.browser.mjs'), device], cwd=ROOT,
                            env=browser_env, timeout=150, check=True)
         except BaseException:
             for log in logs:

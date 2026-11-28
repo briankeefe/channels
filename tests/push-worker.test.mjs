@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 
-const script = readFileSync(new URL('./push-worker.js', import.meta.url), 'utf8');
+const script = readFileSync(new URL('../src/push-worker.js', import.meta.url), 'utf8');
 const topic = `topic-${'a'.repeat(32)}`;
 const reply = 'reply:42';
 const scheduled = 'b'.repeat(32);
