@@ -16,7 +16,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Keep per-topic model and thinking controls in Topic settings and the inherited defaults in App settings. Both autosave when a selection changes, with the same exit and failure toasts. No Save buttons.
 - Show the effective model family in a collapsed settings row, with inheritance called out when active. Expand the row to choose a family. Thinking level stays a select.
 - Keep the New topic dialog actions above the software keyboard. Topic settings follows the visible viewport and scrolls to keep the focused instructions field visible.
-- Before the first topic list arrives, show static row placeholders. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
+- Before the first topic list arrives, announce loading and show static, non-interactive row placeholders across the visible list only if loading exceeds 150 ms. Size them from the viewport, not saved topic data. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
 
 ## Search
 

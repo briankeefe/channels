@@ -109,11 +109,12 @@ npm --prefix e2e exec -- playwright install --only-shell chromium
 python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. The default command yields six JSON receipts and screenshots, one set per suite and device. Use `--suite native-timeline|accepted-history|active-steering` or `--device phone|desktop` to narrow a run.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. The default command yields eight JSON receipts and screenshot sets, one per suite and device. Use `--suite native-timeline|accepted-history|active-steering|topic-loading` or `--device phone|desktop` to narrow a run.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Channels retry.
+- [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 

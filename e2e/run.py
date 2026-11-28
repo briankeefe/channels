@@ -176,7 +176,7 @@ def run_check(hermes, python, suite, device, artifacts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('hermes', type=Path, help='checkout of the pinned stock Hermes release with .venv installed')
-    suites = ('native-timeline', 'accepted-history', 'active-steering')
+    suites = ('native-timeline', 'accepted-history', 'active-steering', 'topic-loading')
     parser.add_argument('--suite', choices=('all', *suites), default='all')
     parser.add_argument('--device', choices=('all', 'phone', 'desktop'), default='all')
     parser.add_argument('--artifacts', type=Path, required=True, help='new directory for browser receipts and screenshots')
