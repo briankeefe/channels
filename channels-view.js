@@ -6,9 +6,16 @@ const workspace = $('#workspace'), find = $('#find'), keyword = $('#keyword'), r
 const search = $('#search'), files = $('#files'), preview = $('#image-preview'), imageContent = $('#image-content');
 // Allow a desktop rail and two readable columns before splitting the workspace.
 const wide = matchMedia('(min-width: 65rem) and (min-height: 38rem)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener('change', () => {
+  if (!reducedMotion.matches) return;
+  for (const animation of thread.getAnimations({subtree: true})) {
+    if (animation.id === 'message-arrival') animation.cancel();
+  }
+});
 const positions = new Map();
 let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
-let stopBottom;
+let stopBottom, newestRow = 0;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -420,6 +427,7 @@ export function setViewedTopic(id) {
   setWorkspace(null);
   topic = id;
   loaded = false;
+  newestRow = 0;
   restoreScroll = true;
   query = '';
   keyword.value = '';
@@ -431,7 +439,11 @@ export function clearView() {
   positions.clear();
 }
 
-export function renderMessages(messages) {
+export function renderMessages(messages, live) {
+  const animate = live && loaded && !reducedMotion.matches && !document.hidden && !conversation.hidden;
+  // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
+  const previousNewest = newestRow;
+  const arrivals = animate ? [] : null;
   const follow = loaded && feed.clientHeight && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 36;
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(messages.map(message => [String(message.id), message]));
@@ -441,10 +453,13 @@ export function renderMessages(messages) {
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
+    if (typeof message.id === 'number') newestRow = Math.max(newestRow, message.id);
     if (old && sameMessage(old.message, message)) {
       next.set(id, old);
     } else {
       const element = messageRow(message, id);
+      if (arrivals && !old && typeof message.id === 'number' && message.id > previousNewest &&
+          (message.role === 'user' || message.role === 'assistant')) arrivals.push(element);
       if (old && match === old.element) {
         match = element;
         match.classList.add('matched');
@@ -464,4 +479,13 @@ export function renderMessages(messages) {
   loaded = true;
   restorePosition();
   if (follow && changed) feed.scrollTop = feed.scrollHeight;
+  if (arrivals) {
+    for (const element of arrivals) {
+      const sent = element.classList.contains('yours');
+      element.animate(sent ? {opacity: [0.65, 1], translate: ['0 4px', 'none']} : {opacity: [0.65, 1]}, {
+        duration: sent ? 160 : 200,
+        easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+      }).id = 'message-arrival';
+    }
+  }
 }

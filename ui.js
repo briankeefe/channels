@@ -402,13 +402,17 @@ async function readCurrent(owner) {
       try {
         const snapshot = await owner.client.openTopic(target.topic.id);
         if (connection !== owner || current !== target) continue;
+        const previous = target.snapshot;
         target.snapshot = snapshot;
         // A change during a read requires another read before enabling Send.
         target.fresh = !target.dirty;
         target.readFailed = false;
         if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
         if (target.fresh) reconcileDelivery(owner, target);
-        renderMessages(snapshot.messages);
+        // A new connection or a replay-gap remount catches up history without motion.
+        renderMessages(snapshot.messages, target.liveHistory &&
+          (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription));
+        target.liveHistory = true;
         if (target.fresh && target.scheduled !== undefined) {
           revealScheduled(snapshot.messages, target.scheduled);
           delete target.scheduled;
@@ -458,6 +462,7 @@ function closeConnection() {
     clearTimeout(current.historyCheck);
     current.historyCheck = undefined;
     current.fresh = false;
+    current.liveHistory = false;
   }
   owner?.auth.abort();
   owner?.client?.disconnect();

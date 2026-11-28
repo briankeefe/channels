@@ -23,6 +23,25 @@ export const draft = page => page.getByRole('textbox', {name: 'Message', exact: 
 export const status = (page, text) => eventually(async () => await page.locator('#chat-status').textContent() === text,
   `Expected conversation status: ${text}`);
 
+export async function trackMessageArrivals(page) {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    window.arrivals = [];
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches('#thread article')) {
+        window.arrivals.push(this.dataset.role);
+        if (window.captureArrival) {
+          animation.pause();
+          animation.currentTime = 24;
+        }
+      }
+      return animation;
+    };
+  });
+  return () => page.evaluate(() => window.arrivals);
+}
+
 export async function createTopic(page, name) {
   await page.goto(`${origin}/#/topics`);
   await button(page, 'New topic').click();

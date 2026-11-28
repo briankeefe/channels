@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
+import {button, createTopic, draft, eventually, origin, run, status, trackMessageArrivals} from './browser.mjs';
 
 // A separate authenticated socket never sees the browser-side fault injection.
 async function verifyStock(page, attempt) {
@@ -55,6 +55,7 @@ async function verifyStock(page, attempt) {
 }
 
 await run('accepted-history', async ({context, page, screenshot}) => {
+  const arrivals = await trackMessageArrivals(page);
   const attempts = [];
   let fault;
   await page.routeWebSocket('**/api/ws?*', browser => {
@@ -142,6 +143,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   await reconnect();
   assert.ok(fault.filtered > 0, 'A persisted user row was hidden from the browser');
   assert.equal(await user.count(), 0);
+  const beforeCatchup = await arrivals();
   fault.mode = 'decoy';
   await reconnect();
   await user.getByText(delayed.params.text, {exact: true}).waitFor();
@@ -157,6 +159,7 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await draft(page).inputValue(), 'Do not replay this next draft');
   assert.equal(await send.isEnabled(), true);
   assert.equal(attempts.length, 1);
+  assert.deepEqual(await arrivals(), beforeCatchup, 'Rows recovered during reconnect do not animate');
 
   const uncertain = await submit('Lost admission acknowledgment', 'Accepted turn with lost acknowledgment', true);
   await resume.waitFor();
