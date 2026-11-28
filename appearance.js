@@ -1,16 +1,32 @@
 // Parser-blocking on purpose: apply local appearance preferences before paint.
 (() => {
-  const palettes = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'parchment', 'mist', 'lilac', 'citrus', 'lagoon'];
+  const light = ['parchment', 'mist', 'lilac', 'citrus'];
+  const dark = ['electric', 'clay', 'ink', 'pine', 'mulberry', 'lagoon'];
+  const palettes = [...dark.slice(0, -1), ...light, 'lagoon'];
   const preference = 'channels.palette';
+  const systemPreference = 'channels.follow-system';
+  const lightPreference = 'channels.light-palette';
+  const darkPreference = 'channels.dark-palette';
   const underlinePreference = 'channels.underline-message-links';
-  let selected = palettes[0];
+  const scheme = matchMedia('(prefers-color-scheme: dark)');
+  let selected = 'electric', followSystem = false, lightPalette = 'mist', darkPalette = 'electric';
   try {
     const saved = localStorage.getItem(preference);
+    const savedLight = localStorage.getItem(lightPreference);
+    const savedDark = localStorage.getItem(darkPreference);
     if (palettes.includes(saved)) selected = saved;
+    if (light.includes(savedLight)) lightPalette = savedLight;
+    if (dark.includes(savedDark)) darkPalette = savedDark;
+    followSystem = localStorage.getItem(systemPreference) === 'true';
     document.documentElement.toggleAttribute('data-underline-links', localStorage.getItem(underlinePreference) === 'true');
   } catch {} // Storage is optional (for example in private browsing).
-  document.documentElement.dataset.palette = selected;
+  function applyPalette() {
+    document.documentElement.dataset.palette = followSystem ? (scheme.matches ? darkPalette : lightPalette) : selected;
+  }
+  applyPalette();
+  scheme.addEventListener('change', () => { if (followSystem) applyPalette(); });
 
+  const labelFor = id => id === 'electric' ? 'Electric blue' : id[0].toUpperCase() + id.slice(1);
 
   document.addEventListener('DOMContentLoaded', () => {
     const underline = document.getElementById('underline-message-links');
@@ -21,23 +37,50 @@
     });
 
     const cards = document.getElementById('palette-cards');
-    for (const id of palettes) {
-      const label = document.createElement('label');
-      const radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'palette';
-      radio.value = id;
-      radio.checked = id === selected;
-      radio.addEventListener('change', () => {
-        document.documentElement.dataset.palette = id;
-        try { localStorage.setItem(preference, id); } catch {}
-      });
-      label.append(radio);
-      const sample = document.createElement('span');
-      sample.className = 'palette-sample'; sample.dataset.swatch = id; sample.ariaHidden = 'true';
-      label.append(sample);
-      label.append(id === 'electric' ? 'Electric blue' : id[0].toUpperCase() + id.slice(1));
-      cards.append(label);
+    const system = document.getElementById('follow-system');
+    const pair = document.getElementById('system-palettes');
+    const status = document.getElementById('appearance-status');
+    function save(key, value) {
+      applyPalette();
+      try {
+        localStorage.setItem(key, value);
+        status.textContent = '';
+      } catch {
+        status.textContent = 'Could not save appearance in this browser.';
+      }
+    }
+    function showMode() {
+      system.setAttribute('aria-checked', String(followSystem));
+      pair.hidden = !followSystem;
+      cards.hidden = followSystem;
+    }
+    showMode();
+    system.addEventListener('click', () => {
+      followSystem = !followSystem;
+      showMode();
+      save(systemPreference, String(followSystem));
+    });
+    for (const [group, key, ids, current, set] of [
+      [cards, preference, palettes, selected, id => { selected = id; }],
+      [document.getElementById('light-palette'), lightPreference, light, lightPalette, id => { lightPalette = id; }],
+      [document.getElementById('dark-palette'), darkPreference, dark, darkPalette, id => { darkPalette = id; }],
+    ]) {
+      for (const id of ids) {
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = key;
+        radio.value = id;
+        radio.checked = id === current;
+        radio.addEventListener('change', () => {
+          set(id);
+          save(key, id);
+        });
+        const sample = document.createElement('span');
+        sample.className = 'palette-sample'; sample.dataset.swatch = id; sample.ariaHidden = 'true';
+        label.append(radio, sample, labelFor(id));
+        group.append(label);
+      }
     }
   });
 })();

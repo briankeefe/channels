@@ -206,8 +206,22 @@
         </div>
         <p id="app-model-status" class="model-settings-status" role="status"></p>
       </div>
-      <section class="settings-row"><div><h3>Appearance</h3><p>Choose the palette for every channel in this browser.</p></div>
-        <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
+      <section class="settings-row"><div><h3>Appearance</h3><p>Applies to every channel in this browser.</p></div>
+        <div class="appearance-settings">
+          <button type="button" class="appearance-toggle" id="follow-system" role="switch" aria-checked="false">Use system setting<span aria-hidden="true"></span></button>
+          <div id="system-palettes" hidden>
+            <fieldset class="palette-group">
+              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg> Light theme</legend>
+              <div class="palette-cards" id="light-palette"></div>
+            </fieldset>
+            <fieldset class="palette-group">
+              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/></svg> Dark theme</legend>
+              <div class="palette-cards" id="dark-palette"></div>
+            </fieldset>
+          </div>
+          <fieldset class="palette-cards" id="palette-cards"><legend class="sr">Fixed theme</legend></fieldset>
+          <p id="appearance-status" role="status"></p>
+        </div>
       </section>
       <section class="settings-row">
         <div><h3>Message links</h3></div>
