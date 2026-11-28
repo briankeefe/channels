@@ -31,7 +31,7 @@
 <div id="app" class="app" data-page="topics">
   <div id="topic-header">
     <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-    <button id="switcher" type="button" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
+    <span id="compact-topic-emoji" aria-hidden="true" hidden></span>
     <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
   </div>
   <header class="identity">
@@ -41,14 +41,11 @@
   </header>
   <nav id="topics" aria-labelledby="topics-title">
     <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
-    <p id="topics-status" role="status">Connecting to Hermes…</p>
+    <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
     <button id="topics-resume" class="connection-action" type="button" hidden>Refresh topics</button>
     <div id="topics-rows-state" aria-busy="true">
       <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
       <div id="topics-skeleton" aria-hidden="true" hidden>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
         <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
       </div>
       <div id="topic-rows"></div>
@@ -59,7 +56,7 @@
     <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
   </nav>
   <main class="screen">
-    <header class="head chat-head channel-heading">
+    <header class="head chat-head">
       <div><div class="kicker"><span id="heading-emoji" aria-hidden="true">#</span>Channel</div><h1 id="title"></h1></div>
       <button type="button" id="search" class="channel-action" aria-label="Search" title="Search" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
       <button type="button" id="files" class="channel-action" aria-label="Files" title="Files" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="topic-action-label">Files</span></button>
@@ -83,7 +80,7 @@
             <span id="typing-indicator" aria-hidden="true" hidden><span></span><span></span><span></span></span>
             <input id="image-picker" type="file" multiple hidden>
             <button id="add-image" type="button" aria-label="Attach files" title="Attach files" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
-            <textarea id="draft" rows="1" aria-label="Message" placeholder="Message this channel…" enterkeyhint="send" disabled></textarea>
+            <textarea id="draft" rows="1" aria-label="Message" enterkeyhint="send" disabled></textarea>
             <button id="send" class="square" type="submit" aria-label="Send" title="Send" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="send-arrow" d="M12 19V5m-6 6 6-6 6 6"/><path class="steer-arrow" d="M5 19v-4a5 5 0 0 1 5-5h9m-5-5 5 5-5 5"/><path class="send-spinner" d="M12 5a7 7 0 1 1-7 7"/></svg></button>
           </div>
         </div>
@@ -115,7 +112,7 @@
   </div>
 </div>
 <main id="topic-settings" class="settings-page" aria-labelledby="topic-settings-title" hidden>
-  <header class="settings-bar"><div><button type="button" id="topic-settings-back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Topic</span></div></header>
+  <header class="settings-bar"><div><button type="button" id="topic-settings-back"><svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="m8 2-4 4 4 4"/></svg>Back</button><span>Topic</span></div></header>
   <div class="settings-scroll"><div class="settings-measure">
     <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1></div>
     <p id="topic-settings-status" role="status"></p>
@@ -126,6 +123,13 @@
           <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note">
         </form>
       </div>
+    </section>
+    <section class="settings-row topic-emoji-row">
+      <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Clear to remove.</p></div>
+      <form id="topic-emoji-form">
+        <input id="topic-emoji" placeholder="+" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
+      </form>
+      <p id="topic-emoji-error" role="status"></p>
     </section>
     <section class="settings-row">
       <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
@@ -202,8 +206,22 @@
         </div>
         <p id="app-model-status" class="model-settings-status" role="status"></p>
       </div>
-      <section class="settings-row"><div><h3>Appearance</h3><p>Choose the palette for every channel in this browser.</p></div>
-        <fieldset id="palette-cards"><legend class="sr">Appearance</legend></fieldset>
+      <section class="settings-row"><div><h3>Appearance</h3><p>Applies to every channel in this browser.</p></div>
+        <div class="appearance-settings">
+          <button type="button" class="appearance-toggle" id="follow-system" role="switch" aria-checked="false">Use system setting<span aria-hidden="true"></span></button>
+          <div id="system-palettes" hidden>
+            <fieldset class="palette-group">
+              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg> Light theme</legend>
+              <div class="palette-cards" id="light-palette"></div>
+            </fieldset>
+            <fieldset class="palette-group">
+              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/></svg> Dark theme</legend>
+              <div class="palette-cards" id="dark-palette"></div>
+            </fieldset>
+          </div>
+          <fieldset class="palette-cards" id="palette-cards"><legend class="sr">Fixed theme</legend></fieldset>
+          <p id="appearance-status" role="status"></p>
+        </div>
       </section>
       <section class="settings-row">
         <div><h3>Message links</h3></div>

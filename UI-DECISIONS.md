@@ -4,6 +4,10 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 - Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
+- Desktop keeps the same Topics rail on the index and beside Chat. Align the rail and chat headers at the viewport top; scroll the topic list and transcript independently below them. Compact Topics and Chat remain separate pages.
+- Topic and App settings use the same horizontal padding on the text Back button.
+- Topic settings centers the Back chevron beside its label and gives the button a visible outline at rest and distinct hover and press feedback.
+- The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.
 
 ## Topic list
 
@@ -14,9 +18,10 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - An accent badge counts unread replies and scheduled results independently of pins and the open-topic highlight. Show 1–9, then an unnumbered dot above 9 while retaining the count for assistive technology. Clear it once the latest unread message loads in the foreground.
 - Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Pin, Stop, and compact Files remain quick actions. Topic settings is a full-screen view with directly editable name and instructions fields. Changes autosave when leaving the field. Show one bottom-centered success toast on exit if changes saved, or a failure toast if an unsaved edit prevents closing. Keep failed edits. Start fresh still requires inline confirmation. Returning to chat preserves its draft and scroll position.
 - Keep per-topic model and thinking controls in Topic settings and the inherited defaults in App settings. Both autosave when a selection changes, with the same exit and failure toasts. No Save buttons.
+- The compact Topic emoji field accepts one emoji or an empty value and autosaves on blur. It decorates the list row and chat header in color without changing their accessible names. Topics without emoji keep their existing glyph and layout.
 - Show the effective model family in a collapsed settings row, with inheritance called out when active. Expand the row to choose a family. Thinking level stays a select.
 - Keep the New topic dialog actions above the software keyboard. Topic settings follows the visible viewport and scrolls to keep the focused instructions field visible.
-- Before the first topic list arrives, show static row placeholders. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
+- Before the first topic list arrives, announce loading and show static, non-interactive row placeholders across the visible list only if loading exceeds 150 ms. Size them from the viewport, not saved topic data. On connection loss, retain loaded topics and history and show a compact recovery status while reconnecting automatically. Check history before re-enabling sending; never replay a draft.
 
 ## Search
 
@@ -24,6 +29,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 ## Timeline
 
+- Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
 - Matrix-derived topics are ordinary editable Channels conversations. Keep their names, pins and bookmarks, but show only native Channels messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Channels does not delete Telegram history or contact Telegram.
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with their distinct typography. Make the author role available to assistive technology on every message.
@@ -39,6 +45,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 ## Composer
 
+- Keep the composer boundary and bottom safe-area padding. Indicate text-field focus on the composer perimeter, including in forced colors, without underlining the field.
 - During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, a spinner labeled **Sending message** during submission or a brief idle history check, and a bent arrow labeled **Steer** during a running reply. The spinner stays still with reduced motion. Enter follows the current action.

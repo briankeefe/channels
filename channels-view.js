@@ -501,7 +501,7 @@ export function renderMessages(messages, live, pending, animatePending = false) 
     rows = next;
     const children = [...rows.values()].map(row => row.element);
     if (pendingRow) children.push(pendingRow.element);
-    placeChildren(thread, children.length ? children : [node('p', 'empty', 'No Channels messages yet. Start the conversation below.')]);
+    placeChildren(thread, children);
     if (page === 'files') renderFiles();
   }
   loaded = true;
