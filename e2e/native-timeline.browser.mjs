@@ -59,7 +59,18 @@ await run('native-timeline', async ({page, screenshot}) => {
     return [style.paddingInlineStart, style.paddingInlineEnd, el.getBoundingClientRect().height];
   }), ['6px', '6px', 44]);
   await screenshot('topic-settings-back');
-  await settingsBack.click();
+  if (process.argv[2] === 'desktop') {
+    const background = () => settingsBack.evaluate(el => getComputedStyle(el).backgroundColor);
+    const resting = await background();
+    await settingsBack.hover();
+    const hovered = await background();
+    assert.notEqual(hovered, resting);
+    await screenshot('topic-settings-back-hover');
+    await page.mouse.down();
+    assert.notEqual(await background(), hovered);
+    await screenshot('topic-settings-back-pressed');
+    await page.mouse.up();
+  } else await settingsBack.tap();
   await settingsBack.waitFor({state: 'hidden'});
   assert.equal(page.url(), bookmark);
   await actions.click();
