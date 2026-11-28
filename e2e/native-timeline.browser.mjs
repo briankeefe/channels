@@ -333,9 +333,9 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(await message.inputValue(), unsent);
     await page.keyboard.press('Enter');
     await page.setViewportSize({width: 393, height: 851});
-    await back.waitFor();
+    await eventually(() => back.evaluate(el => el === document.activeElement),
+      'Resizing transfers focus from the Topics toggle to Back to Topics');
     assert.equal(await toggle.isVisible(), false);
-    assert.equal(await back.evaluate(el => el === document.activeElement), true);
     assert.equal(await message.inputValue(), unsent);
     await page.setViewportSize(viewport);
     await showTopics.waitFor();
