@@ -8,13 +8,15 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 from cryptography.hazmat.primitives import serialization
 from py_vapid import Vapid
 from requests import Response
 
 from channels_push import Push
 from matrix_projection import _cron_notes, _reply_activity
-from proxy import ChannelSocket, Topics
+from proxy import ChannelSocket, Topics, application
 
 
 def encode(data):
@@ -158,3 +160,49 @@ class PushTest(IsolatedAsyncioTestCase):
                 self.assertEqual(topics.rows()[0]['unread_count'], 1)
             finally:
                 topics.close()
+
+    async def test_notification_requests_require_auth_and_preserve_newer_unread(self):
+        async def identity(request):
+            if request.cookies.get('session') != 'fixture':
+                raise web.HTTPUnauthorized()
+            return web.json_response({'user_id': 'fixture'})
+
+        with TemporaryDirectory() as directory:
+            profile = Path(directory)
+            state = profile / 'links.sqlite'
+            topics = Topics(state, None, profile)
+            first = topics.create('First', 'request-one')['session_id']
+            second = topics.create('Second', 'request-two')['session_id']
+            scheduled = 'a' * 32
+            with topics.db:
+                topics.db.executemany('INSERT INTO scheduled_unread VALUES (?,?,?,?,?)',
+                                      [(first, 'reply:2', 2, 0, 2), (second, scheduled, 1, 0, 1)])
+            topics.close()
+            vapid = Vapid()
+            vapid.generate_keys()
+            config = profile / 'push.json'
+            config.write_text(json.dumps({'subject': 'mailto:test@example.org',
+                'private_key': encode(vapid.private_key.private_numbers().private_value.to_bytes(32, 'big'))}))
+            upstream = web.Application()
+            upstream.router.add_get('/api/auth/me', identity)
+            origin = 'http://channels.localhost'
+            headers = {'Host': 'channels.localhost', 'Origin': origin}
+            auth = {'Cookie': 'session=fixture'}
+            async with TestServer(upstream) as stock, TestClient(TestServer(
+                    application(stock.port, profile, origin, state, push_config=config))) as client:
+                async def request(action, extra=auth, **fields):
+                    return await client.post('/api/notifications', headers={**headers, **extra},
+                                             json={'action': action, **fields})
+
+                self.assertEqual((await request('unread-count', {})).status, 401)
+                self.assertEqual((await request('mark-read', {}, topic=first, event='reply:2')).status, 401)
+                self.assertEqual((await request('mark-read', {**auth, 'Origin': 'http://other.localhost'},
+                                                topic=first, event='reply:2')).status, 403)
+                self.assertEqual((await request('mark-read', topic=first, event='not-an-event')).status, 400)
+                self.assertEqual(await (await request('unread-count')).json(), {'unreadCount': 3})
+                self.assertEqual((await request('mark-read', topic=first, event='reply:1')).status, 200)
+                self.assertEqual(await (await request('unread-count')).json(), {'unreadCount': 3})
+                self.assertEqual((await request('mark-read', topic=second, event=scheduled)).status, 200)
+                self.assertEqual(await (await request('unread-count')).json(), {'unreadCount': 2})
+                self.assertEqual((await request('mark-read', topic=first, event='reply:2')).status, 200)
+                self.assertEqual(await (await request('unread-count')).json(), {'unreadCount': 0})

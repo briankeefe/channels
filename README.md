@@ -94,9 +94,13 @@ With Web Push enabled on the server, turn on **Scheduled results**, **New replie
 
 Web Push works without an open Channels tab on supported browsers. On iPhone or iPad, open Channels from the Home Screen (iOS/iPadOS 16.4+). The browser and OS control delivery, including after the browser quits, while the device is offline, and in Focus or battery-saving modes. This is best-effort, not a delivery guarantee. Telegram delivery and Hermes scheduling are unchanged.
 
+On Android Chrome and other browsers that show notification action buttons, **Mark as read** clears the topic’s unread count without opening Channels, but only if the alert still matches its latest unread event. Swiping an alert away does not mark it read. If the action is unavailable, or Channels is offline or signed out, open the topic to read it instead.
+
+On iOS/iPadOS, the Channels Home Screen icon shows the total unread count when Badges are enabled in system notification settings. The count includes unread replies and scheduled results across all topics, regardless of which alert types are enabled. It updates when you open Channels and during real pushes if the device can reach Channels and is signed in. Reads on another device can leave the icon out of date until the next refresh.
+
 Run the existing private Matrix publisher with the current `matrix_projection.py`, install `pywebpush==2.2.0` in the proxy Python environment, and start the proxy with `--push-config /private/push.json` alongside `--matrix-index`. The config holds a persistent URL-safe unpadded P-256 private scalar (`private_key`) and an operator contact (`subject`, a `mailto:` URI). Keep the config private and back up the key; changing it requires new device subscriptions. The proxy sends only to the allowlisted browser push providers. It uses the publisher’s existing metadata-only activity projection, checks exact Channels bindings, skips activity before opt-in, and expires events after 15 minutes. The publisher and sender poll independently, so alerts can lag the timeline; a prolonged outage or busy profile can skip alerts.
 
-Run `python -m unittest test_channels_push` in the proxy environment for the projection and delivery regression.
+Run `python -m unittest test_channels_push` in the proxy environment and `node --test push-worker.test.mjs` for unread state, delivery, and worker behavior. Verify Notification Center buttons and Home Screen badges on physical Android and iOS devices.
 
 ## Rendered UI regression
 

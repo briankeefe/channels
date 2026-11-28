@@ -389,6 +389,16 @@ topicsBack.onclick = () => {
   if (!backPending) refreshTopics();
 };
 
+function setUnreadBadge(count) {
+  navigator.setAppBadge?.(count).catch(() => {});
+}
+
+function syncUnreadBadge(listing) {
+  if (!document.hidden && 'setAppBadge' in navigator) {
+    setUnreadBadge(listing.reduce((sum, topic) => sum + topic.unreadCount, 0));
+  }
+}
+
 // listTopics is the authority for both labels and pinned/recent order.
 // A newer notification invalidates any listing still in flight.
 async function refreshTopics() {
@@ -404,6 +414,7 @@ async function refreshTopics() {
       if (connection !== owner || owner.listDirty) continue;
       const previousUnread = current?.topic.unread;
       topics = new Map(listing.map(topic => [String(topic.id), topic]));
+      syncUnreadBadge(listing);
       topicsNote = '';
       if (!backPending) applyLocation();
       renderTopics();
@@ -563,6 +574,7 @@ async function connect() {
     if (connection !== owner) return;
     if (response.status === 401 || response.status === 403) {
       clearAccount();
+      setUnreadBadge(0);
       const next = `${location.pathname}${location.search}${location.hash}`;
       location.replace(`/login?${new URLSearchParams({next})}`);
       return;
@@ -594,6 +606,7 @@ async function connect() {
     const listing = await owner.client.listTopics();
     if (connection !== owner) return;
     topics = new Map(listing.map(topic => [String(topic.id), topic]));
+    syncUnreadBadge(listing);
     for (const [id, topic] of owner.created) topics.set(id, topic);
     owner.created.clear();
     registryKnown = true;
@@ -610,6 +623,7 @@ async function connect() {
 }
 resume.onclick = refreshCurrent;
 $('#topics-resume').onclick = refreshTopics;
+$('#account').addEventListener('submit', () => setUnreadBadge(0));
 window.addEventListener('focus', () => {
   if (phase === 'disconnected') void connect();
   refreshTopics();
