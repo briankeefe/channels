@@ -25,11 +25,42 @@ await run('model-families', async ({context, page}) => {
       await button(page, 'Topic actions').click();
       await button(page, 'Topic settings').click();
     }
+    const field = page.locator(`#${scope}-family`);
+    const trigger = page.locator(`[popovertarget="${scope}-family"]`);
+    const effort = page.locator(`#${scope}-effort`);
     await page.locator(`#${scope}-family:enabled`).waitFor({state: 'attached'});
-    await page.locator(`summary:has(#${scope}-family-current)`).click();
+    await trigger.scrollIntoViewIfNeeded();
+    const before = await effort.boundingBox();
+    await trigger.press('Enter');
+    await field.waitFor();
+    assert.deepEqual(await effort.boundingBox(), before, 'Opening the family list moved Thinking level');
+    const bounds = await field.boundingBox();
+    const viewport = page.viewportSize();
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= viewport.width);
+    assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height);
+    assert.ok(await field.locator('input:checked:focus').count(), 'The current choice should receive focus');
+    await page.keyboard.press('Escape');
+    await field.waitFor({state: 'hidden'});
+    assert.equal(await trigger.evaluate(node => node === document.activeElement), true);
+    assert.deepEqual(await effort.boundingBox(), before, 'Closing the family list moved Thinking level');
+    await trigger.click();
+    await page.locator(`#${scope === 'app' ? 'app' : 'topic'}-settings .settings-bar`).click({position: {x: 10, y: 10}});
+    await field.waitFor({state: 'hidden'});
+    await trigger.click();
   };
   const pick = async (scope, name, summary = name) => {
+    const field = page.locator(`#${scope}-family`);
+    if (scope === 'app' && name === 'Gemini Flash-Lite') {
+      // Native arrow navigation selects and autosaves, without dismissing the list.
+      await page.keyboard.press('ArrowDown');
+      const first = field.getByRole('radio').nth(1);
+      assert.ok(await first.isChecked());
+      assert.equal(await first.evaluate(node => node === document.activeElement), true);
+      await eventually(async () => await field.getAttribute('aria-disabled') === 'false', 'Expected keyboard autosave');
+      assert.ok(await field.isVisible());
+    }
     await page.getByRole('radio', {name, exact: true}).check();
+    await field.waitFor({state: 'hidden'});
     await eventually(async () => await page.locator(`#${scope}-family`).getAttribute('aria-disabled') === 'false',
       `Expected ${name} autosave`);
     assert.equal(await page.locator(`#${scope}-family-current`).textContent(), summary);

@@ -27,12 +27,58 @@ const modelFields = (scope, defaultLabel) => ({
 const topicModel = {...modelFields('topic', 'App default'), kind: 'model', property: 'model'};
 const appModel = modelFields('app', 'Hermes default');
 for (const {field} of [topicModel, appModel]) {
-  // Keep the radio focused while the save temporarily blocks another selection.
+  const trigger = field.previousElementSibling;
+  const scroll = trigger.closest('.settings-scroll');
+  function position() {
+    if (!field.matches(':popover-open')) return;
+    const anchor = trigger.getBoundingClientRect();
+    const frame = scroll.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const top = Math.max(frame.top, viewport?.offsetTop ?? 0) + 6;
+    const bottom = Math.min(frame.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight) - 6;
+    if (anchor.bottom <= top || anchor.top >= bottom) {
+      field.hidePopover();
+      return;
+    }
+    const left = (viewport?.offsetLeft ?? 0) + 6;
+    const right = viewport ? viewport.offsetLeft + viewport.width - 6 : innerWidth - 6;
+    const width = Math.min(anchor.width, right - left);
+    field.style.left = `${Math.max(left, Math.min(anchor.left, right - width))}px`;
+    field.style.width = `${width}px`;
+    const below = bottom - anchor.bottom - 6;
+    const above = anchor.top - top - 6;
+    const height = field.scrollHeight + field.offsetHeight - field.clientHeight;
+    const flip = height > below && above > below;
+    field.style.top = `${flip ? anchor.top - 6 : anchor.bottom + 6}px`;
+    field.style.translate = flip ? '0 -100%' : '';
+    field.style.maxHeight = `${Math.max(0, flip ? above : below)}px`;
+  }
+  trigger.onclick = event => {
+    event.preventDefault();
+    if (field.matches(':popover-open')) {
+      field.hidePopover();
+      return;
+    }
+    trigger.focus({preventScroll: true});
+    field.showPopover({source: trigger});
+    position();
+    const option = field.querySelector('input:checked:enabled') ?? field.querySelector('input:enabled');
+    option?.focus({preventScroll: true});
+    option?.scrollIntoView({block: 'nearest'});
+  };
+  field.addEventListener('toggle', () => trigger.setAttribute('aria-expanded', String(field.matches(':popover-open'))));
+  scroll.addEventListener('scroll', position);
+  window.addEventListener('resize', position);
+  window.visualViewport?.addEventListener('resize', position);
+  window.visualViewport?.addEventListener('scroll', position);
   field.onclick = event => {
     if (field.getAttribute('aria-disabled') === 'true') event.preventDefault();
+    else if (event.detail && event.target.matches('input:enabled')) field.hidePopover();
   };
   field.onkeydown = event => {
+    // Native radio arrows can trigger a click with detail 0; keep the list open for navigation.
     if (field.getAttribute('aria-disabled') === 'true' && event.key.startsWith('Arrow')) event.preventDefault();
+    if (event.key === 'Enter' && event.target.matches('input')) field.hidePopover();
   };
 }
 const emojiEditor = {kind: 'emoji', property: 'emoji', form: $('#topic-emoji-form'), field: $('#topic-emoji')};
@@ -729,7 +775,7 @@ function controlModel(picker, locked, saving) {
 }
 
 async function loadModelOptions(picker, view) {
-  picker.field.parentElement.open = false;
+  picker.field.hidePopover();
   picker.options = null;
   const request = picker.request = {};
   const owner = connection;
@@ -799,6 +845,7 @@ function closeTopicSettings(restoreFocus) {
   if (topicSettings.hidden) return;
   for (const editor of topicEditors) editor.edit = null;
   topicModel.request = null;
+  topicModel.field.hidePopover();
   closeFreshConfirmation();
   topicSettings.hidden = true;
   app.inert = false;
@@ -831,7 +878,8 @@ settingsBack.onclick = backFromTopicSettings;
 topicSettings.onkeydown = event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
     event.preventDefault();
-    if (freshIntent) closeFreshConfirmation(true);
+    if (topicModel.field.matches(':popover-open')) topicModel.field.hidePopover();
+    else if (freshIntent) closeFreshConfirmation(true);
     else void backFromTopicSettings();
   }
 };
@@ -1330,6 +1378,7 @@ settings.addEventListener('cancel', event => {
 settings.addEventListener('close', () => {
   jobsPanel.open = false;
   if (settings.open) return;
+  appModel.field.hidePopover();
   appModel.request = null;
   if (appModelView?.changed) showSettingsToast('Changes saved.', true);
   appModelView = null;

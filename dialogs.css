@@ -59,7 +59,7 @@
 #topic-settings-title:focus{outline:none}
 #topic-settings-status:not(:empty){margin:0 0 16px;color:var(--muted);font-size:.875rem}
 #topic-settings .settings-row h2{font:normal 1.35rem/1.2 var(--serif);color:var(--heading)}
-#topic-settings .settings-row button{border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
+#topic-settings .settings-row button:not([popovertarget]){border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
 #fresh-form{margin-top:12px}
 :is(#rename-name,#topic-emoji){display:block;min-height:44px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
 #rename-name{width:100%;padding:8px 10px}
@@ -76,14 +76,13 @@
 .model-settings select:disabled{opacity:.65}
 .model-settings-status{margin:0 0 16px;color:var(--muted);font-size:.875rem}
 .model-settings-status:empty{display:none}
-.family-picker summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:12px;min-height:46px;padding:8px 12px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);cursor:pointer}
-.family-picker summary::-webkit-details-marker{display:none}
-.family-picker summary strong{font-weight:650;overflow-wrap:anywhere}
-.family-picker summary small{grid-column:1;color:var(--muted)}
-.family-picker summary small:empty{display:none}
-.family-picker summary::after{content:'';grid-column:2;grid-row:1 / span 2;align-self:center;width:.45rem;height:.45rem;border-right:1px solid;border-bottom:1px solid;transform:rotate(45deg)}
-.family-picker[open] summary::after{transform:rotate(225deg)}
-.family-picker fieldset{min-width:0;margin:6px 0 0;padding:0;border:1px solid var(--control-border);border-radius:6px}
+.settings-row .family-picker button{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;align-content:center;column-gap:12px;min-height:46px;padding:8px 12px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--text);font:inherit}
+.family-picker strong{font-weight:650;overflow-wrap:anywhere}
+.family-picker small{grid-column:1;color:var(--muted)}
+.family-picker small:empty{display:none}
+.family-picker button::after{content:'';grid-column:2;grid-row:1 / span 2;align-self:center;width:.45rem;height:.45rem;border-right:1px solid;border-bottom:1px solid;transform:rotate(45deg)}
+.family-picker:has(:popover-open) button::after{transform:rotate(225deg)}
+.family-picker fieldset{position:fixed;inset:auto;min-width:0;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid var(--control-border);border-radius:6px;background:var(--canvas);box-shadow:0 12px 28px #0005}
 .family-picker label,#options .family-picker label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;padding:6px 12px;color:var(--text);font:normal .9rem/1.3 var(--sans);cursor:pointer}
 .family-picker label+label{border-top:1px solid var(--divider)}
 .family-picker label:has(:checked){background:var(--field);font-weight:650}
