@@ -7,8 +7,6 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   const rocket = '🚀', astronaut = '👩🏽‍🚀';
   const field = page.getByRole('textbox', {name: 'Topic emoji'});
   const topicSettings = page.getByRole('main', {name: 'Topic settings'});
-  const appSettings = page.getByRole('dialog', {name: 'App settings'});
-  const checkbox = appSettings.getByRole('checkbox', {name: 'Show flat monochrome emoji'});
   const header = page.locator(phone ? '#switcher' : '.chat-head');
   const headerEmoji = header.locator('.topic-emoji');
   const topic = button(page, name);
@@ -23,10 +21,10 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
     await page.goto(`${origin}/#/topics`);
     await topic.waitFor();
   };
-  const expectGlyph = async (locator, glyph, filter = 'none') => {
+  const expectGlyph = async (locator, glyph) => {
     await locator.waitFor();
     await eventually(async () => (await locator.textContent()) === glyph, `Expected rendered glyph ${glyph}`);
-    assert.equal(await locator.evaluate(node => getComputedStyle(node).filter), filter);
+    assert.equal(await locator.evaluate(node => getComputedStyle(node).filter), 'none');
   };
   const assertName = async () => {
     await (phone ? button(page, name).and(header) : header.getByRole('heading', {name, exact: true})).waitFor();
@@ -60,29 +58,21 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await expectGlyph(plain, '#');
   await screenshot('color-topics');
   await button(page, 'App settings').click();
-  assert.equal(await checkbox.isChecked(), false);
-  await checkbox.check();
+  await page.getByRole('checkbox', {name: 'Underline message links'}).scrollIntoViewIfNeeded();
   await screenshot('app-settings');
-  await appSettings.getByRole('button', {name: 'Back'}).click();
-  await expectGlyph(rocketInList, rocket, 'brightness(0) invert(1)');
-  await expectGlyph(plain, '#');
-  await screenshot('monochrome-topics');
+  await page.getByRole('dialog', {name: 'App settings'}).getByRole('button', {name: 'Back'}).click();
 
   await topic.click();
   await status(page, 'Ready');
-  await page.reload();
-  await status(page, 'Ready');
-  await expectGlyph(headerEmoji, rocket, 'brightness(0) invert(1)');
-  await assertName();
-  await screenshot('monochrome-chat');
   await openTopicSettings();
   assert.equal(await field.inputValue(), rocket);
   await field.fill(astronaut);
   await settingsBack();
   await topicSettings.waitFor({state: 'hidden'});
-  await expectGlyph(headerEmoji, astronaut, 'brightness(0) invert(1)');
+  await expectGlyph(headerEmoji, astronaut);
+  await screenshot('changed-chat');
 
-  // Share only the stock sign-in, not this browser's appearance preference.
+  // Verify the registry metadata from an independent signed-in browser context.
   const separate = await context.browser().newContext({storageState: {cookies: await context.cookies(), origins: []}});
   try {
     const other = await separate.newPage();
@@ -104,12 +94,5 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await openList();
   await expectGlyph(topic.locator('.topic-glyph'), '#');
   await screenshot('cleared-topics');
-  await button(page, 'App settings').click();
-  assert.equal(await checkbox.isChecked(), true);
-  await checkbox.uncheck();
-  await appSettings.getByRole('button', {name: 'Back'}).click();
-  await page.reload();
-  await button(page, 'App settings').click();
-  assert.equal(await checkbox.isChecked(), false);
-  return {bookmark: new URL(bookmark).hash, setChangedAndCleared: true, preferenceBrowserLocal: true};
+  return {bookmark: new URL(bookmark).hash, setChangedAndClearedAcrossBrowsers: true};
 });

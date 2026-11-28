@@ -109,8 +109,8 @@
 [data-swatch=parchment]{--sample:#fbf7ed;--ink:#302520;--tone:#8c4937}
 #palette-cards label:has(:checked) .palette-sample{position:relative;pointer-events:none}
 #palette-cards label:has(:checked)::after{content:'✓';position:absolute;right:8px;top:12px;font:700 11px/15px var(--sans);width:15px;border-radius:50%;background:var(--accent);color:var(--on-accent);pointer-events:none}
-#options .appearance-option{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer}
-.appearance-option input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
+#options .message-link-option{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer}
+.message-link-option input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--accent)}
 #model-dialog details,.delivery-details{font-size:.875rem;color:var(--muted)}
 #model-dialog summary,.delivery-details summary{min-height:44px;align-content:center;cursor:pointer}
 #options #load-models{margin-top:6px}

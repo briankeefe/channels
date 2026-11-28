@@ -63,7 +63,7 @@ Three dots above the input indicate a reply in progress. On connection loss, Cha
 
 Open **Topic actions → Topic settings** to edit the name or instructions directly, or to start fresh. Names and instructions save automatically when you leave the field. Instructions survive **Start fresh** and are included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box to stop including them. The example placeholder is never sent.
 
-In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears beside the topic name in the list and chat header. Enable **App settings → Topic emoji → Show flat monochrome emoji** to show single-color silhouettes in this browser without changing any saved emoji.
+In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears in color in the topic list and chat header.
 
 **App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a Codex or Claude family and its supported thinking level for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Channels lists only families from signed-in providers in stock Hermes. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
@@ -113,7 +113,7 @@ The runner requires the stock revision pinned in `e2e/run.py`; do not point it a
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
-- [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, preserve invalid input, and verify the browser-local monochrome setting and accessible topic names in the rendered UI.
+- [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, preserve invalid input, and verify color rendering and accessible topic names after reload and across browsers.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 
