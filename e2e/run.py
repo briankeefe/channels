@@ -17,7 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
 SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
-          'model-families')
+          'model-families', 'topic-unread')
 
 
 def ports():
@@ -215,6 +215,8 @@ def run_check(hermes, python, suite, device, artifacts):
                 time.sleep(.1)
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
+            if suite == 'topic-unread':
+                browser_env['CHANNELS_TEST_MATRIX_INDEX'] = str(index)
             subprocess.run(['node', f'e2e/{suite}.browser.mjs', device], cwd=ROOT,
                            env=browser_env, timeout=150, check=True)
         except BaseException:

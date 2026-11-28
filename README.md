@@ -98,6 +98,8 @@ Wings displays stock Hermes cron notes from its linked local sessions. A Hermes 
 
 The topic list badge counts unread Hermes replies and scheduled results, including replies that finish while Wings is closed. It shows 1–9 or an unnumbered dot for 10 or more. Opening the topic in the foreground clears the badge once the latest unread message loads. Read state is shared across your signed-in devices.
 
+Turn on **Unread** in Topics to show only topics with unread replies or scheduled results, in the usual pinned-first order. Turn it off to see all topics again. The filter does not mark anything as read.
+
 Open **App settings → View scheduled jobs** to see this Hermes profile’s jobs, their schedules, next runs in your device’s time zone, and configured destinations. This view is read-only and does not expose job prompts, scripts, or run history.
 
 #### Web Push
@@ -135,6 +137,7 @@ The runner requires the stock revision pinned in `e2e/run.py`; do not point it a
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Wings retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
+- [Unread Topics](e2e/topic-unread.browser.mjs): verify reply and scheduled-result badges, keyboard filtering, no read acknowledgement from toggling, and focus recovery when an unread row disappears.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, and reject extra emoji; verify color by default, both monochrome shades in light and dark themes, browser-local persistence, and accessible topic names.
 - [Model families](e2e/model-families.browser.mjs): check signed-in family filtering, saved defaults and overrides, and the provider, model and protocol of the actual stock inference requests using loopback endpoints.
 

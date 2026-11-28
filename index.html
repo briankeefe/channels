@@ -44,8 +44,12 @@
     <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
     <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
     <button id="topics-resume" class="connection-action" type="button" hidden>Refresh topics</button>
+    <button id="topics-unread" type="button" aria-pressed="false" aria-controls="topics-rows-state" disabled>
+      Unread <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+    </button>
     <div id="topics-rows-state" aria-busy="true">
       <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
+      <p id="topics-unread-empty" role="status"></p>
       <div id="topics-skeleton" aria-hidden="true" hidden>
         <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
       </div>

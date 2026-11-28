@@ -8,6 +8,7 @@ const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
+const unreadFilter = $('#topics-unread'), unreadEmpty = $('#topics-unread-empty');
 const skeletonRow = topicsSkeleton.firstElementChild;
 new ResizeObserver(([{contentRect: {height}}]) => {
   if (!height) return;
@@ -99,6 +100,7 @@ const pendingMessages = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
+let unreadOnly = false;
 let retryTimer, retryDelay = 1000;
 let topicsSkeletonTimer;
 let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
@@ -249,7 +251,8 @@ function controls() {
   if (settings.open) controlModel(appModel, !ready, Boolean(appModelView?.saving));
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
-  $('#topics-empty').hidden = !registryKnown || topics.size > 0;
+  unreadFilter.disabled = !registryKnown;
+  $('#topics-empty').hidden = !registryKnown || unreadOnly || topics.size > 0;
   if (registryKnown || suspended) {
     clearTimeout(topicsSkeletonTimer);
     topicsSkeletonTimer = undefined;
@@ -261,6 +264,7 @@ function controls() {
     }, 150);
   }
   $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
+  text(unreadEmpty, registryKnown && unreadOnly && !topicRows.firstElementChild ? 'No unread topics.' : '');
   $('#topics-resume').hidden = !ready || !topicsNote;
   resume.hidden = !ready || !topic?.readFailed;
   const recovery = !navigator.onLine ? 'Offline. Reconnecting when back online…' : 'Reconnecting…';
@@ -303,15 +307,19 @@ function renderTopicEmoji(element, emoji, fallback) {
 }
 function renderTopics() {
   const template = $('#topic-row');
+  const focus = document.activeElement;
+  unreadFilter.setAttribute('aria-pressed', String(unreadOnly));
   for (const [id, button] of topicButtons) {
     if (!topics.has(id)) {
       button.parentElement.remove();
       topicButtons.delete(id);
+    } else if (unreadOnly && !topics.get(id).unreadCount) {
+      button.parentElement.remove();
     }
   }
   let cursor = topicRows.firstElementChild;
-  const focus = document.activeElement;
   for (const [id, topic] of topics) {
+    if (unreadOnly && !topic.unreadCount) continue;
     let button = topicButtons.get(id);
     if (!button) {
       const row = template.content.firstElementChild.cloneNode(true);
@@ -338,11 +346,18 @@ function renderTopics() {
     if (row === cursor) cursor = cursor.nextElementSibling;
     else topicRows.insertBefore(row, cursor);
   }
-  if (focus !== document.activeElement && focus?.isConnected && topicRows.contains(focus)) focus.focus({preventScroll: true});
+  if (focus !== document.activeElement) {
+    if (topicRows.contains(focus)) focus.focus({preventScroll: true});
+    else if (focus?.closest('#topic-rows, .topic-row')) unreadFilter.focus({preventScroll: true});
+  }
   updateCurrentRow();
   if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
+unreadFilter.onclick = () => {
+  unreadOnly = !unreadOnly;
+  renderTopics();
+};
 function setTitle({name = '', emoji = ''} = {}) {
   text(title, name);
   const compactEmoji = $('#compact-topic-emoji');
@@ -377,7 +392,9 @@ function showRoute(id, focus = false) {
   if (current) refreshCurrent();
   controls();
   if (focus) {
-    const destination = current ? $('#feed') : topicButtons.get(previous) ?? $('#topics-title');
+    const previousButton = topicButtons.get(previous);
+    const destination = current ? $('#feed') : previousButton?.isConnected ? previousButton :
+      unreadOnly ? unreadFilter : $('#topics-title');
     destination.focus({preventScroll: true});
   }
 }
@@ -591,6 +608,7 @@ function clearAccount() {
   account = null;
   registryKnown = false;
   topics = new Map();
+  unreadOnly = false;
   topicsNote = '';
   backPending = false;
   for (const id of drafts.keys()) clearDraft(id);
