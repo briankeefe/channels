@@ -3,6 +3,25 @@ import {button, eventually, origin, run} from './browser.mjs';
 
 await run('appearance', async ({page, screenshot}) => {
   await page.emulateMedia({colorScheme: 'light'});
+  const desktop = process.argv[2] === 'desktop';
+  const releaseModels = Promise.withResolvers();
+  if (desktop) await page.routeWebSocket('**/api/ws?*', socket => {
+    const upstream = socket.connectToServer();
+    let modelRequest;
+    socket.onMessage(message => {
+      const frame = JSON.parse(message);
+      if (frame.method === 'topic.model-options') modelRequest ??= frame.id;
+      upstream.send(message);
+    });
+    upstream.onMessage(async message => {
+      const frame = JSON.parse(message);
+      if (modelRequest === undefined || frame.id !== modelRequest) return socket.send(message);
+      assert.ok(frame.result, 'The stock model options request succeeded');
+      await releaseModels.promise;
+      frame.result.families = [{id: 'sonnet', brand: 'Claude', label: 'Sonnet', levels: ['low']}];
+      socket.send(JSON.stringify(frame));
+    });
+  });
   await page.addInitScript(() => {
     if (!localStorage.getItem('channels.palette')) localStorage.setItem('channels.palette', 'pine');
     new PerformanceObserver(entries => {
@@ -31,6 +50,16 @@ await run('appearance', async ({page, screenshot}) => {
   await page.goto(`${origin}/#/topics`);
   await firstPaint('pine', 'dark');
   await open();
+  if (desktop) {
+    const modelStatus = page.locator('#app-model-status');
+    const loading = modelStatus.filter({hasText: 'Checking signed-in providers…'});
+    await loading.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await follow.boundingBox();
+    releaseModels.resolve();
+    await page.waitForFunction(() => document.querySelector('#app-model-status').textContent === '');
+    assert.deepEqual(await follow.boundingBox(), before, 'Appearance stays put when the provider check finishes');
+  }
   assert.equal(await follow.isChecked(), false);
   assert.equal(await light.isVisible(), false);
   await follow.focus();
