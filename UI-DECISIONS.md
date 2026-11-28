@@ -28,6 +28,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 ## Timeline
 
+- Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
 - Matrix-derived topics are ordinary editable Channels conversations. Keep their names, pins and bookmarks, but show only native Channels messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Channels does not delete Telegram history or contact Telegram.
 - Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with their distinct typography. Make the author role available to assistive technology on every message.
@@ -42,6 +43,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 
 ## Composer
 
+- Keep the composer boundary and bottom safe-area padding. Indicate text-field focus on the composer perimeter, including in forced colors, without underlining the field.
 - During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, and a bent arrow and accessible name **Steer** during a running reply. Enter follows the current action.

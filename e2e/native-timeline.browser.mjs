@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {button, draft, eventually, origin, run, status} from './browser.mjs';
 
-await run('native-timeline', async ({page, screenshot}) => {
+await run('native-timeline', async ({context, page, screenshot}) => {
   let continued = false;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
@@ -62,6 +62,34 @@ await run('native-timeline', async ({page, screenshot}) => {
   const target = await attach.boundingBox();
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await send.isEnabled(), false);
+  const history = page.getByRole('region', {name: 'Message history'});
+  const message = draft(page);
+  assert.equal((await history.innerText()).trim(), '', 'Empty history has no explanatory copy');
+  assert.equal(await message.getAttribute('placeholder'), null);
+  assert.equal(await page.getByRole('status').filter({hasText: /^Ready$/}).count(), 1);
+  const composer = page.locator('.compose-box');
+  const edges = () => composer.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {border: style.borderBottomStyle, outline: style.outlineStyle, width: style.outlineWidth};
+  });
+  assert.equal((await edges()).border, 'solid', 'Idle composer remains bounded');
+  await screenshot('empty-conversation');
+  await attach.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await message.evaluate(el => el.matches(':focus-visible')), true);
+  assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
+  assert.equal(await message.evaluate(el => getComputedStyle(el).boxShadow), 'none', 'Focus does not underline the input');
+  await screenshot('empty-conversation-focused');
+  await page.emulateMedia({forcedColors: 'active'});
+  assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
+  await page.emulateMedia({forcedColors: null});
+  if (process.argv[2] === 'phone') {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {bottom: 34}});
+    assert.equal(await composer.evaluate(el => getComputedStyle(el.closest('form')).paddingBottom), '34px');
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {}});
+    await cdp.detach();
+  }
 
   const first = '**Timeline first turn**';
   await draft(page).fill(first);
