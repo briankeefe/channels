@@ -67,6 +67,59 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await screenshot('app-settings');
   await page.getByRole('dialog', {name: 'App settings'}).getByRole('button', {name: 'Back'}).click();
 
+  const appSettings = page.getByRole('dialog', {name: 'App settings'});
+  const monochrome = appSettings.getByRole('switch', {name: 'Monochrome topic emoji'});
+  const closeAppSettings = () => button(appSettings, 'Back').click();
+  const expectInk = async (locator, light) => {
+    await eventually(async () => (await locator.textContent()) === rocket, 'Saved rocket is unchanged');
+    // Check the painted silhouette, not just the CSS filter declaration.
+    const png = await locator.screenshot();
+    const inkPixels = await page.evaluate(async ({png, light}) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(png)], {type: 'image/png'}));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const pen = canvas.getContext('2d');
+      pen.drawImage(bitmap, 0, 0);
+      const {data} = pen.getImageData(0, 0, bitmap.width, bitmap.height);
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = data.subarray(i, i + 3);
+        if (r === g && g === b && (light ? r < 60 : r > 225)) count++;
+      }
+      return count;
+    }, {png: [...png], light});
+    assert.ok(inkPixels >= 10, `Expected flat ${light ? 'dark' : 'light'} ink in ${locator}`);
+  };
+  await button(page, 'App settings').click();
+  assert.equal(await monochrome.getAttribute('aria-checked'), 'false');
+  await monochrome.click();
+  await closeAppSettings();
+  await page.reload();
+  await expectInk(rocketInList, false);
+  await expectGlyph(plain, '#');
+  await screenshot('monochrome-topics');
+  await topic.click();
+  await status(page, 'Ready');
+  await assertName();
+  await expectInk(headerEmoji, false);
+  await screenshot('monochrome-chat');
+  await openList();
+  await button(page, 'App settings').click();
+  assert.equal(await monochrome.getAttribute('aria-checked'), 'true');
+  await appSettings.getByRole('radio', {name: 'Mist', exact: true}).check();
+  await closeAppSettings();
+  await expectInk(rocketInList, true);
+  await topic.click();
+  await status(page, 'Ready');
+  await expectInk(headerEmoji, true);
+  await screenshot('monochrome-light-chat');
+  await openList();
+  await button(page, 'App settings').click();
+  await monochrome.click();
+  await appSettings.getByRole('radio', {name: 'Electric blue', exact: true}).check();
+  await closeAppSettings();
+  await page.reload();
+  await expectGlyph(rocketInList, rocket);
+
   await topic.click();
   await status(page, 'Ready');
   await openTopicSettings();
