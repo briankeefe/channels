@@ -204,6 +204,22 @@ Keep `links.sqlite` and its private state directory paired with exactly one stoc
 
 The registry upgrade preserves Matrix topics, app-created topics, and roots explicitly rotated through the registry. Those topics keep their bookmarks and session bindings. Stock sessions that only appeared in the old picker are neither adopted nor deleted. An older single-session UI can't reconstruct linked topics; rolling back code alone won't show new topics or metadata changes. No historical Channels chat-store import is needed. The Node release (`298cc02`) and its rollout instructions describe a different architecture.
 
+### Deploy verified `main` to private Poseidon
+
+After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
+
+```sh
+python3 -B deploy_poseidon.py <verified-main-sha>
+```
+
+Pass the full 40-character SHA, not a branch name, tag, or PR head. The command fetches GitHub `main`, checks first-parent membership, and runs the Python and Node regression checks from the exact Git archive. It refuses downgrades, unexpected live mounts/configuration, and live files that differ from their labeled Git release. A squash-merged live release is eligible only if its identical Git tree appears in the candidate’s first-parent history. Reconcile live-only changes in `main` before proceeding; do not bypass these checks.
+
+Under Poseidon’s `.release.lock`, the command verifies the staged bytes, saves the current systemd drop-in and a checked SQLite online backup in a private `ROLLBACK_DIR`, then changes only the read-only `/app` mount. It verifies the running release, unchanged Docker runtime and private Tailscale route, signed-out auth and denied filesystem access, and exact bytes at canonical HTTPS asset URLs. Success reports `LIVE_SHA`. A failed activation or health check restores and verifies the preceding app release, reports its SHA, and exits nonzero.
+
+This is an app-only rollout. Do not use it for a release that requires changing the host unit, Hermes, routing, push credentials, or a registry migration that the preceding app cannot read. Rollback never restores SQLite or discards newer writes. If recovery cannot be verified or the connection is lost, inspect the actual `/app` mount and service before retrying. For manual recovery, take the same rollout lock, restore the saved drop-in from `ROLLBACK_DIR` atomically, reload systemd, restart `channels-tailnet-8451.service`, and verify the previous mount, sign-in gate, and served assets. Keep the SQLite backup for separate, explicit data recovery.
+
+Run `python3 -B -m unittest test_deploy_poseidon` for the disposable release fixtures. They do not contact Poseidon.
+
 ### Topics seeded from The Matrix
 
 `--matrix-index /matrix/index.json` enables metadata import from the initiating forum configured in `matrix_projection.py`. An eligible thread must appear in the fixed profile's directory and current shared route, with matching stock origin and default transport. The publisher skips missing, ambiguous, and per-user routes. It publishes the canonical chat ID, thread ID, and label, with no Telegram session IDs or messages.
