@@ -24,7 +24,9 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   const definition = 'Laconic means using very few words.';
   const followup = 'Use it in a sentence.';
   const original = assistant.filter({hasText: definition});
-  const reply = button(original, 'Reply to assistant message');
+  const actions = button(original, 'Message actions'), reply = button(original, 'Reply');
+  const openActions = () => process.argv[2] === 'phone' ? actions.tap() : actions.click();
+  const selectReply = async () => { await openActions(); await reply.click(); };
   await message.fill(question);
   await send.click();
   await original.waitFor();
@@ -33,16 +35,43 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   const rowId = await original.getAttribute('data-id');
   const originalText = await original.locator('.reply-copy').textContent();
   assert.match(originalText, /cache\/scratch\/card\.html/);
-  assert.equal(await reply.count(), 1);
   assert.equal(await user.getByRole('button').count(), 0, 'The user bubble has no message actions');
-  const copy = button(original, 'Copy assistant message');
+  const copy = button(original, 'Copy');
+  assert.equal(await copy.count(), 0, 'Closed actions are not exposed');
+  const opacity = () => actions.evaluate(el => getComputedStyle(el).opacity);
+  if (process.argv[2] === 'desktop') {
+    assert.equal(await opacity(), '0');
+    await original.hover();
+    assert.equal(await opacity(), '1');
+    await page.mouse.move(1, 1);
+    assert.equal(await opacity(), '0');
+    await original.focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await actions.evaluate(el => el === document.activeElement));
+    assert.equal(await opacity(), '1');
+    await page.keyboard.press('Enter');
+    assert.ok(await copy.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Escape');
+    assert.equal(await copy.count(), 0);
+    assert.ok(await actions.evaluate(el => el === document.activeElement));
+  } else {
+    assert.equal(await opacity(), '1');
+    await openActions();
+    await page.getByRole('heading', {name: 'Vocabulary fixture'}).tap();
+    assert.equal(await copy.count(), 0, 'Tapping outside closes actions');
+  }
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openActions();
   await copy.click();
   await original.getByRole('status').filter({hasText: /^Copied$/}).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), definition);
   assert.equal(await excerpt.isVisible(), false, 'Copy does not select a reply');
-  await reply.focus();
+  assert.equal(await copy.count(), 0, 'Copy closes actions');
+  await actions.focus();
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.equal(await reply.count(), 0, 'Reply closes actions');
   assert.equal(await excerpt.textContent(), definition);
   assert.equal(await send.isEnabled(), false, 'A quote alone does not send');
   assert.ok(await message.evaluate(field => field === document.activeElement));
@@ -56,7 +85,7 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   await message.fill('Timeline first turn, held by the fixture');
   await send.click();
   await status(page, 'Receiving reply');
-  await reply.click();
+  await selectReply();
   await message.fill(followup);
   assert.equal(await excerpt.textContent(), definition);
   assert.equal(await button(page, 'Steer').count(), 0);
@@ -102,7 +131,7 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   await status(page, 'Ready');
   assert.equal(await send.isEnabled(), false, 'Start fresh still requires reviewing a draft from the old context');
   await button(page, 'Use draft in this context').click();
-  await reply.click();
+  await selectReply();
   assert.equal(await excerpt.textContent(), definition);
   assert.equal(await original.getAttribute('data-id'), rowId);
   const quoteBox = await page.locator('#reply-draft').boundingBox();

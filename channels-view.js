@@ -190,20 +190,30 @@ function addMessageActions(article, message) {
     !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)).join('\n').trim();
   if (!safe) return;
   const excerpt = safe.length > 500 ? `${safe.slice(0, 500).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : safe;
-  const reply = button('message-reply', '', () => {
-    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
-  });
-  reply.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>';
-  reply.title = 'Reply';
-  reply.setAttribute('aria-label', 'Reply to assistant message');
+  const actions = node('div', 'message-actions');
+  const trigger = button('message-actions-trigger', '');
+  trigger.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg>';
+  trigger.setAttribute('aria-label', 'Message actions');
+  const popup = node('div', 'message-actions-popup');
+  popup.popover = 'auto';
+  popup.setAttribute('role', 'group');
+  popup.setAttribute('aria-label', 'Message actions');
+  trigger.popoverTargetElement = popup;
   const status = node('span', 'message-copy-status');
   status.setAttribute('role', 'status');
-  const copy = button('message-copy', '', () => copyText(safe, status));
-  copy.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>';
-  copy.title = 'Copy';
-  copy.setAttribute('aria-label', 'Copy assistant message');
-  const actions = node('div', 'message-actions');
-  actions.append(copy, reply, status);
+  const copy = button('', 'Copy', () => {
+    popup.hidePopover();
+    void copyText(safe, status);
+  });
+  copy.autofocus = true;
+  copy.insertAdjacentHTML('afterbegin', '<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>');
+  const reply = button('', 'Reply', () => {
+    popup.hidePopover();
+    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
+  });
+  reply.insertAdjacentHTML('afterbegin', '<svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>');
+  popup.append(copy, reply);
+  actions.append(trigger, popup, status);
   article.append(actions);
 }
 
