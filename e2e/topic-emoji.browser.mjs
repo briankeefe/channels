@@ -69,6 +69,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
 
   const appSettings = page.getByRole('dialog', {name: 'App settings'});
   const monochrome = appSettings.getByRole('switch', {name: 'Monochrome topic emoji'});
+  const sample = monochrome.locator('.topic-emoji');
   const closeAppSettings = () => button(appSettings, 'Back').click();
   const expectInk = async (locator, light) => {
     await eventually(async () => (await locator.textContent()) === rocket, 'Saved rocket is unchanged');
@@ -91,7 +92,9 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   };
   await button(page, 'App settings').click();
   assert.equal(await monochrome.getAttribute('aria-checked'), 'false');
+  await expectGlyph(sample, rocket);
   await monochrome.click();
+  await expectInk(sample, false);
   await closeAppSettings();
   await page.reload();
   await expectInk(rocketInList, false);
@@ -106,6 +109,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await button(page, 'App settings').click();
   assert.equal(await monochrome.getAttribute('aria-checked'), 'true');
   await appSettings.getByRole('radio', {name: 'Mist', exact: true}).check();
+  await expectInk(sample, true);
   await closeAppSettings();
   await expectInk(rocketInList, true);
   await topic.click();
@@ -115,6 +119,7 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await openList();
   await button(page, 'App settings').click();
   await monochrome.click();
+  await expectGlyph(sample, rocket);
   await appSettings.getByRole('radio', {name: 'Electric blue', exact: true}).check();
   await closeAppSettings();
   await page.reload();

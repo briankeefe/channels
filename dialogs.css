@@ -36,15 +36,15 @@
 #notifications .notification-heading,#notification-status{grid-column:1/-1;margin:0}
 .notification-label{align-self:center;color:var(--text)}
 .notification-switch{display:grid;place-items:center;min-height:44px;border-radius:6px}
-:is(.notification-switch,.appearance-toggle) span{
+:is(.notification-switch,.appearance-toggle)>span[aria-hidden]{
   display:flex;align-items:center;width:44px;height:24px;padding:3px;border:1px solid var(--control-border);
   border-radius:999px;background:var(--field);color:var(--text)
 }
-:is(.notification-switch,.appearance-toggle) span::before{content:'';width:16px;height:16px;border-radius:50%;background:currentColor}
-:is(.notification-switch,.appearance-toggle)[aria-checked=true] span{justify-content:flex-end;border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+:is(.notification-switch,.appearance-toggle)>span[aria-hidden]::before{content:'';width:16px;height:16px;border-radius:50%;background:currentColor}
+:is(.notification-switch,.appearance-toggle)[aria-checked=true]>span[aria-hidden]{justify-content:flex-end;border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 @media(forced-colors:active){
-  :is(.notification-switch,.appearance-toggle) span{forced-color-adjust:none;background:Canvas;color:CanvasText;border-color:ButtonText}
-  :is(.notification-switch,.appearance-toggle)[aria-checked=true] span{background:Highlight;color:HighlightText;border-color:Highlight}
+  :is(.notification-switch,.appearance-toggle)>span[aria-hidden]{forced-color-adjust:none;background:Canvas;color:CanvasText;border-color:ButtonText}
+  :is(.notification-switch,.appearance-toggle)[aria-checked=true]>span[aria-hidden]{background:Highlight;color:HighlightText;border-color:Highlight}
 }
 #scheduled-jobs summary{cursor:pointer;min-height:44px;align-content:center;color:var(--link)}
 #scheduled-jobs-status:empty,#scheduled-jobs-list:empty{display:none}
