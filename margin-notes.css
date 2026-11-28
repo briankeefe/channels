@@ -61,6 +61,7 @@
 .conversation .msg:not(.yours){max-width:none}
 .conversation .msg p,.reply-copy{font:400 1.375rem/1.36 var(--serif);letter-spacing:0;color:var(--text)}
 .conversation .yours p{font:400 .9375rem/1.45 var(--sans)}
+.conversation .yours p:not(.file-note){font-size:1.125rem}
 .conversation .yours{max-width:85%;padding:10px 15px 12px;border-radius:13px 13px 3px 13px}
 .tool-trace{
   width:fit-content;max-width:100%;margin-block:8px;
@@ -216,7 +217,8 @@
   .conversation .msg+.msg{margin-top:15px}
   .conversation .msg p,.reply-copy{font-size:1.1875rem;line-height:1.33}
   .conversation .yours{max-width:89%;padding:8px 10px 9px}
-  .conversation .yours p{font-size:.9375rem;line-height:1.35}
+  .conversation .yours p{line-height:1.35}
+  .conversation .yours p:not(.file-note){font-size:1.0625rem}
   .composer{padding-block-end:max(8px,env(safe-area-inset-bottom))}
   #options:has(#settings-home:not([hidden])){width:100%;border-inline-start:0;box-shadow:none}
   #settings-home .settings-measure{padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right))}
