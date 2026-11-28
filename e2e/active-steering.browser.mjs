@@ -37,22 +37,26 @@ await run('active-steering', async ({page, screenshot}) => {
   const notice = page.locator('#notice');
   const assistant = page.getByRole('article', {name: 'Assistant', exact: true});
   const user = page.getByRole('article', {name: 'User', exact: true});
+  const target = await send.boundingBox();
+  assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await steer.isVisible(), false);
   await message.fill('Steering tool turn');
   await send.click();
   await status(page, 'Receiving reply');
+  assert.deepEqual(await steer.boundingBox(), target, 'Steer reuses the Send button position and size');
+  assert.equal(await send.count(), 0);
+  assert.equal(await page.locator('#composer button[type=submit]').count(), 1);
   assert.equal(await steer.isEnabled(), false, 'Steer needs draft text');
   await message.fill('Change the tool turn answer');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Attach files').click()]);
   await chooser.setFiles({name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture')});
   assert.equal(await steer.isEnabled(), false, 'Steer must not send or drop attached files');
-  await page.locator('#draft-images button').click();
-  assert.equal(await send.isVisible(), true);
-  assert.equal(await send.isEnabled(), false);
   await message.press('Enter');
+  await page.locator('#draft-images button').click();
+  assert.equal(await steer.isEnabled(), true);
   await screenshot('steer-available');
   assert.deepEqual(submits, ['Steering tool turn']);
-  assert.equal(steers.length, 0, 'Enter must not steer');
+  assert.equal(steers.length, 0, 'Enter must not steer while attachments are selected');
 
   for (const refusal of ['topic', 'generation']) {
     fault = refusal;
@@ -63,7 +67,7 @@ await run('active-steering', async ({page, screenshot}) => {
   assert.deepEqual(replies, ['stale_topic', 'stale_generation']);
   await screenshot('steer-refused');
   fault = undefined;
-  await steer.click();
+  await message.press('Enter');
   await eventually(async () => await message.inputValue() === '', 'Confirmed steering clears the draft');
   assert.equal(replies.at(-1), 'queued');
   await release('release-tool');

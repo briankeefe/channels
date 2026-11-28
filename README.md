@@ -59,7 +59,7 @@ The Shared Seam HC mark appears in the header, browser tab, and installed home-s
 
 Three dots above the input indicate a reply in progress. On connection loss, Channels keeps loaded topics, history and drafts in view, retries automatically with capped backoff, and refreshes history before re-enabling Send. Automatic recovery never resends. To interrupt an active reply, open **Topic actions → Stop**.
 
-During a running reply, type text and select **Steer** to offer guidance to that turn. It is separate from Send and doesn’t stop Hermes. If the reply finishes before Hermes can use the guidance, stock Hermes may run it as a follow-up. Attachments are not supported for steering. A refused or unconfirmed request keeps the draft; Channels never retries it automatically.
+During a running reply, the Send button changes to **Steer** (a bent arrow). Press it or Enter to offer text guidance without stopping Hermes. If the reply finishes before Hermes can use the guidance, stock Hermes may run it as a follow-up. Attachments are not supported for steering. A refused or unconfirmed request keeps the draft; Channels never retries it automatically.
 
 **Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Channels instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as Channels admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.
 

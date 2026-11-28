@@ -34,8 +34,8 @@ await run('native-timeline', async ({page, screenshot}) => {
   await send.click();
   await dots.waitFor({state: 'visible'});
   assert.equal(await dots.locator('span').count(), 3);
-  assert.equal(await send.isVisible(), true);
-  assert.equal(await send.isEnabled(), false);
+  assert.equal(await button(page, 'Steer').isVisible(), true);
+  assert.equal(await button(page, 'Steer').isEnabled(), false);
   assert.equal(await page.locator('#notice').textContent(), '');
   await actions.click();
   assert.equal(await button(page, 'Stop').isVisible(), true);

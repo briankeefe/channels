@@ -4,7 +4,6 @@ import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
 const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
-const steer = $('#steer');
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
@@ -145,11 +144,15 @@ function controls() {
   addImage.disabled = !topic?.snapshot || draft.readOnly;
   for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
   const images = composition?.images ?? [];
-  send.disabled = !confirmed || busy || deliveryPending || !composition || staleDraft ||
-    images.some(item => item.invalid) || (!draft.value.trim() && !images.length);
-  steer.hidden = !Number.isSafeInteger(topic?.snapshot?.runningGeneration);
-  steer.disabled = steer.hidden || !confirmed || pendingStop || (unresolved && !delivery.admitted) ||
-    staleDraft || !draft.value.trim() || images.length > 0;
+  const steering = Number.isSafeInteger(topic?.snapshot?.runningGeneration);
+  send.dataset.action = steering ? 'steer' : 'send';
+  send.setAttribute('aria-label', steering ? 'Steer' : 'Send');
+  send.title = steering ? 'Steer this reply. Late guidance can start a follow-up.' : 'Send';
+  if (steering) send.setAttribute('aria-describedby', 'steer-hint');
+  else send.removeAttribute('aria-describedby');
+  send.disabled = !confirmed || !composition || staleDraft || (steering
+    ? pendingStop || (unresolved && !delivery.admitted) || !draft.value.trim() || images.length > 0
+    : busy || deliveryPending || images.some(item => item.invalid) || (!draft.value.trim() && !images.length));
   review.hidden = !confirmed || !staleDraft;
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
@@ -996,14 +999,14 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
 }
 
 async function chatAction(action) {
-  if ((action === 'send' ? send : action === 'steer' ? steer : stop).disabled) return;
+  if ((action === 'stop' ? stop : send).disabled) return;
   const {id, snapshot} = current;
   const actor = account, key = operationKey(id), owner = connection;
   const composition = drafts.get(id);
   const submissionId = action === 'send' ? requestId() : null;
   operations.set(key, action);
   notices.delete(key);
-  if (action === 'steer' && document.activeElement === steer) draft.focus({preventScroll: true});
+  if (action === 'steer' && document.activeElement === send) draft.focus({preventScroll: true});
   controls();
   try {
     if (submissionId) {
@@ -1044,8 +1047,7 @@ async function chatAction(action) {
     controls();
   }
 }
-$('#composer').onsubmit = event => { event.preventDefault(); void chatAction('send'); };
-steer.onclick = () => void chatAction('steer');
+$('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
 stop.onclick = () => void chatAction('stop');
 addImage.onclick = () => {
   pickerOwner = current;
