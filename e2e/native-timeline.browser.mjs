@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {button, draft, eventually, origin, run, status} from './browser.mjs';
 
 await run('native-timeline', async ({page, screenshot}) => {
+  const desktop = process.argv[2] === 'desktop';
   let continued = false;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
@@ -14,12 +15,30 @@ await run('native-timeline', async ({page, screenshot}) => {
     });
   });
   await page.goto(`${origin}/#/topics`);
-  await page.getByRole('button', {name: /^Fixture Matrix topic\b/}).click();
+  const topic = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
+  const rail = page.getByRole('navigation', {name: 'Topics'});
+  const feed = page.getByRole('region', {name: 'Message history'});
+  await topic.waitFor();
+  const initialRail = await rail.boundingBox();
+  const initialTopic = await topic.boundingBox();
+  assert.equal(await feed.isVisible(), false);
+  if (desktop) {
+    assert.ok(initialRail.width < page.viewportSize().width / 2, 'Desktop index uses the same narrow rail as Chat');
+    assert.equal(await page.getByText('Select a topic to open its conversation.').isVisible(), true);
+  } else assert.equal(initialRail.width, page.viewportSize().width, 'Phone Topics uses one pane');
+  await screenshot('topics-index');
+  await topic.focus();
+  await page.keyboard.press('Enter');
   await status(page, 'Ready');
   const bookmark = page.url();
-  const topic = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
+  assert.equal(await feed.evaluate(node => node === document.activeElement), true);
+  if (desktop) {
+    assert.deepEqual(await rail.boundingBox(), initialRail);
+    assert.deepEqual(await topic.boundingBox(), initialTopic, 'Selection does not reflow the desktop row');
+  } else assert.equal(await rail.isVisible(), false);
   const back = button(page, 'Back to Topics');
   const search = button(page, 'Search');
+  assert.equal(await back.isVisible(), !desktop);
   if (await back.isVisible()) {
     await back.focus();
     await page.keyboard.press('Enter');
@@ -94,7 +113,7 @@ await run('native-timeline', async ({page, screenshot}) => {
     return [style.paddingInlineStart, style.paddingInlineEnd, el.getBoundingClientRect().height];
   }), ['6px', '6px', 44]);
   await screenshot('topic-settings-back');
-  if (process.argv[2] === 'desktop') {
+  if (desktop) {
     const background = () => settingsBack.evaluate(el => getComputedStyle(el).backgroundColor);
     const resting = await background();
     await settingsBack.hover();
@@ -117,18 +136,54 @@ await run('native-timeline', async ({page, screenshot}) => {
   await status(page, 'Ready');
   assert.equal(page.url(), bookmark);
   assert.equal(await user.textContent(), first);
-  await draft(page).fill('Timeline second turn');
+  const second = 'Timeline second turn';
+  await draft(page).fill(`${second}\n${'A line of scrollable history.\n'.repeat(28).trimEnd()}`);
   await draft(page).press('Enter');
   await eventually(async () => await assistant.count() === 2, 'new context received a separate assistant reply');
   await status(page, 'Ready');
   const rows = await page.getByRole('region', {name: 'Message history'}).locator('article, [role="separator"]').allTextContents();
   assert.deepEqual(rows.map(row => row.trim().split('\n')[0]),
     [first, 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply']);
+  const header = page.locator(desktop ? '.chat-head' : '#topic-header');
+  const initialHeader = await header.boundingBox();
+  assert.equal(initialHeader.y, 0);
+  const scrollTop = () => feed.evaluate(node => node.scrollTop);
+  const bottom = await scrollTop();
+  assert.ok(bottom > 0, 'Opening the latest turn follows the bottom of the transcript');
+  await feed.focus();
+  await page.keyboard.press('PageUp');
+  await eventually(async () => await scrollTop() < bottom, 'PageUp scrolls the transcript');
+  assert.deepEqual(await header.boundingBox(), initialHeader, 'Header stays at the viewport top during scrolling');
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'Only the transcript scrolls');
+  await screenshot('scrolled-chat');
+  if (desktop) {
+    await page.keyboard.press('Home');
+    await eventually(async () => await scrollTop() === 0, 'Home reaches the start of the transcript');
+    await button(page, 'New topic').click();
+    await page.getByRole('textbox', {name: 'Channel name'}).fill('Second layout topic');
+    await button(page, 'Create topic').click();
+    await status(page, 'Ready');
+    const other = button(page, 'Second layout topic');
+    assert.equal(await other.getAttribute('aria-current'), 'true');
+    assert.deepEqual(await rail.boundingBox(), initialRail);
+    await topic.focus();
+    await page.keyboard.press('Enter');
+    await status(page, 'Ready');
+    assert.equal(page.url(), bookmark);
+    assert.equal(await topic.getAttribute('aria-current'), 'true');
+    assert.equal(await other.getAttribute('aria-current'), null);
+    assert.equal(await scrollTop(), 0, 'Switching topics restores the earlier transcript position');
+    await screenshot('switched-topic');
+  }
   await page.reload();
   await separator.waitFor();
   await status(page, 'Ready');
   assert.equal(await user.count(), 2);
   await button(page, 'Search').click();
+  const searchHeader = await page.locator('#workspace .work-head').boundingBox();
+  assert.equal(searchHeader.y, 0);
+  assert.equal(searchHeader.height, initialHeader.height, 'Chat and Search share the navigation bar height');
+  await screenshot('search');
   await page.getByRole('searchbox').fill('Timeline first turn');
   await button(page, 'Find messages').click();
   await page.getByRole('button', {name: /Timeline first turn/}).click();
