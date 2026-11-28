@@ -117,9 +117,10 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
   #topic-header{display:flex;align-items:center;min-width:0;gap:4px}
   #topics-back{display:grid;place-items:center;flex:none;border-radius:4px;color:var(--link)}
   #topics-back .icon{width:22px;height:22px}
-  #switcher{display:flex;align-items:center;flex:1;gap:6px;min-width:44px;border-radius:4px;font:600 1rem/1.3 var(--sans);color:var(--heading)}
-  #switcher .switch-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #switcher .count{flex:none;margin:0}
+  #topic-header #title{
+    flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--heading);font:500 1.375rem/1.15 var(--serif);letter-spacing:-.025em;
+  }
   #topic-header>button:focus-visible{outline-offset:-2px}
   .app[data-page=chat]{grid-template-columns:minmax(0,1fr);grid-template-areas:'channels' 'screen'}
   .app[data-page=chat]>.identity{display:none}
@@ -128,9 +129,6 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
   .app .identity .appearance{position:relative}
   .app .identity .choices{left:auto;right:0}
   #topics{display:none}
-}
-@media(max-width:300px){
-  #switcher{gap:0}
 }
 
 .app[data-page=topics]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:'identity' 'channels';background:var(--canvas)}
