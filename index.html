@@ -127,7 +127,7 @@
     <section class="settings-row topic-emoji-row">
       <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Clear to remove.</p></div>
       <form id="topic-emoji-form">
-        <input id="topic-emoji" placeholder="+" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
+        <input id="topic-emoji" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
       </form>
       <p id="topic-emoji-error" role="status"></p>
     </section>
@@ -220,6 +220,10 @@
             </fieldset>
           </div>
           <fieldset class="palette-cards" id="palette-cards"><legend class="sr">Fixed theme</legend></fieldset>
+          <button type="button" class="appearance-toggle" id="monochrome-topic-emoji" role="switch" aria-checked="false" aria-describedby="appearance-status">
+            <span>Monochrome topic emoji&nbsp;<span class="topic-emoji" aria-hidden="true">🚀</span></span>
+            <span aria-hidden="true"></span>
+          </button>
           <p id="appearance-status" role="status"></p>
         </div>
       </section>

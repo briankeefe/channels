@@ -29,6 +29,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 ### Implemented on main
 
 - [x] Let users set an emoji per channel. [#10](https://github.com/briankeefe/channels/pull/10) adds one color emoji per topic in the list and chat header.
+- [x] Offer a two-tone monochrome topic emoji option in App settings → Appearance. Color remains the default.
 - [x] Send PWA notifications for regular messages. [#6](https://github.com/briankeefe/channels/pull/6) adds a per-device **New replies** switch independent of **Scheduled results**. Alerts require Web Push and do not fire for the operator’s own messages.
 - [x] Redesign how links look. [#2](https://github.com/briankeefe/channels/pull/2) updates assistant reply links and adds optional persistent underlines.
 - [x] Animate outgoing messages when they’re sent. [#14](https://github.com/briankeefe/channels/pull/14) animates the outgoing bubble immediately on Send.
@@ -48,10 +49,6 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 - [ ] Rethink the header. [#12](https://github.com/briankeefe/channels/pull/12) makes the compact chat title a heading and keeps one Topic actions trigger; [#20](https://github.com/briankeefe/channels/pull/20) handles desktop placement. Neither is a broader header redesign.
 - [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API are supported. See [provider coverage and limits](README.md#controls-and-limits) for routes and thinking levels Channels does not override.
 - [ ] Let users send a steering message to guide an active Hermes turn without stopping it or queuing the message for the next turn. [#11](https://github.com/briankeefe/channels/pull/11) adds text-only **Steer** without stopping the turn or queuing in Channels. Stock Hermes can still run late guidance as a follow-up.
-
-### Open feature
-
-- [ ] Offer a flat, monochrome emoji option. [#10](https://github.com/briankeefe/channels/pull/10) implements color emoji only.
 
 ### Explore
 

@@ -65,7 +65,7 @@ During a running reply, the Send button changes to **Steer** (a bent arrow). Pre
 
 Open **Topic actions → Topic settings** to edit the name or instructions directly, or to start fresh. Names and instructions save automatically when you leave the field. Instructions survive **Start fresh** and are included as plain text in each subsequent Channels message to Hermes, including in history. Clear the box to stop including them. The example placeholder is never sent.
 
-In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears in color in the topic list and chat header.
+In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears in the topic list and chat header. Color is the default. Turn on **App settings → Appearance → Monochrome topic emoji** for two neutral shades that adapt to the theme. The rocket beside the switch previews the current style. The switch applies immediately in this browser and does not change saved emoji.
 
 **App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a family for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Existing Codex and Claude selections keep their settings. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
@@ -127,7 +127,7 @@ The runner requires the stock revision pinned in `e2e/run.py`; do not point it a
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Channels retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
-- [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, reject extra emoji on entry, and verify color rendering and accessible topic names after reload and across browsers.
+- [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, and reject extra emoji; verify color by default, both monochrome shades in light and dark themes, browser-local persistence, and accessible topic names.
 - [Model families](e2e/model-families.browser.mjs): check signed-in family filtering, saved defaults and overrides, and the provider, model and protocol of the actual stock inference requests using loopback endpoints.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.

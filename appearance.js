@@ -8,6 +8,7 @@
   const lightPreference = 'channels.light-palette';
   const darkPreference = 'channels.dark-palette';
   const underlinePreference = 'channels.underline-message-links';
+  const monochromePreference = 'channels.monochrome-topic-emoji';
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   let selected = 'electric', followSystem = false, lightPalette = 'mist', darkPalette = 'electric';
   try {
@@ -19,6 +20,7 @@
     if (dark.includes(savedDark)) darkPalette = savedDark;
     followSystem = localStorage.getItem(systemPreference) === 'true';
     document.documentElement.toggleAttribute('data-underline-links', localStorage.getItem(underlinePreference) === 'true');
+    document.documentElement.toggleAttribute('data-monochrome-topic-emoji', localStorage.getItem(monochromePreference) === 'true');
   } catch {} // Storage is optional (for example in private browsing).
   function applyPalette() {
     document.documentElement.dataset.palette = followSystem ? (scheme.matches ? darkPalette : lightPalette) : selected;
@@ -49,6 +51,14 @@
         status.textContent = 'Could not save appearance in this browser.';
       }
     }
+    const monochrome = document.getElementById('monochrome-topic-emoji');
+    const monochromeAttribute = 'data-monochrome-topic-emoji';
+    monochrome.setAttribute('aria-checked', String(document.documentElement.hasAttribute(monochromeAttribute)));
+    monochrome.addEventListener('click', () => {
+      const enabled = document.documentElement.toggleAttribute(monochromeAttribute);
+      monochrome.setAttribute('aria-checked', String(enabled));
+      save(monochromePreference, String(enabled));
+    });
     function showMode() {
       system.setAttribute('aria-checked', String(followSystem));
       pair.hidden = !followSystem;
