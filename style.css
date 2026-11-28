@@ -5,6 +5,8 @@
   --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
   --navigation-bar-body:64px;
   --settings-bar-body:64px;
+  --bar-safe-start:env(safe-area-inset-top);
+  --bar-divider:1px;
   font:16px var(--sans); color:var(--text); background:var(--canvas);
 }
 *{box-sizing:border-box}
@@ -30,8 +32,6 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .chat-head{grid-area:1/1/2/-1}
 /* Share the outer border box; each bar owns only its content layout. */
 .identity,.chat-head,#topic-header,.settings-bar,#workspace[data-page=search]>.work-head{
-  --bar-safe-start:env(safe-area-inset-top);
-  --bar-divider:1px;
   block-size:calc(var(--bar-body,var(--navigation-bar-body)) + var(--bar-safe-start) + var(--bar-divider));
   padding-block:var(--bar-safe-start) 0;
   border-block-end:var(--bar-divider) solid var(--divider);
