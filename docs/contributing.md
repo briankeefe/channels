@@ -19,6 +19,8 @@ python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipt
 
 Use the stock revision pinned in `e2e/run.py`. If Chromium can't start because of missing system libraries, install the ones Playwright reports. Use `--suite native-timeline` (or another name from `e2e/run.py --help`) and `--device phone|desktop` to limit the run.
 
+Use [`--suite reply-attachments`](../e2e/reply-attachments.browser.mjs) to check exported PNG bytes, preview, reload, and Files Jump through an authenticated stock receipt. The suite also checks that scratch paths and Desktop preview directives don't attach files.
+
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and rerun the Python command.
 
 Run `node reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`. Optional settings are `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The check creates synthetic topics and verifies cold-start and in-conversation recovery on phone and desktop.

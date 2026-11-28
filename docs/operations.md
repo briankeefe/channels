@@ -52,6 +52,8 @@ Start fresh preserves the topic's bookmark, instructions, and model settings. Pr
 
 A message can carry up to three attachments. PNG, JPEG, GIF, and WebP use the vision path (5 MiB per file); other files use Hermes file attachments (16 MiB per file). Hermes tools can access uploaded video, but Wings doesn't send its frames to the model.
 
+To attach a PNG from Hermes, ask it to copy the file directly into `$HERMES_HOME/cache/generated/files` and put `MEDIA:/absolute/path/to/cache/generated/files/name.png` on its own line in the final reply. Wings shows the original PNG inline and in Files. A scratch path or a mention of the file doesn't attach it. Wings displays the Hermes Desktop directive `::preview{file="…"}` as text.
+
 ## What crosses the proxy
 
 The proxy serves an allowlist of static assets. The HTML shell contains no session data. Stock login, logout, identity, and ticket routes pass through with the browser's cookies; the proxy forwards neither `Authorization` nor `X-Hermes-Session-Token`. It doesn't exchange native tokens, expose launch links, or accept a browser-selected backend or profile.
@@ -64,7 +66,7 @@ Stock reset can retain a logical ID but lose its prior display projection and pi
 
 The proxy uses `/media/{images,videos}/<name>` to construct managed downloads or streams within the stock generated-media tree. It doesn't open local media paths, and it passes video byte ranges through. A generated image needs a matching successful tool result and a reply `MEDIA:` marker. A successful `video_generate.video` result from the exact turn can supply a video without that marker. These owner-scoped URLs use mutable names, so the original file must remain available.
 
-General reply downloads need a standalone `MEDIA:` line in a completed reply. The file must be directly inside `$HERMES_HOME/cache/generated/files`. The proxy verifies the persisted turn and returns an attachment-only download. It doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
+For general reply attachments, the completed reply must identify a file directly inside `$HERMES_HOME/cache/generated/files` on a standalone `MEDIA:` line. On text turns, Wings passes this instruction to the model through Hermes without adding it to the user's transcript. The proxy verifies the persisted turn and issues a signed URL. Hermes authenticates and validates the file when Wings retrieves it. The URL serves an attachment-only download, even for PNGs that Wings displays inline. The proxy doesn't expose raw `/api/fs/*` or `/api/files/*` routes.
 
 For image uploads, the proxy checks size, MIME, and magic bytes on same-origin POSTs to `/media/uploads/<submission>/<caption-present>` before forwarding to stock `POST /api/chat/image-upload`. Callers don't supply filenames, paths, or profile selectors. The proxy streams other files from `/media/file-uploads/<submission>` to stock `/api/chat/file-upload`, signs the staging descriptor for the submission, and redeems it with stock `file.attach` after checking the topic's current binding. Hermes authenticates uploads and stores the staged bytes.
 
