@@ -188,6 +188,15 @@
 #settings-home #instruction-count{font:400 .6875rem/1.35 var(--sans);font-variant-numeric:tabular-nums;color:var(--muted)}
 #settings-home :is(.delivery-details,.channel-lifecycle){padding-block:0}
 
+#app[data-page=chat]:has(#topics-toggle[aria-expanded=false]:not([hidden])){
+  grid-template:'screen' minmax(0,1fr) / minmax(0,1fr);
+  --screen-divider:0;
+}
+#app[data-page=chat]:has(#topics-toggle[aria-expanded=false]:not([hidden]))>:is(.identity,#topics){display:none}
+#topics-toggle{display:grid;place-items:center;flex:0 0 44px;border-radius:7px;color:var(--muted)}
+#topics-toggle:is(:hover,:active){background:var(--selected);color:var(--accent)}
+#topics-toggle:focus-visible{outline-offset:-2px}
+
 @media(min-width:741px) and (min-height:601px), (min-width:741px) and (orientation:portrait){
   #app{--chat-gutter:max(32px,calc((100% - var(--workspace-measure))/2))}
   #app[data-page=topics] .screen>*{display:none}

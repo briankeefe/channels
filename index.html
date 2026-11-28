@@ -58,7 +58,10 @@
   </nav>
   <main class="screen">
     <header class="head chat-head">
-      <div><span id="heading-emoji" aria-hidden="true">#</span><h1 id="title"></h1></div>
+      <div>
+        <button id="topics-toggle" type="button" aria-controls="topics" aria-expanded="true" aria-label="Hide Topics" title="Hide Topics" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+        <span id="heading-emoji" aria-hidden="true">#</span><h1 id="title"></h1>
+      </div>
       <button type="button" id="search" class="channel-action" aria-label="Search" title="Search" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
       <button type="button" id="files" class="channel-action" aria-label="Files" title="Files" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="topic-action-label">Files</span></button>
     </header>
