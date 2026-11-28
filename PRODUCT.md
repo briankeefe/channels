@@ -36,6 +36,7 @@ Unchecked items are not shipped. Items under **Explore** are open questions, not
 - [ ] Animate incoming messages when they arrive.
 - [ ] Rethink the header.
 - [ ] Keep the channel list visible beside the conversation on desktop; reserve the full-screen channel layout for mobile.
+- [ ] Place the desktop channel header at the top of the viewport and keep it visible while the conversation scrolls.
 - [ ] Remove the placeholder text from empty chats.
 - [ ] Reconsider the line beneath the message input.
 - [ ] Add more themes.
