@@ -16,6 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
+SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji')
 
 
 def ports():
@@ -176,8 +177,7 @@ def run_check(hermes, python, suite, device, artifacts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('hermes', type=Path, help='checkout of the pinned stock Hermes release with .venv installed')
-    suites = ('native-timeline', 'accepted-history', 'active-steering')
-    parser.add_argument('--suite', choices=('all', *suites), default='all')
+    parser.add_argument('--suite', choices=('all', *SUITES), default='all')
     parser.add_argument('--device', choices=('all', 'phone', 'desktop'), default='all')
     parser.add_argument('--artifacts', type=Path, required=True, help='new directory for browser receipts and screenshots')
     args = parser.parse_args()
@@ -189,7 +189,7 @@ def main():
         parser.error(f'Need Node and an unmodified stock Hermes {HERMES_REVISION} checkout with .venv installed')
     artifacts = args.artifacts.resolve()
     artifacts.mkdir(parents=True, exist_ok=False)
-    for suite in suites if args.suite == 'all' else (args.suite,):
+    for suite in SUITES if args.suite == 'all' else (args.suite,):
         for device in ('phone', 'desktop') if args.device == 'all' else (args.device,):
             run_check(hermes, python, suite, device, artifacts)
 
