@@ -185,13 +185,9 @@
 #settings-home #instruction-count{font:400 .6875rem/1.35 var(--sans);font-variant-numeric:tabular-nums;color:var(--muted)}
 #settings-home :is(.delivery-details,.channel-lifecycle){padding-block:0}
 
-.screen-idle{display:none}
 @media(min-width:741px) and (min-height:601px), (min-width:741px) and (orientation:portrait){
   #app{--chat-gutter:max(32px,calc((100% - var(--workspace-measure))/2))}
-  #app[data-page=topics] .screen>:not(.screen-idle){display:none}
-  #app[data-page=topics] .screen-idle{
-    display:block;grid-area:1/1/-1/-1;place-self:center;padding:16px;color:var(--muted);text-align:center;
-  }
+  #app[data-page=topics] .screen>*{display:none}
   #app .identity{--navigation-start-space:12px;--navigation-end-space:8px;gap:4px}
   #app .identity .brand-mark{width:24px;height:24px}
   #app .channel-item{min-height:44px}

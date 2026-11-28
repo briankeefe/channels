@@ -24,7 +24,7 @@ await run('native-timeline', async ({page, screenshot}) => {
   assert.equal(await feed.isVisible(), false);
   if (desktop) {
     assert.ok(initialRail.width < page.viewportSize().width / 2, 'Desktop index uses the same narrow rail as Chat');
-    assert.equal(await page.getByText('Select a topic to open its conversation.').isVisible(), true);
+    assert.equal(await page.getByRole('main').innerText(), '', 'The desktop conversation pane stays blank until a topic opens');
   } else assert.equal(initialRail.width, page.viewportSize().width, 'Phone Topics uses one pane');
   await screenshot('topics-index');
   await topic.focus();
