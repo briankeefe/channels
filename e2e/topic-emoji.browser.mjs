@@ -41,13 +41,28 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   await screenshot('emoji-field-empty');
   await field.fill('🚀🚀');
   assert.equal(await field.inputValue(), '', 'Multi-emoji insertion leaves the empty field unchanged');
-  await field.fill(rocket);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'rename-name');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'topic-emoji');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(emoji => navigator.clipboard.writeText(emoji), rocket);
+  await page.keyboard.press('Control+v');
+  assert.equal(await field.inputValue(), rocket, 'Clipboard paste inserts one emoji');
   await field.press('End');
   await page.keyboard.insertText('🌙');
   assert.equal(await field.inputValue(), rocket, 'Appending a second emoji keeps the first');
   await screenshot('extra-emoji-rejected');
-  await topicSettings.getByRole('textbox', {name: 'Topic name'}).click();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator(':focus').getAttribute('id'), 'topic-instruction-text');
   await eventually(() => field.isEditable(), 'Blur save finished');
+  const blurCheck = await context.newPage();
+  try {
+    await blurCheck.goto(`${origin}/#/topics`);
+    await expectGlyph(button(blurCheck, name).locator('.topic-emoji'), rocket);
+  } finally {
+    await blurCheck.close();
+  }
   await screenshot('topic-settings');
   await settingsBack();
   await topicSettings.waitFor({state: 'hidden'});
