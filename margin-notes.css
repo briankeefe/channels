@@ -78,6 +78,7 @@
 .tool-trace[open] summary::before{transform:rotate(135deg)}
 .tool-live{color:var(--text)}
 .tool-live::before{border-radius:50%;background:var(--accent)}
+@media(forced-colors:active){.tool-live::before{background:CanvasText}}
 @media(prefers-reduced-motion:no-preference){
   .tool-wave>span{animation:tool-color-wave 2.7s ease-in-out infinite}
   @keyframes tool-color-wave{

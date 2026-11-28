@@ -3,7 +3,7 @@ import {button, createTopic, draft, eventually, run, status} from './browser.mjs
 
 await run('active-steering', async ({page, screenshot}) => {
   const submits = [], steers = [], replies = [], starts = [];
-  let interrupts = 0, fault;
+  let interrupts = 0, completedTools = 0, fault;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
     const pending = new Map();
@@ -21,6 +21,7 @@ await run('active-steering', async ({page, screenshot}) => {
     stock.onMessage(raw => {
       const frame = JSON.parse(raw);
       if (frame.params?.type === 'message.start') starts.push(frame.params.admission_id);
+      if (frame.params?.type === 'tool.complete') completedTools++;
       if (!pending.has(frame.id)) return browser.send(raw);
       const attempt = pending.get(frame.id);
       pending.delete(frame.id);
@@ -40,11 +41,13 @@ await run('active-steering', async ({page, screenshot}) => {
   const target = await send.boundingBox();
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await steer.isVisible(), false);
-  const working = page.getByRole('status').filter({hasText: /^Working on the reply…$/});
-  assert.equal(await working.count(), 0);
+  const live = page.locator('.tool-live');
+  assert.equal(await live.count(), 0);
   await message.fill('Steering tool turn');
   await send.click();
   await status(page, 'Receiving reply');
+  await live.waitFor();
+  assert.equal(await live.innerText(), '', 'Only the indicator is visible before the first call');
   assert.deepEqual(await steer.boundingBox(), target, 'Steer reuses the Send button position and size');
   assert.equal(await send.count(), 0);
   assert.equal(await page.locator('#composer button[type=submit]').count(), 1);
@@ -73,25 +76,36 @@ await run('active-steering', async ({page, screenshot}) => {
   await eventually(async () => await message.inputValue() === '', 'Confirmed steering clears the draft');
   assert.equal(replies.at(-1), 'queued');
   await release('release-tool');
-  await working.waitFor();
-  await screenshot('working-on-reply');
-  const indicator = () => working.evaluate(row => {
+  await eventually(() => completedTools === 5, 'Stock finished all five tools');
+  await eventually(async () => await live.innerText() === 'Running a command…' &&
+    !(await live.locator('.tool-wave').count()), 'The latest completed call stays visible while the reply is active');
+  await status(page, 'Running a command…');
+  await screenshot('latest-tool');
+  const indicator = () => live.evaluate(row => {
     const dot = getComputedStyle(row, '::before');
     return {color: dot.backgroundColor, width: dot.width, height: dot.height, animation: dot.animationName};
   });
   const dot = await indicator();
   assert.notEqual(dot.color, 'rgba(0, 0, 0, 0)', 'The live dot remains painted once the tool finishes');
   assert.deepEqual([dot.width, dot.height, dot.animation], ['6px', '6px', 'none']);
-  assert.equal(await working.count(), 1, 'The status is announced by one timeline row');
-  assert.equal(await page.locator('#typing-indicator').isVisible(), false, 'Do not duplicate the timeline indicator');
+  assert.equal(await page.getByRole('status').filter({hasText: /^Running a command…$/}).count(), 1);
+  assert.equal(await live.getAttribute('aria-hidden'), 'true', 'The visible label does not announce separately');
   await page.emulateMedia({reducedMotion: 'reduce'});
   assert.deepEqual(await indicator(), dot, 'Reduced motion preserves the steady dot');
   await page.emulateMedia({reducedMotion: 'no-preference'});
+  const bookmark = page.url();
+  const otherTopic = page.getByRole('button', {name: /^Fixture Matrix topic/});
+  if (!(await otherTopic.isVisible())) await button(page, 'Back to Topics').click();
+  await otherTopic.click();
+  await status(page, 'Ready');
+  assert.equal(await live.count(), 0, 'A different topic never shows the active tool');
+  await page.goto(bookmark);
+  await status(page, 'Running a command…');
+  assert.equal(await live.innerText(), 'Running a command…', 'Returning to the running reply restores its latest tool');
   await release('release-reply');
   await assistant.getByText('Guidance reached the current turn.').waitFor();
   await status(page, 'Ready');
-  assert.equal(await working.count(), 0);
-  assert.equal(await page.locator('#typing-indicator').isVisible(), false);
+  assert.equal(await live.count(), 0);
   assert.equal(await page.getByText('Tool activity', {exact: true}).isVisible(), true);
   assert.deepEqual((await assistant.allTextContents()).map(text => text.trim()), ['Guidance reached the current turn.']);
   assert.deepEqual(await user.allTextContents(), ['Steering tool turn', 'Change the tool turn answer']);
@@ -112,6 +126,7 @@ await run('active-steering', async ({page, screenshot}) => {
   await send.click();
   await release('wait-late');
   await status(page, 'Receiving reply');
+  assert.equal(await live.innerText(), '', 'A new turn does not inherit the previous tool label');
   await message.fill('Late steering guidance');
   fault = 'drop';
   await steer.click();

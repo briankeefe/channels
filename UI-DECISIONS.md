@@ -37,7 +37,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Render Markdown in assistant replies, not in user messages. Keep raw HTML inert and render Markdown images as alt text; only verified attachments may display media.
 - Keep assistant prose in Newsreader. Structured Markdown gets a sans-serif title, accent section labels, labeled code blocks with Copy, and gridless tables that honor Markdown alignment. Wide code blocks and tables scroll within the reply, not the conversation.
 - Keep short-value table columns on one line and let descriptive columns wrap. If they cannot fit together, scroll the table rather than splitting words or values.
-- During live tool activity, show an accent dot and a plain activity label in the timeline. Keep the dot beside **Working on the reply…** after the tool finishes while the reply is still active. After the turn ends, replace the live row with a flat, collapsed tool list above the reply; show no activity row for a turn without calls. Never display raw arguments or tool outputs.
+- While Hermes is working on a reply, show a steady accent dot in the timeline. Show only the dot until a tool runs, then keep the latest sanitized tool label beside it until the reply settles. Announce progress through one screen-reader status; tool completion alone does not repeat its label. After the turn ends, replace the live row with a flat, collapsed tool list above the reply; show no activity row for a turn without calls. Never display raw arguments or tool outputs.
 - In the expanded tool list, group consecutive calls to the same tool into one row with a **×N** suffix, including failed calls. Report failures only in the summary, alongside the actual call total. Keep calls with no recorded result separate from calls with a recorded result.
 - Active tool text can carry a gentle wave of the current palette accent. Keep the dot steady, settled activity still, and disable the wave for reduced motion.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
@@ -47,7 +47,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 ## Composer
 
 - Keep the composer boundary and bottom safe-area padding. Indicate text-field focus on the composer perimeter, including in forced colors, without underlining the field.
-- During a reply, keep the three dots above the draft for progress when there is no live tool activity. Idle and settled states have no visible routine status in the composer. Keep routine status available to assistive technology and leave actionable errors and recovery controls visible when needed.
+- Keep routine reply progress in the timeline and available to assistive technology. Leave actionable errors and recovery controls visible in the composer when needed.
 - Stop belongs in **Topic actions**, not in the composer.
 - Keep one 44 × 44 CSS px composer submit control. Use an upward arrow and accessible name **Send** when idle, a spinner labeled **Sending message** during submission or a brief idle history check, and a bent arrow labeled **Steer** during a running reply. The spinner stays still with reduced motion. Enter follows the current action.
 - **Steer** is text-only. Keep the draft if Hermes refuses or does not confirm the request, and never retry automatically. Stock Hermes can use late guidance as a follow-up.

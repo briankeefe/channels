@@ -125,22 +125,26 @@ const toolLabels = {
   video_generate: ['Generating a video', 'Generate video'],
 };
 const labelsForTool = name => Object.hasOwn(toolLabels, name) ? toolLabels[name] : null;
-function activityRow({calls, live}) {
+export function liveToolLabel(message) {
+  const call = message?.live && message.calls.at(-1);
+  return call ? `${labelsForTool(call.name)?.[0] ?? `Running ${call.name}`}…` : '';
+}
+function activityRow(message) {
+  const {calls, live} = message;
   if (live) {
-    const active = calls.findLast(call => call.state === 'running');
-    const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
     const status = node('p', 'tool-trace tool-live');
-    if (label) {
+    status.setAttribute('aria-hidden', 'true');
+    const label = liveToolLabel(message);
+    if (label && calls.at(-1).state === 'running') {
       const text = node('span', 'tool-wave');
-      for (const [index, word] of `${label}…`.split(' ').entries()) {
+      for (const [index, word] of label.split(' ').entries()) {
         if (index) text.append(' ');
         const part = node('span', '', word);
         part.style.animationDelay = `${index * 100}ms`;
         text.append(part);
       }
       status.append(text);
-    } else status.textContent = 'Working on the reply…';
-    status.setAttribute('role', 'status');
+    } else status.textContent = label;
     return status;
   }
   const trace = node('details', 'tool-trace');
@@ -504,7 +508,7 @@ export function renderMessages(messages, live, pending, animatePending = false) 
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
     const children = [...rows.values()].map(row => row.element);
-    if (pendingRow) children.push(pendingRow.element);
+    if (pendingRow) children.splice(messages.at(-1)?.live ? children.length - 1 : children.length, 0, pendingRow.element);
     placeChildren(thread, children);
     if (page === 'files') renderFiles();
   }

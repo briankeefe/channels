@@ -478,13 +478,13 @@ export class HermesClient {
     for (const segment of segments) {
       active = await this.#mount(link, segment, id);
       if (segment !== segments[0]) messages.push({role: 'separator', id: `fresh:${segment}`, content: 'Fresh context'});
-      for (const message of await this.#messages(link, active, segment)) messages.push(message);
+      for (const message of await this.#messages(link, active, segment, segment === target)) messages.push(message);
     }
     return {messages, busy: active.busy, fence: target, subscription: active.mount?.subscription,
       runningGeneration: active.running && Number.isSafeInteger(active.generation) ? active.generation : null};
   }
 
-  async #messages(link, topic, session_id) {
+  async #messages(link, topic, session_id, current) {
     const pages = [];
     const rows = new Map();
     let cursor;
@@ -501,12 +501,11 @@ export class HermesClient {
     const messages = [];
     const traces = new Map();
     let tools = new Map(), turn, answer;
-    const flushTools = (live = false) => {
-      const calls = [...tools.values()];
-      if (calls.length) {
-        const trace = {role: 'activity', id: `activity:${session_id}:${turn ?? 'tail'}`, calls, live};
+    const flushTools = () => {
+      if (tools.size) {
+        const trace = {role: 'activity', id: `activity:${session_id}:${turn ?? 'tail'}`, calls: [...tools.values()], live: false};
         traces.set(turn, trace);
-        if (answer !== undefined && !live) messages.splice(answer, 0, trace);
+        if (answer !== undefined) messages.splice(answer, 0, trace);
         else messages.push(trace);
       }
       tools = new Map();
@@ -545,12 +544,11 @@ export class HermesClient {
         messages.push(message);
       }
     }
-    if (topic.running && topic.tools.size) {
-      for (const [id, call] of topic.tools) tools.set(id, call);
-      flushTools(true);
-    } else {
-      flushTools();
-    }
+    const live = current && topic.running;
+    if (!live || !topic.tools.size) flushTools();
+    if (live) messages.push({
+      role: 'activity', id: `live:${session_id}`, calls: [...topic.tools.values()], live: true,
+    });
     for (const [admissionId, entry] of topic.admissions) {
       if ((entry.user && !rows.has(entry.user)) || (entry.reply && !rows.has(entry.reply))) continue;
       const proof = await this.#proof(link, session_id, admissionId, entry);
@@ -562,8 +560,8 @@ export class HermesClient {
       if (!reply.row.truncated) reply.message.files = proof.files;
       if (proof.calls.length) {
         const trace = traces.get(proof.user);
-        if (trace && !trace.live) trace.calls = proof.calls;
-        else if (!trace) messages.splice(messages.indexOf(reply.message), 0, {
+        if (trace) trace.calls = proof.calls;
+        else messages.splice(messages.indexOf(reply.message), 0, {
           role: 'activity', id: `activity:${session_id}:${proof.user}`, calls: proof.calls, live: false,
         });
       }
