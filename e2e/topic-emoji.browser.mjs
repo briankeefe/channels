@@ -36,10 +36,14 @@ await run('topic-emoji', async ({context, page, screenshot}) => {
   assert.equal(await headerEmoji.count(), 0);
   await openTopicSettings();
   assert.equal(await field.inputValue(), '');
+  const {width, height} = await field.boundingBox();
+  assert.ok(width >= 44 && width <= 56 && height >= 44, 'Emoji field fits one glyph and remains touch-sized');
+  await screenshot('emoji-field-empty');
   await field.fill('🚀🚀');
   await settingsBack();
   await topicSettings.getByText('Enter one emoji, or leave the field blank.').waitFor();
   assert.equal(await field.inputValue(), '🚀🚀');
+  await screenshot('emoji-field-invalid');
   await field.fill(rocket);
   await topicSettings.getByRole('textbox', {name: 'Topic name'}).click();
   await eventually(() => field.isEditable(), 'Blur save finished');

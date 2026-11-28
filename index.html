@@ -126,14 +126,12 @@
         </form>
       </div>
     </section>
-    <section class="settings-row">
-      <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Leave blank to remove it.</p></div>
-      <div>
-        <form id="topic-emoji-form">
-          <input id="topic-emoji" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
-        </form>
-        <p id="topic-emoji-error" role="status"></p>
-      </div>
+    <section class="settings-row topic-emoji-row">
+      <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Clear to remove.</p></div>
+      <form id="topic-emoji-form">
+        <input id="topic-emoji" placeholder="+" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
+      </form>
+      <p id="topic-emoji-error" role="status"></p>
     </section>
     <section class="settings-row">
       <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
