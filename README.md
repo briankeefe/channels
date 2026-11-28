@@ -1,6 +1,10 @@
 # Wings
 
-Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent). Give conversations names, pin the ones you use often, and bookmark their URLs. Start fresh opens a new Hermes session under the same URL. Earlier messages stay visible as long as Hermes retains them.
+Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent).
+
+- 🗂️ **One bookmark for a project that never ends.** Bookmark a Topic for your NAS build. When the chat gets long, start a fresh session at the same link. Earlier messages are still there as long as Hermes keeps them.
+- 🛠️ **Pick a model and tell Hermes how you work.** Each Topic can have its own model and instructions, like "Use Docker Compose for this server." Wings sends those instructions with each new message in that Topic.
+- 🏠 **Self-host it without patching Hermes.** Run Wings alongside stock Hermes on your home server. To reach it while you're away, [set up private access with Tailscale](#private-access-over-tailscale).
 
 Stock Hermes handles sign-in, runs the model, and stores transcripts and media. Wings serves the browser UI through a Python proxy and stores topic metadata and session bindings in SQLite. It uses one Hermes profile with no separate account or model key.
 
