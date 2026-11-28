@@ -168,9 +168,9 @@ Electric blue is the default. In **App settings → Appearance**, choose a fixed
 
 A topic's emoji appears in its list row and chat header. Turn on **Monochrome topic emoji** to display emoji in two neutral shades that fit the current palette. The rocket beside the switch previews the style. This changes how the browser draws emoji without changing the saved topic.
 
-Wings was previously named Channels. Existing bookmarks, settings, and installs keep the same identity. The Compact Stack wing in the header follows your palette.
+Wings was previously named Channels. Existing bookmarks, settings, and installs keep the same identity. Browsers and launchers can show the old name until they refresh the app metadata. The Compact Stack wing appears in the header, on fresh tabs, and in new installs. The header mark follows your palette.
 
-Reload the tab if its favicon is stale. For an installed copy, reopen Wings and accept **Review app update** if Chrome offers it. Reloading the tab doesn't refresh a pinned shortcut. If the old icon persists, remove the shortcut and add Wings again (in Safari, **Share → Add to Home Screen**). Keep site data when reinstalling, and check your notification settings afterward.
+Reload the tab if its favicon is stale. For an installed copy, reopen Wings and accept **Review app update** if Chrome offers it. The browser or launcher decides when to refresh the installed icon; reloading the tab doesn't update a pinned shortcut. If the old icon persists, remove the shortcut and add Wings again (in Safari, **Share → Add to Home Screen**). Keep site data when reinstalling, and check that device notifications are still enabled.
 
 ### Scheduled results
 
