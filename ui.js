@@ -7,6 +7,7 @@ const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop')
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const topicsToggle = $('#topics-toggle');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
 const skeletonRow = topicsSkeleton.firstElementChild;
 new ResizeObserver(([{contentRect: {height}}]) => {
@@ -1267,13 +1268,29 @@ $('#resume-sending').onclick = () => {
   draft.focus();
 };
 
+const topicsPreference = 'channels.topics-collapsed';
+function setTopicsCollapsed(collapsed) {
+  topicsToggle.ariaExpanded = String(!collapsed);
+  topicsToggle.title = collapsed ? 'Show Topics' : 'Hide Topics';
+  topicsToggle.ariaLabel = topicsToggle.title;
+}
+try { setTopicsCollapsed(localStorage.getItem(topicsPreference) === 'true'); } catch {}
+topicsToggle.onclick = () => {
+  const collapsed = topicsToggle.ariaExpanded === 'true';
+  topicsToggle.focus({preventScroll: true});
+  setTopicsCollapsed(collapsed);
+  try { localStorage.setItem(topicsPreference, String(collapsed)); } catch {}
+};
+
 function placeActions() {
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
+  topicsToggle.hidden = compact.matches;
   if (compact.matches) {
     $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
     if (focused === files) overflow.focus({preventScroll: true});
+    if (focused === topicsToggle) topicsBack.focus({preventScroll: true});
   } else {
     $('.chat-head > div').append(title);
     $('.chat-head').append(search, files, overflow);
