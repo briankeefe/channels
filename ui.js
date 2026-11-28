@@ -6,7 +6,16 @@ const $ = selector => document.querySelector(selector);
 const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
 const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
-const switcher = $('#switcher'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
+const skeletonRow = topicsSkeleton.firstElementChild;
+new ResizeObserver(([{contentRect: {height}}]) => {
+  if (!height) return;
+  // Include the separator after the first row, and clip any partial last row.
+  const count = Math.ceil((height + 1) / (skeletonRow.getBoundingClientRect().height + 1));
+  while (topicsSkeleton.childElementCount < count) topicsSkeleton.append(skeletonRow.cloneNode(true));
+  while (topicsSkeleton.childElementCount > count) topicsSkeleton.lastElementChild.remove();
+}).observe(topicsSkeleton);
 const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
 const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
 const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
@@ -26,9 +35,12 @@ for (const {field} of [topicModel, appModel]) {
     if (field.getAttribute('aria-disabled') === 'true' && event.key.startsWith('Arrow')) event.preventDefault();
   };
 }
+const emojiEditor = {kind: 'emoji', property: 'emoji', form: $('#topic-emoji-form'), field: $('#topic-emoji')};
+const singleEmoji = /^(?:\p{RGI_Emoji}|[\p{Emoji}--\p{Emoji_Component}])$/v;
 const topicEditors = [
   {kind: 'rename', property: 'name', form: $('#rename-form'), field: $('#rename-name')},
   {kind: 'instructions', property: 'instructions', form: $('#instructions-form'), field: $('#topic-instruction-text')},
+  emojiEditor,
   topicModel,
 ];
 const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
@@ -39,9 +51,10 @@ const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
-let phase = 'disconnected', topicsNote = '', creation, menuOpener, suspended = false, backPending = false;
+let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
-let freshIntent, settingsSave, settingsOpener, settingsChanged, settingsBackPending = false;
+let topicsSkeletonTimer;
+let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
 let appModelView;
 let pickerOwner;
 
@@ -171,6 +184,7 @@ function controls() {
   if (!topicSettings.hidden) {
     text($('#topic-settings-status'), staleFresh ? 'This topic changed. Cancel and try again.' :
       !ready || topic?.readFailed ? 'Reconnect before changing this topic.' : '');
+    text($('#topic-emoji-error'), emojiEditor.edit?.error || '');
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
@@ -185,12 +199,22 @@ function controls() {
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
-  $('#topics-skeleton').hidden = registryKnown;
+  if (registryKnown || suspended) {
+    clearTimeout(topicsSkeletonTimer);
+    topicsSkeletonTimer = undefined;
+    topicsSkeleton.hidden = true;
+  } else if (topicsSkeleton.hidden && topicsSkeletonTimer === undefined) {
+    topicsSkeletonTimer = setTimeout(() => {
+      topicsSkeletonTimer = undefined;
+      topicsSkeleton.hidden = false;
+    }, 150);
+  }
   $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
   $('#topics-resume').hidden = !ready || !topicsNote;
   resume.hidden = !ready || !topic?.readFailed;
   const recovery = !navigator.onLine ? 'Offline. Reconnecting when back online…' : 'Reconnecting…';
-  text($('#topics-status'), ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
+  topicsStatus.classList.toggle('sr', !registryKnown && starting);
+  text(topicsStatus, ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
   const label = !ready ? recovery : topic?.readFailed ? 'History unavailable' :
     op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
     op === 'steer' ? 'Requesting steering…' :
@@ -221,6 +245,10 @@ function updateCurrentRow() {
     else button.removeAttribute('aria-current');
   }
 }
+function renderTopicEmoji(element, emoji, fallback) {
+  text(element, emoji || fallback);
+  element.classList.toggle('topic-emoji', Boolean(emoji));
+}
 function renderTopics() {
   const template = $('#topic-row');
   for (const [id, button] of topicButtons) {
@@ -241,6 +269,7 @@ function renderTopics() {
       topicButtons.set(id, button);
     }
     text(button.querySelector('.topic-name'), topic.name);
+    renderTopicEmoji(button.querySelector('.topic-glyph'), topic.emoji, '#');
     const source = button.querySelector('.name-source');
     const label = topic.nameSource === 'fallback' ? 'Suggested name' : topic.nameSource === 'directory' ? 'Directory name' : '';
     text(source, label);
@@ -262,9 +291,12 @@ function renderTopics() {
   if (!topicSettings.hidden) syncTopicFields();
   controls();
 }
-function setTitle(name) {
-  text($('#title'), name);
-  text(switcher.querySelector('.switch-name'), name);
+function setTitle({name = '', emoji = ''} = {}) {
+  text(title, name);
+  const compactEmoji = $('#compact-topic-emoji');
+  renderTopicEmoji(compactEmoji, emoji, '');
+  compactEmoji.hidden = !emoji;
+  renderTopicEmoji($('#heading-emoji'), emoji, '#');
   setWorkspaceTopicName(name);
   document.title = `${name || 'Topics'} · Hermes Channels`;
 }
@@ -274,7 +306,7 @@ function showRoute(id, focus = false) {
   if ((current?.id ?? null) === id) {
     if (current) {
       current.topic = topic;
-      setTitle(topic.name);
+      setTitle(topic);
     }
     return;
   }
@@ -286,7 +318,7 @@ function showRoute(id, focus = false) {
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
   setViewedTopic(current ? id : null);
   app.dataset.page = current ? 'chat' : 'topics';
-  setTitle(topic?.name || '');
+  setTitle(topic);
   draft.value = drafts.get(id)?.value ?? '';
   renderDraftImages();
   updateCurrentRow();
@@ -500,7 +532,7 @@ function clearAccount() {
   stopRequested.clear();
   clearView();
   app.dataset.page = 'topics';
-  setTitle('');
+  setTitle();
   draft.value = '';
   $('#account').hidden = true;
   renderTopics();
@@ -710,9 +742,10 @@ function sizeTopicForms(event) {
     surface.style.removeProperty('--task-top');
     surface.style.removeProperty('--task-height');
   }
-  const instructions = topicEditors[1].field;
-  if (surface === topicSettings && event?.type !== 'scroll' && document.activeElement === instructions) {
-    instructions.scrollIntoView({block: 'nearest'});
+  const field = document.activeElement;
+  if (surface === topicSettings && event?.type !== 'scroll' &&
+      (field === emojiEditor.field || field === $('#topic-instruction-text'))) {
+    field.scrollIntoView({block: 'nearest'});
   }
 }
 // Some mobile browsers resize or pan only the visual viewport when the keyboard opens.
@@ -744,15 +777,13 @@ function closeTopicSettings(restoreFocus) {
   topicSettings.hidden = true;
   app.inert = false;
   if (restoreFocus) {
-    (settingsOpener?.getClientRects().length ? settingsOpener : overflow).focus({preventScroll: true});
+    overflow.focus({preventScroll: true});
     if (current?.topic.unread) refreshCurrent();
     if (settingsChanged) showSettingsToast('Changes saved.', true);
   }
-  settingsOpener = null;
 }
 openTopicSettings.onclick = () => {
   if (!current) return;
-  settingsOpener = menuOpener;
   history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
   showTopicSettings();
 };
@@ -810,7 +841,8 @@ function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
   if (!edit) return true;
   if (edit.saving) return edit.saving;
-  const value = editor === topicModel ? readModel(editor) : field.value.trim();
+  const value = editor === topicModel ? readModel(editor) :
+    editor === emojiEditor ? edit.emoji : field.value.trim();
   if (value === edit.previous) {
     editor.edit = null;
     syncTopicFields();
@@ -838,13 +870,16 @@ function saveTopicEdit(editor) {
         edit.error = 'Couldn’t save model settings. Your selection is still here.';
         showSettingsToast(edit.error);
       }
+      if (editor === emojiEditor && editor.edit === edit) {
+        edit.error = 'Couldn’t save the topic emoji. Your edit is still here.';
+      }
       return false;
     }
     if (editor.edit === edit) {
       editor.edit = null;
       editor.saved = value;
-      if (editor === topicModel) edit.view.topic.model = value;
-      else field.value = value;
+      if (editor === topicModel || editor === emojiEditor) edit.view.topic[editor.property] = value;
+      if (editor !== topicModel) field.value = value;
       settingsChanged = true;
     }
     return true;
@@ -864,10 +899,15 @@ async function saveTopicEdits() {
 for (const editor of topicEditors) {
   const {form, field} = editor;
   const startEdit = () => {
+    if (editor === emojiEditor && editor.edit?.error) {
+      const toast = $('#settings-toast');
+      if (toast.textContent === editor.edit.error) text(toast, '');
+    }
     if (!editor.edit || editor.edit.conflict) {
       const previous = editor.edit?.conflict ? current.topic[editor.property] : editor.saved;
       editor.edit = {view: current, fence: current.snapshot.fence, previous};
     }
+    if (editor === emojiEditor) editor.edit.error = '';
     controls();
   };
   if (editor === topicModel) {
@@ -883,7 +923,19 @@ for (const editor of topicEditors) {
     };
     continue;
   }
-  field.oninput = startEdit;
+  if (editor === emojiEditor) {
+    const acceptEmoji = () => {
+      const previous = editor.edit?.emoji ?? editor.saved;
+      if (field.value && !singleEmoji.test(field.value)) {
+        field.value = previous;
+      } else if (field.value !== previous) {
+        startEdit();
+        editor.edit.emoji = field.value;
+      }
+    };
+    field.oninput = event => { if (!event.isComposing) acceptEmoji(); };
+    field.addEventListener('compositionend', acceptEmoji);
+  } else field.oninput = startEdit;
   field.onblur = event => {
     const next = event.relatedTarget;
     if (next !== settingsBack && next !== freshButton) {
@@ -979,6 +1031,7 @@ async function changeTopic(kind, {view, owner, fence, pinned, instructions}, nam
     if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
     else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
+    else if (kind === 'emoji') await owner.client.setTopicEmoji(id, name, previous, fence);
     else if (kind === 'model') await owner.client.setModel(id, ...JSON.parse(name), JSON.parse(previous), fence);
     else await owner.client.freshTopic(id, fence);
     if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
@@ -1108,15 +1161,17 @@ function placeActions() {
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
   if (compact.matches) {
-    $('#topic-header').append(search, overflow);
+    $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
-    if (wasOpen || focused === files) overflow.focus({preventScroll: true});
+    if (focused === files) overflow.focus({preventScroll: true});
   } else {
+    $('.chat-head > div').append(title);
     $('.chat-head').append(search, files, overflow);
-    if (wasOpen || [switcher, overflow, topicsBack, files].includes(focused)) {
+    if (focused === topicsBack || focused === files) {
       (files.disabled ? $('#feed') : files).focus({preventScroll: true});
     }
   }
+  if (wasOpen || focused === overflow) overflow.focus({preventScroll: true});
   if (focused === search) search.focus({preventScroll: true});
 }
 compact.addEventListener('change', placeActions);
@@ -1129,27 +1184,26 @@ function positionTopicActions() {
 window.addEventListener('resize', () => {
   if (menu.matches(':popover-open')) positionTopicActions();
 });
-switcher.onclick = overflow.onclick = event => {
+overflow.onclick = event => {
   event.preventDefault();
   if (!current) return;
   if (menu.matches(':popover-open')) {
     menu.hidePopover();
     return;
   }
-  menuOpener = event.currentTarget;
   controls();
   positionTopicActions();
-  menuOpener.focus({preventScroll: true});
-  menu.showPopover({source: menuOpener});
+  overflow.focus({preventScroll: true});
+  menu.showPopover({source: overflow});
   menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
 };
 menu.addEventListener('toggle', () => {
   const open = menu.matches(':popover-open');
-  for (const button of [switcher, overflow]) button.setAttribute('aria-expanded', String(open));
+  overflow.setAttribute('aria-expanded', String(open));
 });
 search.onclick = () => openWorkspace('search', current.topic.name, search);
 files.onclick = () => {
-  const trigger = menu.matches(':popover-open') ? menuOpener : files;
+  const trigger = menu.matches(':popover-open') ? overflow : files;
   menu.hidePopover();
   openWorkspace('files', current.topic.name, trigger);
 };

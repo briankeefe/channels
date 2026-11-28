@@ -31,7 +31,7 @@
 <div id="app" class="app" data-page="topics">
   <div id="topic-header">
     <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-    <button id="switcher" type="button" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><span class="switch-name"></span></button>
+    <span id="compact-topic-emoji" aria-hidden="true" hidden></span>
     <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
   </div>
   <header class="identity">
@@ -41,14 +41,11 @@
   </header>
   <nav id="topics" aria-labelledby="topics-title">
     <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
-    <p id="topics-status" role="status">Connecting to Hermes…</p>
+    <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
     <button id="topics-resume" class="connection-action" type="button" hidden>Refresh topics</button>
     <div id="topics-rows-state" aria-busy="true">
       <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
       <div id="topics-skeleton" aria-hidden="true" hidden>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
         <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
       </div>
       <div id="topic-rows"></div>
@@ -126,6 +123,13 @@
           <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note">
         </form>
       </div>
+    </section>
+    <section class="settings-row topic-emoji-row">
+      <div><h2><label for="topic-emoji">Topic emoji</label></h2><p id="topic-emoji-note">Type or paste one emoji. Clear to remove.</p></div>
+      <form id="topic-emoji-form">
+        <input id="topic-emoji" placeholder="+" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
+      </form>
+      <p id="topic-emoji-error" role="status"></p>
     </section>
     <section class="settings-row">
       <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>

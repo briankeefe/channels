@@ -297,9 +297,9 @@ export class HermesClient {
   }
 
   #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread,
-    unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = ''}) {
+    unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = '', emoji = ''}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
-    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, model: JSON.stringify([family, effort])};
+    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, emoji, model: JSON.stringify([family, effort])};
   }
 
   async readTopic(id, event) {
@@ -319,6 +319,7 @@ export class HermesClient {
   renameTopic(id, name, fence) { return this.#metadata(id, fence, 'rename', {title: name}); }
   pinTopic(id, pinned, fence) { return this.#metadata(id, fence, 'sidebar', {pinned}); }
   setInstructions(id, text, previous, fence) { return this.#metadata(id, fence, 'instructions', {text, previous}); }
+  setTopicEmoji(id, emoji, previous, fence) { return this.#metadata(id, fence, 'emoji', {emoji, previous}); }
   setModel(id, family, effort, previous, fence) { return this.#metadata(id, fence, 'model', {family, effort, previous}); }
 
   async modelOptions() {
