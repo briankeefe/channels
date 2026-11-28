@@ -2,9 +2,9 @@
 
 Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent).
 
-- Give a Topic a name and pin it for later. **Start fresh** opens a new Hermes session without breaking the bookmark. Earlier messages stay visible as long as Hermes retains them.
-- Use **Steer** to send a correction while Hermes is working. Hermes may use late guidance as a follow-up.
-- Install Wings on your phone or desktop. Both can open the same Topics [over your private Tailscale network](#private-access-over-tailscale).
+- 📌 **One bookmark, fresh sessions.** Name and pin a Topic for later. Start fresh opens a new Hermes session at the same URL, and earlier messages stay visible as long as Hermes retains them.
+- 🎛️ **Steer a reply in progress.** Send a correction while Hermes is working. Late guidance may land as a follow-up.
+- 📱 **Wings on your phone and desktop.** Install it on either device and open the same Topics [over your private Tailscale network](#private-access-over-tailscale).
 
 Stock Hermes handles sign-in, runs the model, and stores transcripts and media. Wings serves the browser UI through a Python proxy and stores topic metadata and session bindings in SQLite. It uses one Hermes profile with no separate account or model key.
 
