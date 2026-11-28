@@ -105,7 +105,7 @@ await run('active-steering', async ({page, screenshot}) => {
   assert.equal(await activity.getByText('5 calls', {exact: true}).isVisible(), true);
   assert.equal(await activity.getByText('1 failed', {exact: true}).isVisible(), true);
   assert.deepEqual((await activity.getByRole('listitem').allTextContents()).map(text => text.trim()),
-    ['Run command ×2', 'Run command Failed', 'Read file', 'Run command']);
+    ['Run command ×3', 'Read file', 'Run command']);
   await screenshot('grouped-tool-activity');
 
   await message.fill('Steering late turn');
