@@ -54,10 +54,12 @@ The registry upgrade preserves Matrix topics, topics created in Channels, and ro
 
 The registry owns each topic’s name, pin, and optional emoji, even before its first session exists. Topics sort pinned first, then by recent activity. Names, emoji, order and bookmarks survive sign-in on another device. Appearance and unsent drafts are not server-synced.
 
-Electric blue is the default appearance. Existing browser selections are preserved; choose **Electric blue** in App settings to switch.
+Electric blue is the default appearance. **App settings → Appearance** includes Mist (cool teal), Lilac (lavender), Citrus (yellow-green), and Lagoon (deep teal with yellow accents). The choice applies immediately and is saved in this browser.
 The Shared Seam HC mark appears in the header, browser tab, and installed home-screen icon. The header mark follows the selected palette. If an existing home-screen shortcut keeps its old icon, remove and re-add it from the browser.
 
 Three dots above the input indicate a reply in progress. On connection loss, Channels keeps loaded topics, history and drafts in view, retries automatically with capped backoff, and refreshes history before re-enabling Send. Automatic recovery never resends. To interrupt an active reply, open **Topic actions → Stop**.
+
+During a running reply, the Send button changes to **Steer** (a bent arrow). Press it or Enter to offer text guidance without stopping Hermes. If the reply finishes before Hermes can use the guidance, stock Hermes may run it as a follow-up. Attachments are not supported for steering. A refused or unconfirmed request keeps the draft; Channels never retries it automatically.
 
 **Start fresh** is not stock reset or compression. Stock reset can keep the logical ID while losing the prior display projection and pin; compression continues the same conversation. Channels instead creates an empty hidden GUI session by idempotent request, checks it is empty, and appends its binding to the topic in one SQLite transaction. A generation is identified by the immutable current binding ID. The proxy compares it under the same lock as Channels admission, interrupt and rotation. A stale draft needs explicit review; an uncertain send is never silently replayed.
 
@@ -109,10 +111,11 @@ npm --prefix e2e exec -- playwright install --only-shell chromium
 python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite native-timeline|accepted-history|topic-emoji` or `--device phone|desktop` to narrow the JSON receipts and screenshots to one suite or device.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite native-timeline|accepted-history|active-steering|topic-emoji` or `--device phone|desktop` to narrow the JSON receipts and screenshots to one suite or device.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
+- [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Channels retry.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, reject extra emoji on entry, and verify color rendering and accessible topic names after reload and across browsers.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.

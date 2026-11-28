@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import {button, createTopic, draft, eventually, run, status} from './browser.mjs';
+
+await run('active-steering', async ({page, screenshot}) => {
+  const submits = [], steers = [], replies = [], starts = [];
+  let interrupts = 0, fault;
+  await page.routeWebSocket('**/api/ws?*', browser => {
+    const stock = browser.connectToServer();
+    const pending = new Map();
+    browser.onMessage(raw => {
+      const frame = JSON.parse(raw);
+      if (frame.method === 'prompt.submit') submits.push(frame.params.text);
+      if (frame.method === 'session.interrupt') interrupts++;
+      if (frame.method !== 'session.steer') return stock.send(raw);
+      steers.push(frame.params);
+      pending.set(frame.id, fault);
+      if (fault === 'topic') frame.params.expected_target = 'no-longer-current';
+      if (fault === 'generation') frame.params.execution_generation--;
+      stock.send(JSON.stringify(frame));
+    });
+    stock.onMessage(raw => {
+      const frame = JSON.parse(raw);
+      if (frame.params?.type === 'message.start') starts.push(frame.params.admission_id);
+      if (!pending.has(frame.id)) return browser.send(raw);
+      const attempt = pending.get(frame.id);
+      pending.delete(frame.id);
+      replies.push(frame.error?.data?.reason ?? frame.result?.status);
+      if (attempt === 'drop') return browser.close();
+      browser.send(raw);
+    });
+  });
+  const release = async path => {
+    assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/${path}`, {method: 'POST'})).status, 204);
+  };
+  await createTopic(page, 'Steering fixture');
+  const steer = button(page, 'Steer'), send = button(page, 'Send'), message = draft(page);
+  const notice = page.locator('#notice');
+  const assistant = page.getByRole('article', {name: 'Assistant', exact: true});
+  const user = page.getByRole('article', {name: 'User', exact: true});
+  const target = await send.boundingBox();
+  assert.deepEqual([target?.width, target?.height], [44, 44]);
+  assert.equal(await steer.isVisible(), false);
+  await message.fill('Steering tool turn');
+  await send.click();
+  await status(page, 'Receiving reply');
+  assert.deepEqual(await steer.boundingBox(), target, 'Steer reuses the Send button position and size');
+  assert.equal(await send.count(), 0);
+  assert.equal(await page.locator('#composer button[type=submit]').count(), 1);
+  assert.equal(await steer.isEnabled(), false, 'Steer needs draft text');
+  await message.fill('Change the tool turn answer');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Attach files').click()]);
+  await chooser.setFiles({name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture')});
+  assert.equal(await steer.isEnabled(), false, 'Steer must not send or drop attached files');
+  await message.press('Enter');
+  await page.locator('#draft-images button').click();
+  assert.equal(await steer.isEnabled(), true);
+  await screenshot('steer-available');
+  assert.deepEqual(submits, ['Steering tool turn']);
+  assert.equal(steers.length, 0, 'Enter must not steer while attachments are selected');
+
+  for (const refusal of ['topic', 'generation']) {
+    fault = refusal;
+    await steer.click();
+    await eventually(async () => (await notice.textContent()).includes('Your draft is intact.'), 'Steering refusal is visible');
+    assert.equal(await message.inputValue(), 'Change the tool turn answer');
+  }
+  assert.deepEqual(replies, ['stale_topic', 'stale_generation']);
+  await screenshot('steer-refused');
+  fault = undefined;
+  await message.press('Enter');
+  await eventually(async () => await message.inputValue() === '', 'Confirmed steering clears the draft');
+  assert.equal(replies.at(-1), 'queued');
+  await release('release-tool');
+  await assistant.getByText('Guidance reached the current turn.').waitFor();
+  await status(page, 'Ready');
+  assert.deepEqual((await assistant.allTextContents()).map(text => text.trim()), ['Guidance reached the current turn.']);
+  assert.deepEqual(await user.allTextContents(), ['Steering tool turn', 'Change the tool turn answer']);
+  assert.match(starts[0] ?? '', /^[a-f0-9]{32}$/);
+  assert.equal(new Set(starts).size, 1);
+  assert.equal(await steer.isVisible(), false);
+  await screenshot('steer-in-current-reply');
+
+  await message.fill('Steering late turn');
+  await send.click();
+  await release('wait-late');
+  await status(page, 'Receiving reply');
+  await message.fill('Late steering guidance');
+  fault = 'drop';
+  await steer.click();
+  await eventually(() => replies.length === 4, 'Hermes acknowledged the late steer');
+  assert.equal(replies.at(-1), 'queued');
+  await release('release');
+  await assistant.getByText('Stock Hermes ran a follow-up.').waitFor();
+  await status(page, 'Ready');
+  await eventually(async () => (await notice.textContent()).includes('Steering wasn’t confirmed'), 'Lost acknowledgment is explicit after reconnect');
+  assert.equal(await message.inputValue(), 'Late steering guidance');
+  assert.deepEqual((await assistant.allTextContents()).map(text => text.trim()), [
+    'Guidance reached the current turn.', 'The original reply finished.', 'Stock Hermes ran a follow-up.',
+  ]);
+  assert.equal((await user.allTextContents()).filter(text => text === 'Late steering guidance').length, 1);
+  assert.equal(await steer.isVisible(), false);
+  assert.deepEqual(submits, ['Steering tool turn', 'Steering late turn']);
+  assert.equal(steers.length, 4, 'Neither a refusal nor reconnection auto-retries steering');
+  assert.equal(interrupts, 0);
+  await screenshot('steer-unconfirmed');
+  return {submits, steerReplies: replies, interrupts, preservedDraft: await message.inputValue()};
+});

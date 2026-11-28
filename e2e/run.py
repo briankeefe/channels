@@ -16,7 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
-SUITES = ('native-timeline', 'accepted-history', 'topic-emoji')
+SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji')
 
 
 def ports():
@@ -35,37 +35,66 @@ def run_check(hermes, python, suite, device, artifacts):
         proxy_port, stock_port = ports()
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
+        release_tool = Event()
+        late_started = Event()
 
         class Model(BaseHTTPRequestHandler):
             def do_POST(self):
-                if self.path == '/release':
-                    release.set()
+                if self.path in ('/release', '/release-tool'):
+                    (release if self.path == '/release' else release_tool).set()
                     self.send_response(204)
+                    self.end_headers()
+                    return
+                if self.path == '/wait-late':
+                    self.send_response(204 if late_started.wait(12) else 504)
                     self.end_headers()
                     return
                 if self.path != '/v1/chat/completions':
                     self.send_error(404)
                     return
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                if any('Timeline first turn' in str(message.get('content')) for message in request['messages']):
+                last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
+                tool_turn = ('Steering tool turn' in last_user and
+                             not any(m.get('role') == 'tool' for m in request['messages']))
+                if tool_turn and not release_tool.wait(25):
+                    self.send_error(504, 'Browser did not release the steering tool')
+                    return
+                if 'Steering late turn' in last_user:
+                    late_started.set()
+                if 'Timeline first turn' in last_user or 'Steering late turn' in last_user:
                     if not release.wait(25):
                         self.send_error(504, 'Browser did not release the timeline reply')
                         return
                 reply = '**Fixture reply**\n\n- Verified list item'
+                if 'Change the tool turn answer' in last_user:
+                    reply = 'Guidance reached the current turn.'
+                elif 'Steering late turn' in last_user:
+                    reply = 'The original reply finished.'
+                elif 'Late steering guidance' in last_user:
+                    reply = 'Stock Hermes ran a follow-up.'
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
+                message = {'role': 'assistant', 'content': reply}
+                finish_reason = 'stop'
+                if tool_turn:
+                    message = {'role': 'assistant', 'content': None, 'tool_calls': [{
+                        'id': 'call_steering_fixture', 'type': 'function',
+                        'function': {'name': 'terminal', 'arguments': '{"command":"printf steering-fixture"}'},
+                    }]}
+                    finish_reason = 'tool_calls'
                 if request.get('stream'):
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
                     self.end_headers()
-                    for delta, finish in [({'role': 'assistant', 'content': reply}, None), ({}, 'stop')]:
+                    if tool_turn:
+                        message['tool_calls'][0]['index'] = 0
+                    for delta, finish in [(message, None), ({}, finish_reason)]:
                         chunk = {**base, 'object': 'chat.completion.chunk',
                                  'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
                         self.wfile.write(b'data: ' + json.dumps(chunk).encode() + b'\n\n')
                     self.wfile.write(b'data: [DONE]\n\n')
                 else:
                     body = json.dumps({**base, 'object': 'chat.completion',
-                        'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': reply},
-                                     'finish_reason': 'stop'}],
+                        'choices': [{'index': 0, 'message': message, 'finish_reason': finish_reason}],
                         'usage': {'prompt_tokens': 10, 'completion_tokens': 8, 'total_tokens': 18}}).encode()
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/json')

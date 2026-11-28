@@ -72,12 +72,14 @@ RPC = {
     'prompt.submit': {'topic_id', 'expected_target', 'session_id', 'text', 'submission_id', 'images', 'files'},
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
     'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
+    'session.steer': {'topic_id', 'expected_target', 'session_id', 'execution_generation', 'text'},
     'topic.history': {'session_id'},
     'topic.read': {'session_id', 'event'},
     'topic.fresh': {'session_id', 'expected_target'},
     'topic.initialize': {'session_id', 'expected_target'},
     'topic.metadata': {'session_id', 'expected_target', 'operation', 'payload'},
 }
+ACTIVE_BINDING_WRITES = {'prompt.submit', 'session.interrupt', 'session.steer'}
 PROTOCOL = 'hermes-gateway-v1'
 REQUEST_HEADERS = {'host', 'origin', 'cookie', 'content-type', 'range', 'if-range', 'accept',
                    'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest'}
@@ -834,7 +836,7 @@ class ChannelSocket:
         async with topics.lock:
             active = topics.current(root)
             if params.pop('expected_target', None) != active or (
-                    method in ('prompt.submit', 'session.interrupt') and sid != active):
+                    method in ACTIVE_BINDING_WRITES and sid != active):
                 raise Refusal('stale_topic')
             if method == 'topic.metadata':
                 with db:
@@ -980,7 +982,7 @@ class ChannelSocket:
             root = self.children.get(sid, sid)
             if (root not in self.listed
                     or method.startswith('topic.') and sid != root
-                    or method in ('prompt.submit', 'session.interrupt') and params.pop('topic_id', sid) != root):
+                    or method in ACTIVE_BINDING_WRITES and params.pop('topic_id', sid) != root):
                 raise Refusal('topic_not_listed')
         if method == 'topic.metadata':
             payload = params.get('payload')
