@@ -831,7 +831,7 @@ function showTopicSettings() {
   $('#image-preview').close();
   menu.hidePopover();
   settingsChanged = false;
-  text($('#settings-toast'), '');
+  dismissSettingsToast($('#settings-toast'));
   topicSettings.hidden = false;
   sizeTopicForms();
   app.inert = true;
@@ -898,18 +898,45 @@ function staleTopicEdit({edit, property}) {
   return current !== edit.view || current.snapshot?.fence !== edit.fence ||
     current.topic[property] !== edit.previous;
 }
-let settingsToastTimer;
+const toastMotion = matchMedia('(prefers-reduced-motion: no-preference)');
+const toastOffset = {opacity: 0, transform: 'translateY(8px)'};
+const toastRest = {opacity: 1, transform: 'translateY(0)'};
+let settingsToast;
+function clearSettingsToast(view) {
+  if (!view || settingsToast !== view) return;
+  clearTimeout(view.timer);
+  view.animation?.cancel();
+  view.element.textContent = '';
+  settingsToast = null;
+}
+function dismissSettingsToast(element) {
+  const view = settingsToast;
+  if (view?.element !== element || view.exiting) return;
+  clearTimeout(view.timer);
+  if (!toastMotion.matches) return clearSettingsToast(view);
+  const {opacity, transform} = getComputedStyle(element);
+  view.animation?.cancel();
+  view.exiting = true;
+  view.animation = element.animate([{opacity, transform}, toastOffset],
+    {duration: 150, easing: 'ease-in', fill: 'forwards'});
+  view.animation.onfinish = () => clearSettingsToast(view);
+}
+toastMotion.addEventListener('change', () => {
+  if (toastMotion.matches) return;
+  if (settingsToast?.exiting) clearSettingsToast(settingsToast);
+  else settingsToast?.animation?.cancel();
+});
 function showSettingsToast(message, success = false, toast = $('#settings-toast')) {
-  text(toast.id === 'settings-toast' ? $('#app-settings-toast') : $('#settings-toast'), '');
-  clearTimeout(settingsToastTimer);
+  clearSettingsToast(settingsToast);
   toast.dataset.result = success ? 'success' : 'failure';
   toast.textContent = message;
-  for (const animation of toast.getAnimations()) animation.cancel();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    toast.animate([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'translateY(0)'}],
+  const view = settingsToast = {element: toast, timer: setTimeout(() => {
+    if (settingsToast === view) dismissSettingsToast(toast);
+  }, 5000)};
+  if (toastMotion.matches) {
+    view.animation = toast.animate([toastOffset, toastRest],
       {duration: 200, easing: 'cubic-bezier(.22, 1, .36, 1)'});
   }
-  settingsToastTimer = setTimeout(() => { toast.textContent = ''; }, 5000);
 }
 function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
@@ -975,7 +1002,7 @@ for (const editor of topicEditors) {
   const startEdit = () => {
     if (editor === emojiEditor && editor.edit?.error) {
       const toast = $('#settings-toast');
-      if (toast.textContent === editor.edit.error) text(toast, '');
+      if (toast.textContent === editor.edit.error) dismissSettingsToast(toast);
     }
     if (!editor.edit || editor.edit.conflict) {
       const previous = editor.edit?.conflict ? current.topic[editor.property] : editor.saved;
@@ -1340,7 +1367,7 @@ function saveAppModel(view) {
     try {
       view.saved = await owner.client.appModelDefault({family, effort, previous: view.saved});
       view.changed = true;
-      if (appModelView === view) text($('#app-settings-toast'), '');
+      if (appModelView === view) dismissSettingsToast($('#app-settings-toast'));
       return true;
     } catch (error) {
       if (appModelView !== view) return false;
@@ -1387,8 +1414,8 @@ settings.addEventListener('close', () => {
 
 $('#app-gear').onclick = () => {
   if (settings.open) return;
-  text($('#settings-toast'), '');
-  text($('#app-settings-toast'), '');
+  dismissSettingsToast($('#settings-toast'));
+  dismissSettingsToast($('#app-settings-toast'));
   const view = appModelView = {};
   settings.showModal();
   void loadModelOptions(appModel, view);
