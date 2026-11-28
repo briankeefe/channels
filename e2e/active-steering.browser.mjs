@@ -99,6 +99,14 @@ await run('active-steering', async ({page, screenshot}) => {
   assert.equal(new Set(starts).size, 1);
   assert.equal(await steer.isVisible(), false);
   await screenshot('steer-in-current-reply');
+  const activity = page.locator('details.tool-trace');
+  assert.equal(await activity.getAttribute('open'), null, 'Settled tool activity starts collapsed');
+  await activity.getByText('Tool activity', {exact: true}).click();
+  assert.equal(await activity.getByText('5 calls', {exact: true}).isVisible(), true);
+  assert.equal(await activity.getByText('1 failed', {exact: true}).isVisible(), true);
+  assert.deepEqual((await activity.getByRole('listitem').allTextContents()).map(text => text.trim()),
+    ['Run command ×2', 'Run command Failed', 'Read file', 'Run command']);
+  await screenshot('grouped-tool-activity');
 
   await message.fill('Steering late turn');
   await send.click();

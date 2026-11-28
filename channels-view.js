@@ -151,10 +151,14 @@ function activityRow({calls, live}) {
   if (failed) summary.append(node('span', 'tool-count tool-failed', `${failed} failed`));
   const list = node('ol');
   list.setAttribute('role', 'list');
-  for (const call of calls) {
+  for (let i = 0; i < calls.length;) {
+    const start = i;
+    const call = calls[i++];
+    while (calls[i]?.name === call.name && calls[i].state === call.state) i++;
+    const count = i - start;
     const name = call.name.replaceAll('_', ' ');
     const label = labelsForTool(call.name)?.[1] ?? name.charAt(0).toUpperCase() + name.slice(1);
-    const item = node('li', '', `${label} `);
+    const item = node('li', '', count > 1 ? `${label} ×${count} ` : `${label} `);
     if (call.state === 'failed') item.append(node('span', 'tool-failed', 'Failed'));
     if (call.state === 'unrecorded') item.append(node('span', '', 'No result recorded'));
     list.append(item);

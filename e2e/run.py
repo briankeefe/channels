@@ -80,17 +80,25 @@ def run_check(hermes, python, suite, device, artifacts):
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'
                 if tool_turn:
-                    message = {'role': 'assistant', 'content': None, 'tool_calls': [{
-                        'id': 'call_steering_fixture', 'type': 'function',
-                        'function': {'name': 'terminal', 'arguments': '{"command":"printf steering-fixture"}'},
-                    }]}
+                    calls = [
+                        ('terminal', {'command': 'printf steering-fixture'}),
+                        ('terminal', {'command': 'printf steering-again'}),
+                        ('terminal', {'command': 'exit 1'}),
+                        ('read_file', {'path': str(index)}),
+                        ('terminal', {'command': 'printf steering-last'}),
+                    ]
+                    message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                        {'id': f'call_steering_fixture_{i}', 'type': 'function',
+                         'function': {'name': name, 'arguments': json.dumps(arguments)}}
+                        for i, (name, arguments) in enumerate(calls)
+                    ]}
                     finish_reason = 'tool_calls'
                 if request.get('stream'):
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
                     self.end_headers()
-                    if tool_turn:
-                        message['tool_calls'][0]['index'] = 0
+                    for i, call in enumerate(message.get('tool_calls', [])):
+                        call['index'] = i
                     for delta, finish in [(message, None), ({}, finish_reason)]:
                         chunk = {**base, 'object': 'chat.completion.chunk',
                                  'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
