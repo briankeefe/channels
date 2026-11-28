@@ -1,5 +1,5 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
-import {clearView, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
+import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
@@ -224,8 +224,9 @@ function controls() {
     op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
     op === 'steer' ? 'Requesting steering…' :
     op ? 'Updating topic…' :
+    pendingStop ? 'Stopping…' : busy ? liveToolLabel(topic.snapshot.messages.at(-1)) || 'Receiving reply' :
     !topic?.fresh ? (topic?.snapshot ? 'Checking history…' : 'Loading thread…') :
-    pendingStop ? 'Stopping…' : busy ? 'Receiving reply' : awaitingHistory ? 'Waiting for history…' : 'Ready';
+    awaitingHistory ? 'Waiting for history…' : 'Ready';
   text($('#chat-status'), label);
   $('#chat-status').classList.toggle('sr', ready);
   $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' ||
