@@ -129,7 +129,7 @@ function activityRow({calls, live}) {
   if (live) {
     const active = calls.findLast(call => call.state === 'running');
     const label = active && (labelsForTool(active.name)?.[0] ?? `Running ${active.name}`);
-    const status = node('p', `tool-trace tool-live${active ? ' tool-active' : ''}`);
+    const status = node('p', 'tool-trace tool-live');
     if (label) {
       const text = node('span', 'tool-wave');
       for (const [index, word] of `${label}…`.split(' ').entries()) {

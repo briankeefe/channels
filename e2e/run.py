@@ -36,12 +36,13 @@ def run_check(hermes, python, suite, device, artifacts):
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
         release_tool = Event()
+        release_reply = Event()
         late_started = Event()
 
         class Model(BaseHTTPRequestHandler):
             def do_POST(self):
-                if self.path in ('/release', '/release-tool'):
-                    (release if self.path == '/release' else release_tool).set()
+                if gate := {'/release': release, '/release-tool': release_tool, '/release-reply': release_reply}.get(self.path):
+                    gate.set()
                     self.send_response(204)
                     self.end_headers()
                     return
@@ -68,6 +69,9 @@ def run_check(hermes, python, suite, device, artifacts):
                 reply = '**Fixture reply**\n\n- Verified list item'
                 if 'Change the tool turn answer' in last_user:
                     reply = 'Guidance reached the current turn.'
+                    if not release_reply.wait(25):
+                        self.send_error(504, 'Browser did not release the reply after the tool')
+                        return
                 elif 'Steering late turn' in last_user:
                     reply = 'The original reply finished.'
                 elif 'Late steering guidance' in last_user:
