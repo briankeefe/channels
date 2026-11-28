@@ -61,7 +61,7 @@
 .conversation .msg:not(.yours){max-width:none}
 .conversation .msg p,.reply-copy{font:400 1.375rem/1.36 var(--serif);letter-spacing:0;color:var(--text)}
 .conversation .yours p{font:400 .9375rem/1.45 var(--sans)}
-.conversation .yours p:not(.file-note){font-size:1.1875rem}
+.conversation .yours p:not(.file-note){font-size:1.125rem}
 .conversation .yours{max-width:85%;padding:10px 15px 12px;border-radius:13px 13px 3px 13px}
 .tool-trace{
   width:fit-content;max-width:100%;margin-block:8px;
