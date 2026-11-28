@@ -306,9 +306,9 @@ export class HermesClient {
     await this.#call(await this.#connected(), 'topic.read', {session_id: id, event});
   }
 
-  async createTopic(name) {
+  async createTopic(name, request = requestId()) {
     return this.#topicSummary(await this.#call(await this.#connected(), 'topic.create',
-      {title: name, request_id: requestId()}));
+      {title: name, request_id: request}));
   }
 
   async #metadata(id, fence, operation, payload) {
@@ -534,7 +534,16 @@ export class HermesClient {
         }
         const message = {id: row.row_id, role, text, files: []};
         if (role === 'cron') message.event = row.display_metadata?.completion_admission;
-        if (role === 'assistant') message.event = `reply:${row.row_id}`;
+        if (role === 'assistant') {
+          message.event = `reply:${row.row_id}`;
+          // Recognize only the entire stored reply, before stripping media markers.
+          if (!row.truncated && !row.tool_calls?.length) {
+            const title = /^Topic suggestion: ([\p{L}\p{N}][\p{L}\p{M}\p{N} '&()-]{0,99})(?![\s\S])/u.exec(row.text)?.[1];
+            if (title && title === title.trimEnd()) {
+              message.suggestion = {title, request: `reply:${session_id}:${row.row_id}`};
+            }
+          }
+        }
         if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;

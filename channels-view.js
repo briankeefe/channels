@@ -16,7 +16,7 @@ reducedMotion.addEventListener('change', () => {
 const positions = new Map();
 let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
 let stopBottom, newestRow = 0;
-let pendingRow;
+let pendingRow, reviewSuggestion;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -178,6 +178,7 @@ function sameMessage(a, b) {
       a.calls.every((call, i) => call.name === b.calls[i].name && call.state === b.calls[i].state);
   }
   return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
+    a.suggestion?.request === b.suggestion?.request &&
     (a.fileNames?.length ?? 0) === (b.fileNames?.length ?? 0) &&
     (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
@@ -219,6 +220,12 @@ function messageRow(message, id) {
     } else {
       article.append(fileLink(file, url));
     }
+  }
+  if (message.suggestion) {
+    const review = button('topic-suggestion', 'Review topic suggestion', () => reviewSuggestion(message.suggestion));
+    review.setAttribute('aria-haspopup', 'dialog');
+    review.setAttribute('aria-controls', 'topic-task');
+    article.append(review);
   }
   return article;
 }
@@ -427,7 +434,7 @@ find.onsubmit = event => {
   query = keyword.value.trim();
   renderSearch();
 };
-export function setViewedTopic(id) {
+export function setViewedTopic(id, review) {
   stopBottom?.();
   saveScroll();
   if (preview.open) preview.close();
@@ -435,6 +442,7 @@ export function setViewedTopic(id) {
   clearMatch();
   setWorkspace(null);
   topic = id;
+  reviewSuggestion = review;
   loaded = false;
   newestRow = 0;
   pendingRow = undefined;

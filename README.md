@@ -78,6 +78,8 @@ The browser pages through each Channels generation’s transcript and reads veri
 Assistant replies render Markdown, including headings, lists, links, tables and code blocks. Raw HTML stays text, and Markdown images never load; verified Channels attachments still appear inline. The pinned `markdown-it.mjs` is the upstream `markdown-it@15.0.3` browser ES module from npm (MIT, see `markdown-it-LICENSE.txt`).
 Links in assistant replies use the current palette, show the keyboard focus ring, and wrap long URLs on narrow screens. They open in a new tab. Under **App settings → Message links**, enable **Underline message links** to always underline them in this browser. The setting is off by default.
 
+A persisted assistant reply consisting entirely of `Topic suggestion: Spring release notes` (replace the example title) can show **Review topic suggestion**. Use one line: a title of up to 100 characters, starting with a letter or number and using only letters, marks, numbers, spaces, apostrophes, ampersands, parentheses or hyphens. Links, Markdown, additional text, and truncated replies are not proposals. Review opens the existing editable **New topic** dialog; only **Create topic** writes an empty topic. The source draft stays in its original conversation. If the response is lost, retrying that reply opens the same topic if it was created; the first confirmed name wins.
+
 Legacy or messaging histories are not adopted. Search, Files and Jump operate within the open topic. General reply downloads require a standalone `MEDIA:` line in a completed reply naming a file directly inside `$HERMES_HOME/cache/generated/files`. Channels verifies the persisted turn and returns an attachment-only download; it does not publish a general filesystem route. The old Runs queue, all-topic search, delete/restore and approval prompts are not wired.
 
 ### Scheduled results
@@ -124,6 +126,7 @@ The runner requires the stock revision pinned in `e2e/run.py`; do not point it a
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Channels retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, reject extra emoji on entry, and verify color rendering and accessible topic names after reload and across browsers.
+- [Topic suggestions](e2e/topic-suggestion.browser.mjs): open and cancel a persisted title-only proposal, preserve the source draft, and retry after a dropped response without creating another topic or starting a session.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 

@@ -52,7 +52,7 @@ const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map(
 const pendingMessages = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
-let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
+let phase = 'disconnected', topicsNote = '', creation, suggestionRequest, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
 let topicsSkeletonTimer;
 let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
@@ -322,7 +322,7 @@ function showRoute(id, focus = false) {
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
-  setViewedTopic(current ? id : null);
+  setViewedTopic(current ? id : null, openNewTopic);
   app.dataset.page = current ? 'chat' : 'topics';
   setTitle(topic);
   draft.value = drafts.get(id)?.value ?? '';
@@ -999,15 +999,17 @@ freshForm.onsubmit = event => {
   void backFromTopicSettings();
   void changeTopic('fresh', intent);
 };
-newTopic.onclick = () => {
+function openNewTopic(suggestion) {
   if (newTopic.disabled || taskDialog.open) return;
-  nameField.value = '';
+  suggestionRequest = suggestion?.request;
+  nameField.value = suggestion?.title ?? '';
   text(taskError, '');
   taskDialog.showModal();
   sizeTopicForms();
   controls();
   nameField.focus();
-};
+}
+newTopic.onclick = () => openNewTopic();
 pin.onclick = () => {
   if (pin.disabled) return;
   const intent = captureTopicAction();
@@ -1020,12 +1022,12 @@ $('#topic-form').onsubmit = async event => {
   event.preventDefault();
   if (taskSubmit.disabled || !taskDialog.open) return;
   const name = nameField.value.trim();
-  const start = {owner: connection, account, hash: location.hash, current};
+  const start = {owner: connection, account, hash: location.hash, current, request: suggestionRequest};
   creation = start;
   text(taskError, 'Creating topic…');
   controls();
   try {
-    const topic = await start.owner.client.createTopic(name);
+    const topic = await start.owner.client.createTopic(name, start.request);
     if (suspended || account !== start.account) return;
     const id = String(topic.id);
     topics.set(id, topic);
@@ -1039,8 +1041,12 @@ $('#topic-form').onsubmit = async event => {
     refreshTopics();
   } catch {
     if (suspended || account !== start.account) return;
-    if (taskDialog.open) taskDialog.close();
-    topicsNote = 'Topic creation wasn’t confirmed. Check Topics before trying again.';
+    if (taskDialog.open && start.request) {
+      text(taskError, 'Topic creation wasn’t confirmed. Try again to open the same topic.');
+    } else {
+      if (taskDialog.open) taskDialog.close();
+      topicsNote = 'Topic creation wasn’t confirmed. Check Topics before trying again.';
+    }
     if (connection === start.owner) disconnected();
   } finally {
     creation = null;

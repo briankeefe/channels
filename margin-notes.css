@@ -117,6 +117,12 @@
 .reply-code-language{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .reply-code-status{text-align:end}
 .reply-code-copy{padding-inline:10px;border-radius:5px;font:600 .8125rem/1.2 var(--sans);color:var(--text)}
+.topic-suggestion{
+  min-height:44px;max-width:100%;margin-block-start:6px;padding-inline:12px;
+  border:1px solid var(--control-border);border-radius:8px;color:var(--link);
+  font:600 .875rem/1.25 var(--sans);text-align:start;
+}
+.topic-suggestion:is(:hover,:active){background:var(--field);border-color:currentColor}
 .reply-copy pre{margin:0;padding:11px 13px 14px;overflow:auto;white-space:pre;overflow-wrap:normal;font:400 .875rem/1.65 var(--mono)}
 .reply-copy pre code{font-size:inherit}
 .reply-copy blockquote{margin-inline:0;padding-inline-start:.7em;border-inline-start:1px solid var(--control-border)}

@@ -984,7 +984,8 @@ class ChannelSocket:
         if method == 'topic.create':
             title, request = params.get('title'), params.get('request_id')
             if (not isinstance(title, str) or not valid_label(title, 100)
-                    or not isinstance(request, str) or not re.fullmatch(SUBMISSION, request)):
+                    or not isinstance(request, str) or not re.fullmatch(
+                        rf'(?:{SUBMISSION}|reply:{LOCAL.pattern}:[1-9][0-9]{{0,15}})', request)):
                 raise Refusal('invalid_params')
             row = self.topics.create(title.strip(), request)
             self.listed.add(row['session_id'])

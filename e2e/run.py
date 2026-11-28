@@ -16,7 +16,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
-SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance')
+SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
+          'topic-suggestion')
 
 
 def ports():
@@ -76,6 +77,10 @@ def run_check(hermes, python, suite, device, artifacts):
                     reply = 'The original reply finished.'
                 elif 'Late steering guidance' in last_user:
                     reply = 'Stock Hermes ran a follow-up.'
+                elif 'Topic suggestion fixture' in last_user:
+                    reply = 'Topic suggestion: Spring release notes'
+                elif 'Malformed suggestion fixture' in last_user:
+                    reply = 'Topic suggestion: [Open settings](https://example.com)'
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'
@@ -127,6 +132,7 @@ def run_check(hermes, python, suite, device, artifacts):
         model_origin = f'http://127.0.0.1:{model.server_port}'
         (profile / 'config.yaml').write_text(json.dumps({
             'gateway': {'multiplex_profiles': False},
+            'security': {'allow_lazy_installs': False},
             'model': {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
                       'base_url': model_origin + '/v1'},
             'auxiliary': {'title_generation': {'enabled': False}},
