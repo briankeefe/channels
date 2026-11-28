@@ -920,7 +920,7 @@ function dismissSettingsToast(element) {
   view.animation?.cancel();
   view.exiting = true;
   view.animation = element.animate([{opacity, transform}, toastOffset],
-    {duration: 150, easing: 'ease-in', fill: 'forwards'});
+    {duration: 360, fill: 'forwards'});
   view.animation.onfinish = () => clearSettingsToast(view);
 }
 toastMotion.addEventListener('change', () => {
@@ -937,7 +937,7 @@ function showSettingsToast(message, success = false, toast = $('#settings-toast'
   }, 5000)};
   if (toastMotion.matches) {
     view.animation = toast.animate([toastOffset, toastRest],
-      {duration: 200, easing: 'cubic-bezier(.22, 1, .36, 1)'});
+      {duration: 400, easing: 'cubic-bezier(.25, .65, .45, 1)'});
   }
 }
 function saveTopicEdit(editor) {

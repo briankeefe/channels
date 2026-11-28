@@ -28,8 +28,8 @@ await run('settings-toasts', async ({context, page}) => {
       const animation = toast.getAnimations()[0];
       const frames = animation?.effect.getKeyframes();
       return Number(frames?.[0].opacity) === from && Number(frames.at(-1).opacity) === to &&
-        opacity > 0 && opacity < 1 && y < 0 && {
-          opacity, y, text: toast.textContent,
+        animation.currentTime >= 160 && opacity > .2 && opacity < .9 && y < 0 && {
+          opacity, y, elapsed: animation.currentTime, text: toast.textContent,
           movement: new DOMMatrixReadOnly(frames.at(-1).transform).m42 -
             new DOMMatrixReadOnly(frames[0].transform).m42,
         };
