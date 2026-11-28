@@ -1,6 +1,6 @@
-# Channels UI decisions
+# Wings UI decisions
 
-This is the contract for the Channels chat timeline and composer. Change it only with an explicit product decision.
+This is the contract for the Wings chat timeline and composer. Change it only with an explicit product decision.
 
 - Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
@@ -8,13 +8,13 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Topic and App settings use the same horizontal padding on the text Back button.
 - Topic settings centers the Back chevron beside its label and gives the button a visible outline at rest and distinct hover and press feedback.
 - The chat title is a heading, not a second trigger for Topic actions. Use the overflow button at both widths.
-- The desktop chat header gives the topic name the space before its actions. Keep the topic glyph, not a redundant Channel label or breadcrumb.
+- The desktop chat header gives the topic name the space before its actions. Keep the topic glyph, not a redundant label or breadcrumb.
 
 ## Topic list
 
 - Use full-width, square-edged rows with inset content. Keep the New topic button in the header beside settings, and leave the navigation heading available to screen readers only.
-- Use the HC mark and a single compact Channels label in the Topics header and desktop rail; keep the shared header height and existing actions.
-- List only registered Channels topics, not standalone Hermes sessions. Keep established topic bookmarks and treat a new topic as sessionless until its first send.
+- Use the Compact Stack wing mark and a single compact Wings label in the Topics header and desktop rail; keep the shared header height and existing actions.
+- List only registered Wings topics, not standalone Hermes sessions. Keep established topic bookmarks and treat a new topic as sessionless until its first send.
 - Indicate the open topic with the row highlight and `aria-current`, not a visible label. Pinned topics still sort first and show an accessible pin icon.
 - An accent badge counts unread replies and scheduled results independently of pins and the open-topic highlight. Show 1–9, then an unnumbered dot above 9 while retaining the count for assistive technology. Clear it once the latest unread message loads in the foreground.
 - Topic actions open beneath the overflow button on phone and desktop without dimming the conversation. Pin, Stop, and compact Files remain quick actions. Topic settings is a full-screen view with directly editable name and instructions fields. Changes autosave when leaving the field. Show one bottom-centered success toast on exit if changes saved, or a failure toast if an unsaved edit prevents closing. Keep failed edits. Start fresh still requires inline confirmation. Returning to chat preserves its draft and scroll position.
@@ -31,8 +31,8 @@ This is the contract for the Channels chat timeline and composer. Change it only
 ## Timeline
 
 - Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
-- Matrix-derived topics are ordinary editable Channels conversations. Keep their names, pins and bookmarks, but show only native Channels messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Channels does not delete Telegram history or contact Telegram.
-- Keep native transcript paging for every topic. **Start fresh** opens an empty Channels context under the same bookmark; earlier Channels messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
+- Matrix-derived topics are ordinary editable Wings conversations. Keep their names, pins and bookmarks, but show only native Wings messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Wings does not delete Telegram history or contact Telegram.
+- Keep native transcript paging for every topic. **Start fresh** opens an empty Wings context under the same bookmark; earlier Wings messages remain scrollable above the **Fresh context** separator. The separator is the only visible success feedback.
 - No visible sender or receiver names, initials, role labels, or source badges. Keep right-aligned user bubbles and unboxed assistant replies with distinct typefaces and comparable body-text reading sizes. Make the author role available to assistive technology on every message.
 - Send immediately lifts and fades in the outgoing bubble, separate from history and without a visible status label. It settles on the exact Hermes submission or is removed if sending is declined or explicitly resumed. New replies rise and fade in on arrival. Initial history, older pages, reconnect catch-up, and reduced-motion mode stay still.
 - Render Markdown in assistant replies, not in user messages. Keep raw HTML inert and render Markdown images as alt text; only verified attachments may display media.
@@ -43,7 +43,7 @@ This is the contract for the Channels chat timeline and composer. Change it only
 - Active tool text can carry a gentle wave of the current palette accent. Keep the dot steady, settled activity still, and disable the wave for reduced motion.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
-- Show Channels image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
+- Show Wings image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
 

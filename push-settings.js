@@ -34,7 +34,7 @@ export async function loadPushSettings() {
     section.hidden = !configuration;
     if (!configuration) return;
     if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-      message = 'Not available in this browser. On iPhone or iPad, open Channels from your Home Screen.';
+      message = 'Not available in this browser. On iPhone or iPad, open Wings from your Home Screen.';
       return;
     }
     publicKey = Uint8Array.from(atob(configuration.publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
