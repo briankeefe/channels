@@ -67,11 +67,15 @@ Open **Topic actions → Topic settings** to edit the name or instructions direc
 
 In **Topic settings → Topic emoji**, type or paste one emoji, or clear the field to remove it. It autosaves when you leave the field and appears in color in the topic list and chat header.
 
-**App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a Codex or Claude family and its supported thinking level for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Channels lists only families from signed-in providers in stock Hermes. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
+**App settings** sets the default model family and thinking level for this Channels workspace. In **Topic actions → Topic settings**, choose **App default** to inherit both, or select a family for that topic. Changes autosave, with a toast on exit. Topic overrides survive **Start fresh** and take precedence over app defaults. Existing Codex and Claude selections keep their settings. If a saved selection becomes unavailable, sending keeps the draft and asks you to revisit settings.
 
 On desktop, the provider check keeps the settings below the model controls in place when it finishes.
 
-The picker uses stock `model.options` and per-admission `prompt.submit.model_override`. Run the proxy with the matching stock Hermes Python environment so it can use Hermes’s Codex and Anthropic thinking mappings without reading provider credentials or changing the profile’s default.
+The picker uses stock `model.options` with `explicit_only: true`. It shows families only from authenticated native provider rows and chooses the first matching stock model that Hermes does not mark unavailable. Hermes can supply a cached or curated catalog, not a live entitlement check for every model; network, quota, or account access can still cause a turn to fail.
+
+Channels uses stock `prompt.submit.model_override` to set the provider and model for each send without changing the profile default. Run the proxy in the matching stock Hermes Python environment for the Codex and Claude thinking mappings. Google AI Studio (Gemini), DeepSeek, and xAI API (Grok) use Hermes’s existing thinking policy: stock inventory reports capabilities but not reliable, model-specific choices for those routes. No thinking override is sent for them.
+
+Other routes remain stock-only: xAI OAuth and Vertex AI have distinct authentication and routing paths not verified by these fixtures. Direct OpenAI API is separate from Codex and has overlapping family names; Channels does not conflate the two routes. Aggregators and custom providers have endpoint-specific catalogs and no stock family mapping that Channels can use without guessing.
 
 The browser pages through each Channels generation’s transcript and reads verified media receipts from Hermes. Every topic uses a **Fresh context** separator while keeping earlier Channels messages visible. Only the new message and its attachments go to the current session. This isolates conversational history, not the operator's profile, shared memory, skills, tools or filesystem. Start fresh does not delete or duplicate messages or files. Removing histories or media in Hermes affects Channels too; stock retention, compression and projection limits still apply.
 
@@ -117,13 +121,14 @@ npm --prefix e2e exec -- playwright install --only-shell chromium
 python3 -B e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/receipts"
 ```
 
-The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite native-timeline|accepted-history|active-steering|topic-emoji|topic-loading` or `--device phone|desktop` to narrow the JSON receipts and screenshots to one suite or device.
+The runner requires the stock revision pinned in `e2e/run.py`; do not point it at a real profile. If Chromium lacks system libraries, install the ones reported by Playwright. Use `--suite model-families` (or another suite below) and `--device phone|desktop` to narrow the JSON receipts and screenshots.
 
 - [Timeline and composer](e2e/native-timeline.browser.mjs): native transcript paging, accessible speaker roles, reply progress and Stop, literal user text and assistant Markdown, retained history across Start fresh and reload, and search jumping back to an earlier turn.
 - [Accepted history](e2e/accepted-history.browser.mjs): withhold events and exact transcript rows, show a same-text decoy with the wrong submission ID, and drop an admission acknowledgment. A separate signed-in socket verifies the unmodified stock terminal receipt and matching transcript row IDs; reconnect and Resume sending must not replay a prompt.
 - [Active steering](e2e/active-steering.browser.mjs): steer the same Hermes turn through a tool boundary, verify stale topic and execution refusals and draft preservation, and exercise stock late guidance and dropped acknowledgments without a Channels retry.
 - [Topic loading](e2e/topic-loading.browser.mjs): verify viewport-sized static placeholders on slow cold loads, no placeholder flash on fast loads, and retained rows on warm reconnect.
 - [Topic emoji](e2e/topic-emoji.browser.mjs): set, change, clear, reject extra emoji on entry, and verify color rendering and accessible topic names after reload and across browsers.
+- [Model families](e2e/model-families.browser.mjs): check signed-in family filtering, saved defaults and overrides, and the provider, model and protocol of the actual stock inference requests using loopback endpoints.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the same pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and run the Python command above.
 
