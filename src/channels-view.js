@@ -76,6 +76,16 @@ function showImage(file, url) {
 }
 preview.addEventListener('close', () => { if (!preview.open) imageContent.replaceChildren(); });
 
+async function copyText(value, status) {
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(value);
+    status.textContent = 'Copied';
+  } catch {
+    status.textContent = 'Copy unavailable';
+  }
+}
+
 function replyProse(text) {
   const prose = node('div', 'reply-copy');
   prose.innerHTML = renderReplyMarkdown(text);
@@ -85,16 +95,7 @@ function replyProse(text) {
     const bar = node('div', 'reply-code-bar');
     const status = node('span', 'reply-code-status');
     status.setAttribute('role', 'status');
-    const copy = button('reply-code-copy', 'Copy', async () => {
-      status.textContent = '';
-      try {
-        await navigator.clipboard.writeText(code.textContent);
-        status.textContent = 'Copied';
-      } catch {
-        status.textContent = 'Copy unavailable';
-      }
-    });
-    copy.setAttribute('aria-label', 'Copy code');
+    const copy = button('reply-code-copy', 'Copy', () => copyText(code.textContent, status));
     bar.append(node('span', 'reply-code-language', /^(?:sh|bash|shell)$/i.test(language) ? 'Shell' : language || 'Text'), status, copy);
     const block = node('div', 'reply-code');
     pre.replaceWith(block);
@@ -182,6 +183,69 @@ function sameMessage(a, b) {
     (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
     a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
 }
+function addMessageActions(article, message) {
+  if (message.role !== 'assistant' || !Number.isSafeInteger(message.id) || !message.text) return;
+  // Copy and quote display text only. Leave path-bearing lines out.
+  const safe = message.text.split(/\r?\n/).filter(line =>
+    !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)).join('\n').trim();
+  if (!safe) return;
+  const excerpt = safe.length > 500 ? `${safe.slice(0, 500).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : safe;
+  const actions = node('div', 'message-actions');
+  const trigger = button('message-actions-trigger', '');
+  trigger.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg>';
+  trigger.setAttribute('aria-label', 'Message actions');
+  const popup = node('div', 'message-actions-popup');
+  popup.popover = 'auto';
+  popup.setAttribute('role', 'group');
+  popup.setAttribute('aria-label', 'Message actions');
+  trigger.popoverTargetElement = popup;
+  popup.addEventListener('beforetoggle', event => {
+    if (event.newState === 'closed') delete actions.dataset.touchOpen;
+  });
+  const status = node('span', 'message-copy-status');
+  status.setAttribute('role', 'status');
+  function action(label, icon, run) {
+    const control = button('', label, run);
+    control.insertAdjacentHTML('afterbegin', `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>`);
+    return control;
+  }
+  const doCopy = () => void copyText(safe, status);
+  const doReply = () => article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
+  const copy = action('Copy', 'i-copy', () => { popup.hidePopover(); doCopy(); });
+  copy.autofocus = true;
+  popup.append(copy, action('Reply', 'i-reply', () => { popup.hidePopover(); doReply(); }));
+  const inline = node('div', 'message-actions-inline');
+  inline.append(action('Copy', 'i-copy', doCopy), action('Reply', 'i-reply', doReply));
+  actions.append(trigger, popup, inline, status);
+  article.append(actions);
+
+  // Observe without capturing the pointer or canceling native scrolling, links or text selection.
+  let press;
+  article.addEventListener('pointerdown', event => {
+    press = undefined;
+    if (event.pointerType !== 'touch' || !event.isPrimary ||
+        trigger.getClientRects().length === 0 || event.target.closest('button,a,video,audio,pre')) return;
+    press = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp};
+  });
+  article.addEventListener('pointermove', event => {
+    if (press?.id === event.pointerId &&
+        Math.hypot(press.x - event.clientX, press.y - event.clientY) > 10) press = undefined;
+  });
+  article.addEventListener('pointercancel', () => { press = undefined; });
+  article.addEventListener('pointerup', event => {
+    if (press?.id !== event.pointerId) return;
+    const held = event.timeStamp - press.time;
+    press = undefined;
+    if (held < 500 || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+    // Open after the touch-generated click so it cannot light-dismiss its own popover.
+    requestAnimationFrame(() => {
+      if (!trigger.checkVisibility() || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+      actions.dataset.touchOpen = '';
+      popup.showPopover({source: trigger});
+    });
+  });
+}
+
 function messageRow(message, id) {
   if (message.role === 'activity') return activityRow(message);
   if (message.role === 'separator') {
@@ -221,6 +285,7 @@ function messageRow(message, id) {
       article.append(fileLink(file, url));
     }
   }
+  addMessageActions(article, message);
   return article;
 }
 function placeChildren(parent, children) {

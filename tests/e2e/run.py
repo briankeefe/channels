@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments',)
+SUITES += ('reply-attachments', 'reply-to-message')
 
 
 def ports():
@@ -125,7 +125,16 @@ image.save(sys.argv[2], quality=92)
                     if not release.wait(25):
                         self.send_error(504, 'Browser did not release the timeline reply')
                         return
-                reply = '**Fixture reply**\n\n- Verified list item'
+                if suite == 'reply-to-message' and 'Show the vocabulary card' in last_user:
+                    reply = ('Laconic means using very few words.\n\n'
+                             f'::preview{{file="{profile}/cache/scratch/card.html"}}\n'
+                             f'MEDIA:{profile}/cache/scratch/card.png')
+                elif suite == 'reply-to-message' and last_user.endswith('Use it in a sentence.'):
+                    expected = ('Replying to an earlier assistant message:\n'
+                                '> Laconic means using very few words.\n\nUse it in a sentence.')
+                    reply = 'Model received the exact quote.' if last_user.endswith(expected) else 'Quote missing or changed.'
+                else:
+                    reply = '**Fixture reply**\n\n- Verified list item'
                 if 'Change the tool turn answer' in last_user:
                     reply = 'Guidance reached the current turn.'
                     if not release_reply.wait(25):
