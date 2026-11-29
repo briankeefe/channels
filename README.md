@@ -12,6 +12,8 @@ Stock Hermes handles sign-in, runs the model, and stores transcripts and media. 
 
 You need Linux, Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), a current browser, and a model Hermes can access. The setup uses Hermes `v0.23.4`. Ports 8500 and 8501 must be free. The `sms` extra supplies `aiohttp` for the Wings proxy.
 
+Already running native Hermes on a Mac? See [Host Wings on macOS with an existing Hermes install](docs/macos.md) for the setup and verification status.
+
 ### 1. Install Wings and Hermes
 
 Run steps 1 through 3 in the same shell. Leave any existing Hermes gateway alone.
