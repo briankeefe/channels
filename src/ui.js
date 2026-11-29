@@ -92,8 +92,7 @@ const topicEditors = [
   topicModel,
 ];
 const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
-const deleteButton = $('#topic-delete'), deleteForm = $('#delete-topic-form');
-const confirmDelete = deleteForm.querySelector('[type=submit]'), cancelDelete = $('#cancel-delete-topic');
+const deleteButton = $('#topic-delete'), deleteDetails = $('#delete-topic-details'), cancelDelete = $('#cancel-delete-topic');
 const deleteError = $('#delete-topic-error');
 const settingsBack = $('#topic-settings-back');
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
@@ -251,8 +250,7 @@ function controls() {
     const deleting = op === 'delete';
     const staleDelete = deleteIntent && (topic !== deleteIntent.view ||
       topic.snapshot?.fence !== deleteIntent.fence || topic.topic.name !== deleteIntent.name);
-    deleteButton.disabled = !confirmed || settingsBackPending;
-    confirmDelete.disabled = deleteButton.disabled || Boolean(staleDelete);
+    deleteButton.disabled = !confirmed || settingsBackPending || Boolean(staleDelete);
     cancelDelete.disabled = settingsBack.disabled = deleting;
     if (staleDelete) text(deleteError, 'This topic changed. Cancel and try again.');
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
@@ -1151,27 +1149,32 @@ freshForm.onsubmit = event => {
 };
 function closeDeleteConfirmation(restoreFocus = false) {
   deleteIntent = null;
-  deleteForm.hidden = true;
+  deleteDetails.hidden = cancelDelete.hidden = true;
   deleteButton.setAttribute('aria-expanded', 'false');
+  deleteButton.removeAttribute('aria-describedby');
+  text(deleteButton, 'Delete topic');
   text(deleteError, '');
   if (restoreFocus) (deleteButton.disabled ? settingsTitle : deleteButton).focus({preventScroll: true});
   controls();
 }
-deleteButton.onclick = async () => {
-  if (deleteIntent) return closeDeleteConfirmation(true);
-  if (!await saveTopicEdits() || deleteButton.disabled || topicSettings.hidden) return;
-  closeFreshConfirmation();
-  deleteIntent = captureTopicAction();
-  text($('#delete-topic-name'), deleteIntent.name);
-  deleteForm.hidden = false;
-  deleteButton.setAttribute('aria-expanded', 'true');
-  cancelDelete.focus();
-  controls();
-};
-cancelDelete.onclick = () => closeDeleteConfirmation(true);
-deleteForm.onsubmit = async event => {
-  event.preventDefault();
-  if (!deleteIntent || confirmDelete.disabled) return;
+deleteButton.onclick = async event => {
+  if (!deleteIntent) {
+    const view = current;
+    if (!await saveTopicEdits() || current !== view || deleteButton.disabled || topicSettings.hidden || deleteIntent) return;
+    closeFreshConfirmation();
+    deleteIntent = captureTopicAction();
+    text($('#delete-topic-name'), deleteIntent.name);
+    deleteDetails.hidden = cancelDelete.hidden = false;
+    deleteButton.setAttribute('aria-expanded', 'true');
+    deleteButton.setAttribute('aria-describedby', 'delete-topic-note delete-topic-error');
+    text(deleteButton, 'Confirm');
+    cancelDelete.focus({preventScroll: true});
+    deleteButton.closest('section').scrollIntoView({block: 'nearest'});
+    controls();
+    return;
+  }
+  // A double-click on Delete is not a separate confirmation.
+  if (event.detail > 1 || deleteButton.disabled) return;
   const intent = deleteIntent, {view, fence} = intent;
   const {id} = view, key = operationKey(id), actor = account;
   operations.set(key, 'delete');
@@ -1205,6 +1208,7 @@ deleteForm.onsubmit = async event => {
     controls();
   }
 };
+cancelDelete.onclick = () => closeDeleteConfirmation(true);
 newTopic.onclick = () => {
   if (newTopic.disabled || taskDialog.open) return;
   nameField.value = '';

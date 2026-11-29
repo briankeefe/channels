@@ -17,7 +17,7 @@ await run('topic-delete', async ({context, page, screenshot}) => {
     await button(page, 'Topic settings').click();
   };
   const openDelete = () => button(page, 'Delete topic').click();
-  const confirm = () => button(page, 'Confirm delete topic').click();
+  const confirm = () => button(page, 'Confirm').click();
   const caption = 'Keep this Hermes transcript and image';
   await createTopic(page, 'Disposable topic');
   const bookmark = page.url(), {id} = row('Disposable topic');
@@ -46,14 +46,32 @@ await run('topic-delete', async ({context, page, screenshot}) => {
   await page.getByRole('textbox', {name: 'Instructions'}).fill('Keep fixture notes.');
   await page.getByRole('heading', {name: 'Topic settings'}).click();
   await eventually(() => related('topic_instructions', id).length === 1, 'Instructions autosaved');
+  const deleteButton = button(page, 'Delete topic');
+  await deleteButton.scrollIntoViewIfNeeded();
+  const destructiveButton = await deleteButton.elementHandle();
+  const [outline, background] = await destructiveButton.evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.borderTopColor, style.backgroundColor];
+  });
+  assert.equal(background, 'rgba(0, 0, 0, 0)', 'Delete should start outlined');
+  await screenshot('outlined');
   await openDelete();
+  await button(page, 'Confirm').waitFor();
+  assert.equal(await destructiveButton.textContent(), 'Confirm');
+  assert.equal(await destructiveButton.evaluate(el => getComputedStyle(el).backgroundColor), outline);
+  await screenshot('filled');
   assert.match(await page.locator('#delete-topic-note').textContent(), /Disposable topic.*Hermes conversations, transcripts, and files stay intact/);
   assert.equal(await button(page, 'Cancel').evaluate(el => el === document.activeElement), true);
   await button(page, 'Cancel').click();
-  assert.equal(await page.locator('#delete-topic-form').isVisible(), false);
+  assert.equal(await page.locator('#delete-topic-details').isVisible(), false);
+  assert.equal(await deleteButton.evaluate(el => el === document.activeElement), true);
   assert.equal(await page.locator('#topic-settings').isVisible(), true);
   assert.equal(page.url(), bookmark);
   assert.equal(row('Disposable topic').id, id);
+  await deleteButton.dblclick();
+  await button(page, 'Confirm').waitFor();
+  assert.equal(row('Disposable topic').id, id, 'A double-click must not confirm deletion');
+  await button(page, 'Cancel').click();
 
   registry.exec(`CREATE TRIGGER fail_delete BEFORE DELETE ON topics WHEN old.id='${id}'
     BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END`);
