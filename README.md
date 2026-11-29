@@ -96,6 +96,8 @@ cd "$WINGS_ROOT/wings"
 
 Open [http://wings.localhost:8500/](http://wings.localhost:8500/) and sign in as `owner` on Hermes's `/login` page. Choose **New topic** and send a message. Reload to check that the same URL opens the conversation. Use Ctrl+C to stop the foreground processes and keep the same profile and registry paths when restarting.
 
+To attach a copied PNG, JPEG, GIF, or WebP image, paste it into the message field. Review or remove the preview before choosing **Send**. If your browser or paste menu doesn't provide the image, use **Attach files**.
+
 - `403`: Open the exact `--public-origin`. Wings checks `Host` and requires a matching `Origin` on POSTs and WebSocket upgrades.
 - `502`: Check that Hermes is listening on `127.0.0.1:8501`.
 - No sign-in form: Check `webapp.public_url` and `dashboard.basic_auth` in the Hermes profile.
