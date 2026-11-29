@@ -39,21 +39,27 @@ def run_check(hermes, python, suite, device, artifacts):
         generated = profile / 'cache/generated'
         generated.mkdir(parents=True)
         if suite == 'reply-attachments':
-            import struct
-            import zlib
+            (generated / 'files').mkdir()
+            (profile / 'cache/scratch').mkdir()
+            subprocess.run([python, '-B', '-c', '''
+from PIL import Image, ImageDraw
+import sys
 
-            def chunk(kind, data):
-                return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-
-            bands = [bytes.fromhex(color) * 160 for color in ('242b55', '556bd5', '93b3ff', 'f3cc98')]
-            png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 640, 240, 8, 2, 0, 0, 0)) +
-                   chunk(b'IDAT', zlib.compress(b''.join(b'\0' + b''.join(bands[i:] + bands[:i])
-                                                       for i in range(4) for _ in range(60)))) + chunk(b'IEND', b''))
-            for folder in (generated / 'files', profile / 'cache/scratch'):
-                folder.mkdir(parents=True)
-                (folder / 'fixture.png').write_bytes(png)
+image = Image.new('RGB', (640, 240))
+draw = ImageDraw.Draw(image)
+colors = ('#242b55', '#556bd5', '#93b3ff', '#f3cc98')
+for row in range(4):
+    for col in range(4):
+        draw.rectangle((160 * col, 60 * row, 160 * col + 159, 60 * row + 59), colors[(row + col) % 4])
+image.save(sys.argv[1])
+image.save(sys.argv[2], quality=92)
+''', artifacts / 'fixture.png', artifacts / 'fixture.jpg'], check=True)
+            for name in ('fixture.png', 'fixture.jpg', 'fixture.JPEG'):
+                source = artifacts / ('fixture.png' if name == 'fixture.png' else 'fixture.jpg')
+                shutil.copyfile(source, generated / 'files' / name)
+            shutil.copyfile(artifacts / 'fixture.png', profile / 'cache/scratch/fixture.png')
+            (generated / 'files/notes.txt').write_text('Synthetic notes\n')
             (profile / 'cache/scratch/example-preview.html').write_text('<p>Synthetic preview</p>')
-            (artifacts / 'fixture.png').write_bytes(png)
         proxy_port, stock_port = ports()
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
@@ -137,7 +143,15 @@ def run_check(hermes, python, suite, device, artifacts):
                                  f'MEDIA:{scratch}/fixture.png')
                     else:
                         folder = managed if f'MEDIA:{managed}/' in last_user and '::preview' in last_user else scratch
-                        reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                        if 'Show the full-resolution PNG' in last_user:
+                            reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                        elif 'Show the reply JPEGs' in last_user:
+                            reply = (f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'
+                                     f'MEDIA:{folder}/fixture.JPEG')
+                        else:
+                            reply = (f'Other attachments.\n\nMEDIA:{folder}/notes.txt\n\n'
+                                     '[Ordinary link](https://example.invalid/example.jpg)\n\n'
+                                     '![Remote image](https://example.invalid/image.jpg)')
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'

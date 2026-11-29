@@ -4,6 +4,10 @@ import {join} from 'node:path';
 import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
 
 await run('reply-attachments', async ({context, page, screenshot}) => {
+  const remoteRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'example.invalid') remoteRequests.push(request.url());
+  });
   await createTopic(page, 'Reply attachments');
   const send = async (prompt, reply) => {
     await draft(page).fill(prompt);
@@ -23,36 +27,71 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
   })).status(), 404);
 
   const answer = await send('Show the full-resolution PNG', 'Full-resolution PNG.');
-  const image = answer.getByRole('img', {name: 'fixture.png'});
-  const decoded = () => image.evaluate(node => node.naturalWidth === 640 && node.naturalHeight === 240);
-  const caption = () => page.getByRole('article', {name: 'User'}).last().innerText();
-  assert.equal(await caption(), 'Show the full-resolution PNG');
-  assert.doesNotMatch(await answer.innerText(), /MEDIA:/);
-  await image.waitFor();
-  await eventually(decoded, 'Verified reply PNG did not decode inline at full resolution');
-  const url = new URL(await image.getAttribute('src'), origin);
-  const png = await context.request.get(url.href);
-  assert.equal(png.status(), 200);
-  assert.match(png.headers()['content-disposition'], /^attachment;/);
-  assert.deepEqual(await png.body(), await readFile(join(process.env.CHANNELS_TEST_ARTIFACTS, 'fixture.png')));
-  assert.equal((await context.browser().newContext().then(async anon => {
-    try { return (await anon.request.get(url.href)).status(); }
-    finally { await anon.close(); }
-  })), 401);
+  assert.equal(await page.getByRole('article', {name: 'User'}).last().innerText(), 'Show the full-resolution PNG');
+  const jpeg = await send('Show the reply JPEGs', 'Full-resolution JPEGs.');
+  const other = await send('Show the other attachments', 'Other attachments.');
+  const view = (reply, name) => reply.getByRole('img', {name, exact: true});
+  const decoded = image => image.evaluate(node => node.naturalWidth === 640 && node.naturalHeight === 240);
+
+  for (const [reply, name, source, mime] of [
+    [answer, 'fixture.png', 'fixture.png', 'image/png'],
+    [jpeg, 'fixture.jpg', 'fixture.jpg', 'image/jpeg'],
+    [jpeg, 'fixture.JPEG', 'fixture.jpg', 'image/jpeg'],
+  ]) {
+    assert.doesNotMatch(await reply.innerText(), /MEDIA:|\/cache\/generated\//);
+    const image = view(reply, name);
+    await image.scrollIntoViewIfNeeded();
+    await eventually(() => decoded(image), `Verified ${name} did not decode inline at full resolution`);
+    const url = new URL(await image.getAttribute('src'), origin);
+    assert.match(url.pathname, /^\/media\/outputs\/[a-f0-9]{64}\//);
+    const response = await context.request.get(url.href);
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()['content-type'], mime);
+    assert.match(response.headers()['content-disposition'], /^attachment;/);
+    const downloadLink = reply.getByRole('link', {name: `Download ${name}`, exact: true});
+    const [download] = await Promise.all([page.waitForEvent('download'), downloadLink.click()]);
+    assert.equal(download.suggestedFilename(), name);
+    assert.deepEqual(await readFile(await download.path()),
+      await readFile(join(process.env.CHANNELS_TEST_ARTIFACTS, source)));
+  }
+
+  assert.equal(await other.locator('img,iframe').count(), 0);
+  const notes = other.getByRole('link', {name: 'notes.txt', exact: true});
+  const [download] = await Promise.all([page.waitForEvent('download'), notes.click()]);
+  assert.equal(download.suggestedFilename(), 'notes.txt');
+  assert.equal(await readFile(await download.path(), 'utf8'), 'Synthetic notes\n');
+  const link = other.getByRole('link', {name: 'Ordinary link', exact: true});
+  assert.equal(await link.getAttribute('href'), 'https://example.invalid/example.jpg');
+  assert.equal(await link.getAttribute('download'), null);
+  assert.deepEqual(remoteRequests, []);
+
+  const url = new URL(await view(jpeg, 'fixture.jpg').getAttribute('src'), origin);
+  const anon = await context.browser().newContext();
+  try {
+    assert.equal((await anon.request.get(url.href)).status(), 401);
+  } finally {
+    await anon.close();
+  }
 
   await page.reload();
-  await image.waitFor();
-  await eventually(decoded, 'Verified PNG did not reappear after reloading persisted history');
-  await screenshot('verified-png');
+  for (const [reply, name] of [[answer, 'fixture.png'], [jpeg, 'fixture.jpg'], [jpeg, 'fixture.JPEG']]) {
+    const image = view(reply, name);
+    await image.scrollIntoViewIfNeeded();
+    await eventually(() => decoded(image), `${name} did not reappear after reloading persisted history`);
+  }
+  const image = view(jpeg, 'fixture.jpg');
+  await image.scrollIntoViewIfNeeded();
+  await screenshot('verified-jpeg');
   await image.click();
   const dialog = page.getByRole('dialog', {name: 'Image preview'});
-  await dialog.getByRole('img', {name: 'fixture.png'}).waitFor();
+  await dialog.getByRole('img', {name: 'fixture.jpg'}).waitFor();
   await button(dialog, 'Back').click();
 
   const files = button(page, 'Files');
   if (!(await files.isVisible())) await button(page, 'Topic actions').click();
   await files.click();
-  await button(page, 'Jump to message').click();
-  await eventually(() => answer.evaluate(node => node === document.activeElement), 'Files did not jump to the producing reply');
-  return {inline: '640 × 240, byte-for-byte', signedOut: 401, reload: true, preview: true, filesJump: true};
+  await button(page.locator('.attachment-item').filter({hasText: 'fixture.jpg'}), 'Jump to message').click();
+  await eventually(() => jpeg.evaluate(node => node === document.activeElement), 'Files did not jump to the producing reply');
+  return {inline: 'PNG and both JPEG extensions, 640 × 240', downloads: 'original names and bytes',
+    signedOut: 401, reload: true, preview: true, filesJump: true, otherLinksUnchanged: true};
 });

@@ -42,8 +42,8 @@ function fileURL(raw) {
       !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
-function fileLink(file, url) {
-  const link = node('a', 'attachment-link', file.name || 'Download attachment');
+function fileLink(file, url, label = file.name || 'Download attachment') {
+  const link = node('a', 'attachment-link', label);
   link.href = url;
   link.download = '';
   return link;
@@ -214,6 +214,7 @@ function messageRow(message, id) {
       img.addEventListener('error', () => thumb.replaceWith(node('p', 'file-note', 'Image unavailable.')), {once: true});
       thumb.append(img);
       article.append(thumb);
+      if (message.role === 'assistant') article.append(fileLink(file, url, `Download ${img.alt}`));
     } else if (file.type.startsWith('video/')) {
       article.append(video(file, url));
     } else {
