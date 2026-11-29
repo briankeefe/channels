@@ -529,6 +529,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
   const previousNewest = newestRow;
   const arrivals = animate ? [] : null;
+  let steerArrived = false;
   if (bottomPosition !== undefined) {
     if (!live && !sent) stopBottom();
     else if (movedUp()) stopBottom(true);
@@ -543,6 +544,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
+    if (!old && message.steerPreview) steerArrived = true;
     if (pending && message.role === 'user' && message.submissionId === pending.submissionId) pending = undefined;
     const echo = pendingRow && message.role === 'user' && message.submissionId === pendingRow.message.submissionId;
     if (typeof message.id === 'number') newestRow = Math.max(newestRow, message.id);
@@ -585,7 +587,10 @@ export function renderMessages(messages, live, pending, sent = false) {
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
     const children = [...rows.values()].map(row => row.element);
-    if (pendingRow) children.splice(messages.at(-1)?.live ? children.length - 1 : children.length, 0, pendingRow.element);
+    if (pendingRow) {
+      const tail = messages.findIndex(message => message.steerPreview || message.live);
+      children.splice(tail === -1 ? children.length : tail, 0, pendingRow.element);
+    }
     placeChildren(thread, children);
     if (anchor) {
       const shift = anchor.getBoundingClientRect().top - before;
@@ -595,7 +600,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   }
   loaded = true;
   restorePosition();
-  if (sent || (follow && changed && thread.lastElementChild !== previousTail)) followBottom();
+  if (sent || (follow && changed && (steerArrived || thread.lastElementChild !== previousTail))) followBottom();
   if (motion && sent && pendingRow) animateArrival(pendingRow.element, true);
   if (arrivals) for (const element of arrivals) animateArrival(element);
 }
