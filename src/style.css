@@ -69,7 +69,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .screen[data-split] #workspace{grid-area:2/2;--measure:calc(100% - 32px);border-inline-start:1px solid var(--divider)}
 .screen[data-split] .work{display:flex;overflow:hidden;padding:14px 0 6px}
 .screen[data-split] .work-inner{display:flex;flex-direction:column;min-height:0}
-.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block:8px}
+.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block-end:8px}
 .screen[data-split] #work-content button:focus-visible{outline-offset:-2px}
 #feed:focus-visible{outline:none}
 .conversation:has(>#feed:focus-visible){position:relative}
