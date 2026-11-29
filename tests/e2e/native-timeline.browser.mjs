@@ -549,6 +549,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await window.manualScrollEnded;
   });
   const pausedPosition = await scrollTop();
+  await feed.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await aligned(user.last());
+  await feed.evaluate((el, position) => {
+    el.scrollTop = position;
+  }, pausedPosition);
   await releaseImage('fixture.jpg');
   assert.equal(
     await scrollTop(),
