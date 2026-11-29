@@ -149,7 +149,12 @@ image.save(sys.argv[2], quality=92)
                                  f'MEDIA:{scratch}/fixture.png')
                     else:
                         folder = managed if f'MEDIA:{managed}/' in last_user and '::preview' in last_user else scratch
-                        if 'Show the full-resolution PNG' in last_user:
+                        if 'Show me the product photo' in last_user:
+                            if 'download the source image' in last_user and 'does not load Markdown images' in last_user:
+                                reply = f'Product photo.\n\nMEDIA:{folder}/fixture.JPEG'
+                            else:
+                                reply = 'Product photo.\n\n![Product photo](https://example.invalid/product.jpg)'
+                        elif 'Show the full-resolution PNG' in last_user:
                             reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
                         elif 'Show the reply JPEGs' in last_user:
                             reply = (f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'

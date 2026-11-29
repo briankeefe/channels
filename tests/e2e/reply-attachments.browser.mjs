@@ -29,6 +29,8 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
   const answer = await send('Show the full-resolution PNG', 'Full-resolution PNG.');
   assert.equal(await page.getByRole('article', {name: 'User'}).last().innerText(), 'Show the full-resolution PNG');
   const jpeg = await send('Show the reply JPEGs', 'Full-resolution JPEGs.');
+  const product = await send('Show me the product photo', 'Product photo.');
+  assert.equal(await page.getByRole('article', {name: 'User'}).last().innerText(), 'Show me the product photo');
   const other = await send('Show the other attachments', 'Other attachments.');
   const view = (reply, name) => reply.getByRole('img', {name, exact: true});
   const decoded = image => image.evaluate(node => node.naturalWidth === 640 && node.naturalHeight === 240);
@@ -37,6 +39,7 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
     [answer, 'fixture.png', 'fixture.png', 'image/png'],
     [jpeg, 'fixture.jpg', 'fixture.jpg', 'image/jpeg'],
     [jpeg, 'fixture.JPEG', 'fixture.jpg', 'image/jpeg'],
+    [product, 'fixture.JPEG', 'fixture.jpg', 'image/jpeg'],
   ]) {
     assert.doesNotMatch(await reply.innerText(), /MEDIA:|\/cache\/generated\//);
     const image = view(reply, name);

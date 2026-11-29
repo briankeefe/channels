@@ -54,7 +54,7 @@ To set a topic emoji, focus its emoji field in Topic settings. On macOS, press C
 
 A message can carry up to three attachments. PNG, JPEG, GIF, and WebP use the vision path (5 MiB per file); other files use Hermes file attachments (16 MiB per file). Hermes tools can access uploaded video, but Wings doesn't send its frames to the model.
 
-To attach an image from Hermes, ask it to copy the file directly into `$HERMES_HOME/cache/generated/files` and put `MEDIA:/absolute/path/to/cache/generated/files/name.jpg` on its own line in the final reply. Wings shows verified PNG, JPEG, GIF, and WebP attachments inline and in Files, with an explicit download of the unchanged original in the reply. A scratch path or a mention of the file doesn't attach it. Wings displays the Hermes Desktop directive `::preview{file="…"}` as text.
+When you ask to see an image, Wings tells Hermes on text turns to download it if remote and attach the actual file, not use a Markdown image link. Wings shows verified PNG, JPEG, GIF, and WebP attachments inline and in Files, with an explicit download of the unchanged original in the reply. A scratch path or a mention of the file doesn't attach it. Wings displays the Hermes Desktop directive `::preview{file="…"}` as text.
 
 ## What crosses the proxy
 
