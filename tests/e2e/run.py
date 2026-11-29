@@ -125,6 +125,9 @@ image.save(sys.argv[2], quality=92)
                     if not release.wait(25):
                         self.send_error(504, 'Browser did not release the timeline reply')
                         return
+                    if suite == 'active-steering':
+                        late_started.clear()
+                        release.clear()
                 if suite == 'reply-to-message' and 'Show the vocabulary card' in last_user:
                     reply = ('Laconic means using very few words.\n\n'
                              f'::preview{{file="{profile}/cache/scratch/card.html"}}\n'
