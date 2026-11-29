@@ -788,6 +788,7 @@ export class HermesClient {
     const messages = [];
     const traces = new Map();
     let tools = new Map(),
+      recoveryRows,
       turn,
       internalTurn = false,
       answer;
@@ -846,7 +847,26 @@ export class HermesClient {
             flushTools();
             turn = row.row_id;
           }
-          if (internal) {
+          // The display RPC also infers auto_continue from a legacy text prefix.
+          // Only the raw kind on the same persisted row proves it was synthetic.
+          if (role === 'user' && row.display_kind === 'auto_continue') {
+            if (!recoveryRows) {
+              const snapshot = await this.#call(link, 'session.resume', {
+                session_id
+              });
+              if (snapshot.session_id !== session_id)
+                throw new Error('Hermes did not resume the requested binding.');
+              recoveryRows = new Set();
+              for (const raw of snapshot.messages)
+                if (
+                  raw.role === 'user' &&
+                  raw.display_kind === 'auto_continue' &&
+                  rowId(raw.row_id)
+                )
+                  recoveryRows.add(raw.row_id);
+            }
+          }
+          if (internal || recoveryRows?.has(row.row_id)) {
             // Keep the row anchor for receipts on substantive replies.
             rows.set(row.row_id, {row});
             continue;

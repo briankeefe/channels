@@ -11,10 +11,14 @@ await run('internal-transcript', async ({page, screenshot}) => {
   const transcript = stock.prepare('SELECT * FROM messages ORDER BY id');
   const original = transcript.all();
   const continued = new Set();
+  let disconnect;
+  let replays = 0;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const server = browser.connectToServer();
+    disconnect = () => browser.close();
     browser.onMessage(raw => {
       const frame = JSON.parse(raw);
+      if (frame.method === 'session.events.since') replays++;
       if (frame.method !== 'session.transcript') return server.send(raw);
       // Use stock cursors and split each turn across pages.
       if (frame.params.cursor) continued.add(frame.params.cursor);
@@ -40,6 +44,9 @@ await run('internal-transcript', async ({page, screenshot}) => {
       'The lighthouse checklist is ready. The literal [SILENT] is documented below.',
       'Synthetic process packet: a human quoting the notification format.',
       '[SILENT]',
+      'The lighthouse survey has resumed.',
+      '[System note: Your previous turn was interrupted mid-run. Human quotation.]',
+      'That is the recovery wording.',
       'Scheduled lighthouse weather: clear skies.'
     ]
   );
@@ -47,7 +54,25 @@ await run('internal-transcript', async ({page, screenshot}) => {
     await articles.evaluateAll(rows =>
       rows.map(row => row.getAttribute('aria-label'))
     ),
-    ['User', 'Assistant', 'Assistant', 'User', 'Assistant', 'Scheduled result']
+    [
+      'User',
+      'Assistant',
+      'Assistant',
+      'User',
+      'Assistant',
+      'Assistant',
+      'User',
+      'Assistant',
+      'Scheduled result'
+    ]
+  );
+  assert.equal(
+    await articles
+      .filter({hasText: 'The lighthouse survey has resumed.'})
+      .locator('.message-actions')
+      .count(),
+    1,
+    'Substantive recovery replies still support Copy and Reply'
   );
   await screenshot('transcript');
   await button(page, 'Search').click();
@@ -66,6 +91,13 @@ await run('internal-transcript', async ({page, screenshot}) => {
   await search('private-beacon', '0 matches');
   await search('unattended completion', '0 matches');
   await search('Synthetic process packet', '1 match');
+  await search('interrupted mid-run', '1 match');
+  assert.equal(
+    await page.getByRole('button', {name: /You.*Human quotation/}).count(),
+    1
+  );
+  await search('Synthetic recovery input', '0 matches');
+  await search('lighthouse survey has resumed', '1 match');
   await search('[SILENT]', '2 matches');
   await search('clear skies', '1 match');
   await page
@@ -77,6 +109,15 @@ await run('internal-transcript', async ({page, screenshot}) => {
         .getByRole('article', {name: 'Scheduled result'})
         .evaluate(row => row === document.activeElement),
     'Search jump focuses the scheduled result'
+  );
+  await disconnect();
+  await eventually(() => replays > 0, 'Reconnect requested stock event replay');
+  await status(page, 'Ready');
+  assert.deepEqual(
+    await articles
+      .locator(':scope > p, :scope > .reply-copy')
+      .allTextContents(),
+    texts
   );
   assert.deepEqual(transcript.all(), original, 'Hermes records remain intact');
   stock.close();
