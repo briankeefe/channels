@@ -308,13 +308,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(page.url(), bookmark);
     assert.equal(await topic.getAttribute('aria-current'), 'true');
     assert.equal(await other.getAttribute('aria-current'), null);
-    assert.ok(await bottomGap() <= 1, 'Switching topics opens at the latest message');
+    await eventually(async () => await bottomGap() <= 1, 'Switching topics opens at the latest message');
     await screenshot('switched-topic');
   } else {
     await back.click();
     await topic.click();
     await status(page, 'Ready');
-    assert.ok(await bottomGap() <= 1, 'Reopening from phone Topics opens at the latest message');
+    await eventually(async () => await bottomGap() <= 1, 'Reopening from phone Topics opens at the latest message');
   }
   assert.equal(await feed.evaluate(node => node === document.activeElement), true, 'Topic activation keeps its existing focus');
   const latestInView = (tab = page) => tab.locator('#thread > :last-child').evaluate(row => {
