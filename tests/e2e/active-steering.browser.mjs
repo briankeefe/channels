@@ -152,9 +152,18 @@ await run('active-steering', async ({context, page, screenshot}) => {
   await screenshot('steer-in-current-reply');
   const activity = page.locator('details.tool-trace');
   assert.equal(await activity.getAttribute('open'), null, 'Settled tool activity starts collapsed');
-  await activity.getByText('Tool activity', {exact: true}).click();
-  assert.equal(await activity.getByText('5 calls', {exact: true}).isVisible(), true);
-  assert.equal(await activity.getByText('1 failed', {exact: true}).isVisible(), true);
+  const summary = activity.locator('summary');
+  const checkSummary = async () => {
+    assert.equal(await summary.getByText('5 calls', {exact: true}).isVisible(), true,
+      'The total includes the failed command');
+    assert.doesNotMatch(await summary.innerText(), /\bfailed\b/i);
+    const accessibleSummary = await summary.ariaSnapshot();
+    assert.match(accessibleSummary, /Tool activity.*5 calls/);
+    assert.doesNotMatch(accessibleSummary, /\bfailed\b/i);
+  };
+  await checkSummary();
+  await summary.click();
+  await checkSummary();
   assert.deepEqual((await activity.getByRole('listitem').allTextContents()).map(text => text.trim()),
     ['Run command ×3', 'Read file', 'Run command']);
   await screenshot('grouped-tool-activity');

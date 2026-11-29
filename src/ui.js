@@ -8,6 +8,7 @@ const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('
 const replyDraft = $('#reply-draft'), replyExcerpt = $('#reply-excerpt'), removeReply = $('#remove-reply');
 const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
 const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
+const topicsPane = $('#topics'), feed = $('#feed'), workspace = $('#workspace');
 const topicsToggle = $('#topics-toggle');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
 const skeletonRow = topicsSkeleton.firstElementChild;
@@ -378,17 +379,31 @@ function setTopicSwitch(active) {
   topicRows.toggleAttribute('data-keyboard-switch', active);
   renderTopicsSidebar();
 }
+function isUnmodifiedKey(event) {
+  return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 &&
+    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+}
 function isPlainEscape(event) {
-  return event.key === 'Escape' && !event.repeat && !event.defaultPrevented && !event.isComposing &&
-    event.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  return event.key === 'Escape' && !event.repeat && isUnmodifiedKey(event);
 }
 app.addEventListener('focusin', event => {
   if (!topicRows.contains(event.target)) setTopicSwitch(false);
 });
 
+function pageTopicRow(row, nextSibling) {
+  const start = row.getBoundingClientRect().top;
+  const height = topicsPane.clientHeight;
+  // Use actual row positions: topic names and badges can make rows taller.
+  let destination = row[nextSibling];
+  while (destination?.[nextSibling] &&
+      Math.abs(destination[nextSibling].getBoundingClientRect().top - start) <= height) {
+    destination = destination[nextSibling];
+  }
+  return destination;
+}
+
 topicRows.addEventListener('keydown', event => {
-  if (compact.matches || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
-      event.metaKey || event.shiftKey || !event.target.matches('button[data-topic-id]')) return;
+  if (compact.matches || !isUnmodifiedKey(event) || !event.target.matches('button[data-topic-id]')) return;
   if (switchingTopic && isPlainEscape(event)) {
     event.preventDefault();
     setTopicSwitch(false);
@@ -402,6 +417,11 @@ topicRows.addEventListener('keydown', event => {
     case 'ArrowDown': destination = row.nextElementSibling; break;
     case 'Home': destination = topicRows.firstElementChild; break;
     case 'End': destination = topicRows.lastElementChild; break;
+    case 'PageUp':
+    case 'PageDown':
+      if (app.inert || document.querySelector(':popover-open, dialog[open]')) return;
+      destination = pageTopicRow(row, event.key === 'PageUp' ? 'previousElementSibling' : 'nextElementSibling');
+      break;
     default: return;
   }
   event.preventDefault();
@@ -1371,7 +1391,8 @@ async function chatAction(action) {
       if (account === actor) {
         if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
         if (!admitted && current?.id === id) renderMessages(current.snapshot.messages, false);
-        if (!admitted && reply) notices.set(key, 'Hermes didn’t accept the reply. Your draft is intact.');
+        if (!admitted) notices.set(key, reply ?
+          'Hermes didn’t accept the reply. Your draft is intact.' : 'Hermes didn’t accept the message. Your draft is intact.');
         else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
@@ -1417,6 +1438,10 @@ async function chatAction(action) {
   }
 }
 $('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
+// Tapping Send while typing must not take focus from the draft.
+send.addEventListener('mousedown', event => {
+  if (send.dataset.action === 'send' && document.activeElement === draft) event.preventDefault();
+});
 $('#thread').addEventListener('message-reply', event => {
   if (!current?.snapshot || draft.readOnly) return;
   const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
@@ -1487,6 +1512,18 @@ draft.oninput = () => {
   }
   controls();
 };
+// Focused transcript content already pages natively. Handle only the unfocused Chat route.
+window.addEventListener('keydown', event => {
+  const {key} = event;
+  if ((key !== 'PageUp' && key !== 'PageDown') || !current || compact.matches || app.inert ||
+      event.target !== document.body || !workspace.hidden || !isUnmodifiedKey(event) ||
+      document.querySelector(':popover-open, dialog[open]')) return;
+  const height = feed.clientHeight;
+  if (!height || feed.scrollHeight <= height) return;
+  event.preventDefault();
+  feed.scrollTop += key === 'PageUp' ? -height : height;
+});
+
 // Let local controls and document-level dismissal handlers process Escape first.
 window.addEventListener('keydown', event => {
   if (!current || compact.matches || app.inert || !isPlainEscape(event) ||
