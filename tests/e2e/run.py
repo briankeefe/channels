@@ -47,16 +47,21 @@ import sys
 
 image = Image.new('RGB', (640, 240))
 draw = ImageDraw.Draw(image)
-colors = ('#242b55', '#556bd5', '#93b3ff', '#f3cc98')
-for row in range(4):
-    for col in range(4):
-        draw.rectangle((160 * col, 60 * row, 160 * col + 159, 60 * row + 59), colors[(row + col) % 4])
-image.save(sys.argv[1])
-image.save(sys.argv[2], quality=92)
+for path, colors in zip(sys.argv[1:], (
+    ('#242b55', '#556bd5', '#93b3ff', '#f3cc98'),
+    ('#713f52', '#bb6f73', '#f3aa83', '#ffdba8'),
+)):
+    for row in range(4):
+        for col in range(4):
+            draw.rectangle((160 * col, 60 * row, 160 * col + 159, 60 * row + 59), colors[(row + col) % 4])
+    image.save(path, quality=92)
 ''', artifacts / 'fixture.png', artifacts / 'fixture.jpg'], check=True)
             for name in ('fixture.png', 'fixture.jpg', 'fixture.JPEG'):
                 source = artifacts / ('fixture.png' if name == 'fixture.png' else 'fixture.jpg')
                 shutil.copyfile(source, generated / 'files' / name)
+            if suite == 'reply-attachments':
+                for name, source in (('indigo.png', 'fixture.png'), ('peach.jpg', 'fixture.jpg')):
+                    shutil.copyfile(artifacts / source, generated / 'files' / name)
             shutil.copyfile(artifacts / 'fixture.png', profile / 'cache/scratch/fixture.png')
             (generated / 'files/notes.txt').write_text('Synthetic notes\n')
             (profile / 'cache/scratch/example-preview.html').write_text('<p>Synthetic preview</p>')
@@ -114,8 +119,9 @@ image.save(sys.argv[2], quality=92)
                         self.wfile.write(f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode())
                     return
                 last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
-                tool_turn = ('Steering tool turn' in last_user and
-                             not any(m.get('role') == 'tool' for m in request['messages']))
+                tool_turn = (('Steering tool turn' in last_user or
+                              (suite == 'reply-attachments' and 'Show the color variants' in last_user))
+                             and not any(m.get('role') == 'tool' for m in request['messages']))
                 if tool_turn and not release_tool.wait(25):
                     self.send_error(504, 'Browser did not release the steering tool')
                     return
@@ -171,6 +177,13 @@ image.save(sys.argv[2], quality=92)
                         elif 'Show the reply JPEGs' in last_user:
                             reply = (f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'
                                      f'MEDIA:{folder}/fixture.JPEG')
+                        elif 'Show the color variants' in last_user or 'Include both colors' in last_user:
+                            if folder != managed and not any(
+                                    f'MEDIA:{managed}/' in str(m.get('content')) for m in request['messages']):
+                                reply = 'Wings delivery guidance missing.'
+                            else:
+                                reply = (f'Color variants: Indigo and Peach.\n\nMEDIA:{managed}/indigo.png\n'
+                                         f'MEDIA:{managed}/peach.jpg')
                         else:
                             reply = (f'Other attachments.\n\nMEDIA:{folder}/notes.txt\n\n'
                                      '[Ordinary link](https://example.invalid/example.jpg)\n\n'
@@ -186,6 +199,8 @@ image.save(sys.argv[2], quality=92)
                         ('read_file', {'path': str(index)}),
                         ('terminal', {'command': 'printf steering-last'}),
                     ]
+                    if suite == 'reply-attachments':
+                        calls = calls[:1]
                     message = {'role': 'assistant', 'content': None, 'tool_calls': [
                         {'id': f'call_steering_fixture_{i}', 'type': 'function',
                          'function': {'name': name, 'arguments': json.dumps(arguments)}}
