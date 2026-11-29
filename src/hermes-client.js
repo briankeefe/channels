@@ -537,6 +537,7 @@ export class HermesClient {
         if (role === 'assistant') message.event = `reply:${row.row_id}`;
         if (role === 'user') {
           message.submissionId = row.display_metadata?.submission_id;
+          if (row.display_kind === 'steer') message.steer = true;
           if (Array.isArray(row.channel_images)) message.files = row.channel_images;
           if (Array.isArray(row.channel_file_names)) message.fileNames = row.channel_file_names;
         }

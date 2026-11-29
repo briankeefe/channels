@@ -98,6 +98,7 @@ const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
 const pendingMessages = new Map();
+const acknowledgedSteers = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
@@ -560,8 +561,8 @@ async function readCurrent(owner) {
         // A notification landing needs a settled snapshot before painting its target.
         if (target.scheduled === undefined || target.fresh) {
           // A new connection or a replay-gap remount catches up history without motion.
-          renderMessages(snapshot.messages, target.scheduled === undefined && target.liveHistory &&
-            (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription), pendingMessages.get(target.id));
+          renderTopicMessages(target, target.scheduled === undefined && target.liveHistory &&
+            (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription));
           target.liveHistory = true;
           if (target.scheduled !== undefined) {
             revealScheduled(snapshot.messages, target.scheduled);
@@ -588,6 +589,41 @@ async function readCurrent(owner) {
     owner.reading = false;
   }
 }
+function renderTopicMessages(target, live) {
+  const {snapshot, id} = target;
+  let messages = snapshot.messages;
+  const group = acknowledgedSteers.get(id);
+  if (group?.fence === snapshot.fence && group.generation === snapshot.runningGeneration) {
+    // Stock can join several steers with newlines. Its persisted row has no request ID.
+    // Match in order, once per occurrence, against newer rows in this binding only.
+    let remaining = group.entries;
+    let assistant = 0;
+    for (let i = messages.findLastIndex(row => row.role === 'separator') + 1; i < messages.length; i++) {
+      const row = messages[i];
+      if (row.role === 'assistant') assistant = Math.max(assistant, row.id);
+      if (row.role !== 'user' || row.submissionId || row.files.length || row.fileNames?.length) continue;
+      const body = `\n${row.text}\n`;
+      let next = 0;
+      remaining = remaining.filter(entry => {
+        if (row.id <= entry.after || (!row.steer && assistant <= entry.after)) return true;
+        const part = `\n${entry.text}\n`;
+        const start = body.indexOf(part, next);
+        if (start === -1) return true;
+        next = start + part.length - 1;
+        return false;
+      });
+      if (!remaining.length) break;
+    }
+    if (remaining.length) {
+      const end = messages.length - Number(messages.at(-1)?.live === true);
+      messages = [...messages.slice(0, end), ...remaining, ...messages.slice(end)];
+    }
+  } else if (group && target.fresh) {
+    acknowledgedSteers.delete(id);
+  }
+  renderMessages(messages, live, pendingMessages.get(id));
+}
+
 function reconcileDelivery(owner, target) {
   const {id, snapshot} = target;
   const delivery = marker(id);
@@ -647,6 +683,7 @@ function clearAccount() {
   client = null;
   deliveryMarkers.clear();
   pendingMessages.clear();
+  acknowledgedSteers.clear();
   current = null;
   account = null;
   registryKnown = false;
@@ -1244,10 +1281,21 @@ async function chatAction(action) {
         else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
-      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, composition.value.trim());
+      const text = composition.value.trim();
+      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, text);
       if (account === actor) {
         if (!accepted) notices.set(key, 'Hermes didn’t accept the steering request. Your draft is intact.');
-        else if (drafts.get(id) === composition) clearDraft(id);
+        else {
+          let group = acknowledgedSteers.get(id);
+          if (group?.fence !== snapshot.fence || group.generation !== snapshot.runningGeneration) {
+            group = {fence: snapshot.fence, generation: snapshot.runningGeneration, entries: []};
+            acknowledgedSteers.set(id, group);
+          }
+          const after = snapshot.messages.reduce((max, row) => Number.isSafeInteger(row.id) ? Math.max(max, row.id) : max, 0);
+          group.entries.push({id: `steer:${requestId()}`, role: 'user', text, files: [], steerPreview: true, after});
+          if (current?.id === id && current.snapshot) renderTopicMessages(current, true);
+          if (drafts.get(id) === composition) clearDraft(id);
+        }
       }
     } else {
       await owner.client.stop(id, snapshot.fence);
