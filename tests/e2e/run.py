@@ -15,7 +15,8 @@ from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import time
 
-ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
 SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
           'model-families', 'settings-toasts', 'keyboard')
@@ -37,22 +38,28 @@ def run_check(hermes, python, suite, device, artifacts):
         profile = home / 'profile'
         generated = profile / 'cache/generated'
         generated.mkdir(parents=True)
-        if suite == 'reply-attachments':
-            import struct
-            import zlib
+        if suite in ('native-timeline', 'reply-attachments'):
+            (generated / 'files').mkdir()
+            (profile / 'cache/scratch').mkdir()
+            subprocess.run([python, '-B', '-c', '''
+from PIL import Image, ImageDraw
+import sys
 
-            def chunk(kind, data):
-                return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-
-            bands = [bytes.fromhex(color) * 160 for color in ('242b55', '556bd5', '93b3ff', 'f3cc98')]
-            png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 640, 240, 8, 2, 0, 0, 0)) +
-                   chunk(b'IDAT', zlib.compress(b''.join(b'\0' + b''.join(bands[i:] + bands[:i])
-                                                       for i in range(4) for _ in range(60)))) + chunk(b'IEND', b''))
-            for folder in (generated / 'files', profile / 'cache/scratch'):
-                folder.mkdir(parents=True)
-                (folder / 'fixture.png').write_bytes(png)
+image = Image.new('RGB', (640, 240))
+draw = ImageDraw.Draw(image)
+colors = ('#242b55', '#556bd5', '#93b3ff', '#f3cc98')
+for row in range(4):
+    for col in range(4):
+        draw.rectangle((160 * col, 60 * row, 160 * col + 159, 60 * row + 59), colors[(row + col) % 4])
+image.save(sys.argv[1])
+image.save(sys.argv[2], quality=92)
+''', artifacts / 'fixture.png', artifacts / 'fixture.jpg'], check=True)
+            for name in ('fixture.png', 'fixture.jpg', 'fixture.JPEG'):
+                source = artifacts / ('fixture.png' if name == 'fixture.png' else 'fixture.jpg')
+                shutil.copyfile(source, generated / 'files' / name)
+            shutil.copyfile(artifacts / 'fixture.png', profile / 'cache/scratch/fixture.png')
+            (generated / 'files/notes.txt').write_text('Synthetic notes\n')
             (profile / 'cache/scratch/example-preview.html').write_text('<p>Synthetic preview</p>')
-            (artifacts / 'fixture.png').write_bytes(png)
         proxy_port, stock_port = ports()
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
@@ -137,6 +144,12 @@ def run_check(hermes, python, suite, device, artifacts):
                     reply = 'The original reply finished.'
                 elif 'Late steering guidance' in last_user:
                     reply = 'Stock Hermes ran a follow-up.'
+                elif suite == 'native-timeline' and 'Timeline second turn' in last_user:
+                    if not release_reply.wait(25):
+                        self.send_error(504, 'Browser did not release the second timeline reply')
+                        return
+                    reply += (f'\n\nMEDIA:{generated}/files/fixture.png'
+                              f'\nMEDIA:{generated}/files/fixture.jpg')
                 elif suite == 'reply-attachments':
                     scratch = profile / 'cache/scratch'
                     managed = generated / 'files'
@@ -145,7 +158,15 @@ def run_check(hermes, python, suite, device, artifacts):
                                  f'MEDIA:{scratch}/fixture.png')
                     else:
                         folder = managed if f'MEDIA:{managed}/' in last_user and '::preview' in last_user else scratch
-                        reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                        if 'Show the full-resolution PNG' in last_user:
+                            reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                        elif 'Show the reply JPEGs' in last_user:
+                            reply = (f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'
+                                     f'MEDIA:{folder}/fixture.JPEG')
+                        else:
+                            reply = (f'Other attachments.\n\nMEDIA:{folder}/notes.txt\n\n'
+                                     '[Ordinary link](https://example.invalid/example.jpg)\n\n'
+                                     '![Remote image](https://example.invalid/image.jpg)')
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'
@@ -233,7 +254,7 @@ def run_check(hermes, python, suite, device, artifacts):
             return process
 
         stock = start('stock', [python, '-B', '-m', 'hermes_cli.main', 'gateway', 'run', '--no-supervise'], hermes)
-        proxy = start('proxy', [python, '-B', 'proxy.py', '--port', str(proxy_port), '--upstream-port',
+        proxy = start('proxy', [python, '-IB', str(ROOT / 'src/proxy.py'), '--port', str(proxy_port), '--upstream-port',
                                  str(stock_port), '--public-origin', origin, '--profile-home', str(profile),
                                  '--topic-state', str(home / 'topics.sqlite'), '--matrix-index', str(index)], ROOT)
         try:
@@ -257,7 +278,7 @@ def run_check(hermes, python, suite, device, artifacts):
                                      "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
-            subprocess.run(['node', f'e2e/{suite}.browser.mjs', device], cwd=ROOT,
+            subprocess.run(['node', str(HERE / f'{suite}.browser.mjs'), device], cwd=ROOT,
                            env=browser_env, timeout=150, check=True)
         except BaseException:
             for log in logs:

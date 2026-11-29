@@ -267,6 +267,11 @@ def image_matches(mime, data):
     return mime == 'image/webp' and data.startswith(b'RIFF') and data[8:12] == b'WEBP'
 
 
+def output_image_type(name):
+    extension = Path(name).suffix.lower()
+    return IMAGE_TYPES.get('jpg' if extension == '.jpeg' else extension[1:])
+
+
 class ImageAttachments:
     """Stock owns bytes, staging and admission. The proxy only issues scoped references."""
     def __init__(self, profile, key):
@@ -363,8 +368,7 @@ class ImageAttachments:
             path = match[1].rstrip()
             if path.startswith(prefix) and valid_file_name(name := path[len(prefix):]):
                 encoded = quote(name, safe='')
-                mime = 'image/png' if name.lower().endswith('.png') else 'application/octet-stream'
-                files[name] = {'name': name, 'type': mime,
+                files[name] = {'name': name, 'type': output_image_type(name) or 'application/octet-stream',
                                'url': f'/media/outputs/{self.sign(f"output:{encoded}")}/{encoded}'}
                 if len(files) == 32:
                     break
@@ -1250,8 +1254,10 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                 outgoing.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
                                  'X-Content-Type-Options': 'nosniff'})
                 if output and stock.status in (200, 206):
-                    outgoing['Content-Type'] = 'application/octet-stream'
-                    outgoing['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(output[2], safe='')}"
+                    name = output[2]
+                    mime = output_image_type(name)
+                    outgoing['Content-Type'] = mime if mime == stock.content_type else 'application/octet-stream'
+                    outgoing['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(name, safe='')}"
                 response = web.StreamResponse(status=stock.status, headers=outgoing)
                 await response.prepare(req)
                 async for chunk in stock.content.iter_chunked(64 << 10):

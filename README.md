@@ -1,6 +1,10 @@
 # Wings
 
-Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent). Give conversations names, pin the ones you use often, and bookmark their URLs. Start fresh opens a new Hermes session under the same URL. Earlier messages stay visible as long as Hermes retains them.
+Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent).
+
+- 🗂️ **One bookmark for a project that never ends.** Bookmark a Topic for your NAS build. When the chat gets long, start a fresh session at the same link. Earlier messages are still there as long as Hermes keeps them.
+- 🛠️ **Pick a model and tell Hermes how you work.** Each Topic can have its own model and instructions, like "Use Docker Compose for this server." Wings sends those instructions with each new message in that Topic.
+- 🏠 **Self-host it without patching Hermes.** Run Wings alongside stock Hermes on your home server. To reach it while you're away, [set up private access with Tailscale](#private-access-over-tailscale).
 
 Stock Hermes handles sign-in, runs the model, and stores transcripts and media. Wings serves the browser UI through a Python proxy and stores topic metadata and session bindings in SQLite. It uses one Hermes profile with no separate account or model key.
 
@@ -83,7 +87,7 @@ In a second terminal:
 ```sh
 WINGS_ROOT="$HOME/wings-workspace"
 cd "$WINGS_ROOT/wings"
-"$WINGS_ROOT/hermes-agent/.venv/bin/python" -IB proxy.py \
+"$WINGS_ROOT/hermes-agent/.venv/bin/python" -IB src/proxy.py \
   --port 8500 --upstream-port 8501 \
   --profile-home "$WINGS_ROOT/profile" \
   --topic-state "$WINGS_ROOT/state/links.sqlite" \
@@ -116,8 +120,9 @@ Restrict access through your tailnet policy. Don't use Funnel or forward either 
 ## Further reading
 
 - [Operations](docs/operations.md): backups, private deployment, Web Push, and proxy boundaries.
-- [Contributing](docs/contributing.md#rendered-ui-regression): rendered browser checks against disposable stock Hermes.
-- [UI decisions](UI-DECISIONS.md): the timeline and composer contract.
+- [Contributing](docs/contributing.md): repository layout and verification.
+- [Contributor and agent guidance](src/AGENTS.md): checkout, UI, and handoff rules.
+- [UI decisions](docs/UI-DECISIONS.md): the timeline and composer contract.
 
-Wings vendors `markdown-it@15.0.3` under the [MIT license](markdown-it-LICENSE.txt).
+Wings vendors `markdown-it@15.0.3` under the [MIT license](src/markdown-it-LICENSE.txt).
 
