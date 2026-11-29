@@ -123,6 +123,8 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
   assert.equal(await field.inputValue(), caption);
   assert.equal(await thumbs.count(), 1);
   assert.equal(await userMessages.count(), 0);
+  const feed = page.getByRole('region', {name: 'Message history'});
+  assert.equal(await feed.evaluate(el => el.scrollHeight - el.clientHeight), 0, 'A failed Send leaves no scroll room in an empty chat');
   await page.unroute(upload);
 
   const receipt = page.waitForResponse(response => /\/media\/uploads\//.test(response.url()));
@@ -133,6 +135,36 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
     'The persisted user message should display its image');
   assert.equal(await chips.count(), 0);
   assert.equal(await field.inputValue(), '');
+  await status(page, 'Ready');
+  await page.evaluate(blob => navigator.clipboard.write([new ClipboardItem({'image/png': blob})]), png);
+  await field.press(key);
+  await pasted.waitFor();
+  await field.press('Enter');
+  const imageOnly = userMessages.nth(1);
+  await eventually(() => imageOnly.locator('img').evaluate(img => img.naturalWidth > 0), 'The image-only send is decoded');
+  await status(page, 'Ready');
+  assert.equal(await imageOnly.textContent(), '', 'An image-only Send needs no text to anchor');
+  await eventually(() => imageOnly.evaluate(row =>
+    Math.abs(row.getBoundingClientRect().top - row.closest('#feed').getBoundingClientRect().top) <= 1),
+  'Attachment acknowledgement and decoding must keep the sent image at the top');
+
+  const peer = await context.newPage();
+  try {
+    await peer.goto(chat);
+    await status(peer, 'Ready');
+    await draft(peer).fill('Sent from another client');
+    await draft(peer).press('Enter');
+    const remote = userMessages.getByText('Sent from another client', {exact: true});
+    await remote.waitFor();
+    await eventually(() => feed.evaluate(el => {
+      const naturalHeight = Math.max(el.clientHeight, el.querySelector('#thread').offsetHeight);
+      return Math.abs(el.scrollHeight - naturalHeight) <= 1 &&
+        el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+    }),
+      'An external Send restores ordinary bottom following without inheriting the local spacer');
+  } finally {
+    await peer.close();
+  }
   return {clipboard: 'Trusted Chromium Ctrl+V for PNG and text', synthetic: 'mixed, focus and limits',
     remove: 'Centered 44 px targets for clipboard and picker images; keyboard and pointer removal restore focus',
     send: 'Rejected upload preserved draft; explicit retry delivered an image and caption to the local model'};

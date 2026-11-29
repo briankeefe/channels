@@ -34,6 +34,9 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const topic = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
   const rail = page.getByRole('navigation', {name: 'Topics'});
   const feed = page.getByRole('region', {name: 'Message history'});
+  const aligned = row => eventually(async () =>
+    Math.abs((await row.boundingBox()).y - (await feed.boundingBox()).y) <= 1,
+  'The explicitly sent message starts at the top of Chat');
   await topic.waitFor();
   const initialRail = await rail.boundingBox();
   const initialTopic = await topic.boundingBox();
@@ -153,6 +156,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(await pending.textContent(), first, 'No delivery label is painted in the bubble');
   await screenshot('outgoing-pending');
   await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
+  await aligned(pending);
   await dots.waitFor();
   assert.equal(await dots.locator('span').count(), 3);
   assert.equal(await page.locator('.tool-live').count(), 0, 'A tool-free reply keeps progress above the composer');
@@ -176,8 +180,9 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(await pending.count(), 0);
   assert.ok(await user.evaluate((row, previous) => row === previous, outgoing), 'The exact echo settles the existing bubble');
   assert.deepEqual(await arrivals(), ['user', 'assistant']);
-  assert.ok(await feed.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight <= 1),
-    'The latest messages stay in view at the bottom');
+  await aligned(user);
+  assert.ok(await feed.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight > 0),
+    'A tall send can be read by scrolling down without extra room');
   await screenshot('incoming-reply');
   await page.locator('#thread').evaluate(thread => {
     for (const animation of thread.getAnimations({subtree: true})) animation.finish();
@@ -237,18 +242,22 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(readingPosition, 80, 'The fixture has enough history to scroll back');
   await draft(page).fill('Timeline second turn');
   assert.equal(await scrollTop(), readingPosition, 'Editing the draft leaves the reader in history');
-  await draft(page).press('Enter');
+  if (desktop) await draft(page).press('Enter');
+  else await send.tap();
   await status(page, 'Receiving reply');
-  await eventually(async () => await bottomGap() <= 1, 'Send jumps to the bottom from older history');
+  const second = feed.locator('article[data-role=user]').filter({hasText: 'Timeline second turn'});
+  await aligned(second);
+  const originalSize = page.viewportSize();
+  await page.setViewportSize({...originalSize, height: originalSize.height - (desktop ? 100 : 250)});
+  await aligned(second);
+  await page.setViewportSize(originalSize);
+  await aligned(second);
   assert.equal(await draft(page).evaluate(el => el === document.activeElement), true, 'Send leaves focus in the draft');
-  await feed.evaluate(el => { el.scrollTop -= 16; });
-  const pausedPosition = await scrollTop();
-  assert.ok(await bottomGap() > 1 && await bottomGap() < 36, 'Scroll-up exercises the near-bottom range');
   assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {method: 'POST'})).status, 204);
   await eventually(async () => await assistant.count() === 2, 'new context received a separate assistant reply');
   await status(page, 'Ready');
+  await aligned(user.last());
   assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant']);
-  assert.equal(await scrollTop(), pausedPosition, 'A reply must not override deliberate upward scrolling, even near the bottom');
   const releaseImage = async name => {
     const release = await eventually(() => heldImages.get(name), `${name} was requested`);
     release();
@@ -256,16 +265,32 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded`);
   };
   await releaseImage('fixture.png');
-  assert.equal(await scrollTop(), pausedPosition, 'Delayed media must not pull a reader down');
-  await feed.evaluate(el => new Promise(resolve => {
-    el.scrollTop = el.scrollHeight;
-    // Let the browser deliver the user's scroll before unblocking the image.
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
-  const beforeImage = await scrollTop();
+  await aligned(user.last());
+  // Use a real gesture so the test exercises the browser's scroll ownership.
+  const {x, y, width, height} = await feed.boundingBox();
+  const anchoredPosition = await scrollTop();
+  await feed.evaluate(el => {
+    window.manualScrollEnded = new Promise(resolve => el.addEventListener('scrollend', resolve, {once: true}));
+  });
+  if (desktop) {
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.wheel(0, -70);
+  } else {
+    const cdp = await context.newCDPSession(page);
+    const start = {x: Math.round(x + width / 2), y: Math.round(y + height / 3)};
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [start]});
+    for (const dy of [30, 60, 90]) await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{x: start.x, y: start.y + dy}],
+    });
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    await cdp.detach();
+  }
+  await eventually(async () => await scrollTop() < anchoredPosition - 10,
+    'Earlier messages remain reachable by scrolling up');
+  await feed.evaluate(async () => { await window.manualScrollEnded; });
+  const pausedPosition = await scrollTop();
   await releaseImage('fixture.jpg');
-  await eventually(async () => await scrollTop() > beforeImage && await bottomGap() <= 1,
-    'Returning to the bottom follows subsequent media layout');
+  assert.equal(await scrollTop(), pausedPosition, 'Delayed media must not pull a reader down');
   holdImages = false;
   await feed.evaluate(el => { el.scrollTop = 80; });
   await page.emulateMedia({reducedMotion: 'reduce'});
@@ -273,7 +298,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await draft(page).press('Enter');
   await eventually(async () => await assistant.count() === 3, 'reduced motion preserves both messages');
   await status(page, 'Ready');
-  await eventually(async () => await bottomGap() <= 1, 'A second Send re-anchors even in reduced motion');
+  await aligned(user.last());
   const rows = await page.getByRole('region', {name: 'Message history'}).locator('article, [role="separator"]').allTextContents();
   assert.deepEqual(rows.map(row => row.trim().split('\n')[0]),
     [first.split('\n')[0], 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply',
