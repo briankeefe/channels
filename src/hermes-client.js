@@ -335,6 +335,11 @@ export class HermesClient {
     return this.#call(await this.#connected(), 'topic.fresh', {session_id: id, expected_target: fence});
   }
 
+  async deleteTopic(id, fence) {
+    await this.#call(await this.#connected(), 'topic.delete', {session_id: id, expected_target: fence});
+    for (const [sid, topic] of this.#topics) if (topic.root === id) this.#topics.delete(sid);
+  }
+
   #mount(link, id, root) {
     if (!LOCAL_SESSION.test(id)) throw new Error('Invalid execution binding.');
     let topic = this.#topics.get(id);

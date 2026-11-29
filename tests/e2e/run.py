@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste')
+SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete')
 
 
 def ports():
@@ -253,7 +253,7 @@ for path, colors in zip(sys.argv[1:], (
                              XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')
         model_config = {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
                         'base_url': model_origin + '/v1'}
-        if suite == 'clipboard-paste':
+        if suite in ('clipboard-paste', 'topic-delete'):
             model_config['supports_vision'] = True
         (profile / 'config.yaml').write_text(json.dumps({
             'gateway': {'multiplex_profiles': False},
@@ -311,6 +311,8 @@ for path, colors in zip(sys.argv[1:], (
                                      "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
+            if suite == 'topic-delete':
+                browser_env['CHANNELS_TEST_FIXTURE'] = directory
             subprocess.run(['node', str(HERE / f'{suite}.browser.mjs'), device], cwd=ROOT,
                            env=browser_env, timeout=150, check=True)
         except BaseException:
