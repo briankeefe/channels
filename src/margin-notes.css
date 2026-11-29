@@ -216,9 +216,10 @@
   /* Keep the title in its original column and clear of the 44px toggle at narrow desktop widths. */
   #app .chat-head>div{display:flex;align-items:center;min-width:0;gap:8px;padding-inline-start:52px}
   #app .chat-head #heading-emoji{flex:none;color:var(--accent);font:700 .875rem/1.5 var(--sans)}
+  #app .chat-head #heading-emoji.topic-emoji{font-size:1.125rem}
   #app .chat-head #title{
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 1px 0;
-    font:500 1.75rem/1.1 var(--serif);letter-spacing:-.025em;
+    font:500 1.625rem/1.1 var(--serif);letter-spacing:-.025em;
   }
 }
 @media(max-width:740px), (orientation:landscape) and (max-height:600px){
