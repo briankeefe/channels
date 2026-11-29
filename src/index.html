@@ -1,311 +1,896 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta http-equiv="x-dns-prefetch-control" content="off">
-  <meta name="format-detection" content="telephone=no,email=no,address=no,date=no,url=no">
-  <meta name="description" content="A workspace for Hermes conversations">
-  <title>Wings</title>
-  <link rel="icon" type="image/svg+xml" href="./channels-icon.svg?v=compact-stack">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="apple-touch-icon" href="./channels-icon-192.png?v=compact-stack">
-  <script src="./appearance.js"></script>
-  <link rel="stylesheet" href="./appearance.css">
-  <link rel="stylesheet" href="./style.css">
-  <link rel="stylesheet" href="./dialogs.css">
-  <link rel="stylesheet" href="./margin-notes.css">
-  <link rel="stylesheet" href="./channel-drawer.css">
-  <link rel="stylesheet" href="./channels-shell.css">
-  <script type="module" src="./ui.js"></script>
-</head>
-<body>
-<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
-  <symbol id="channels-mark" viewBox="-.1 2.65 34 34"><path d="M5 16.75 Q5 16.5 5.25 16.38 L28.8 4.6 C27.37 10.98 23.56 13.18 5.25 22.2 Q5 22.4 5 21.95Z M5 24.25 Q5 24 5.25 23.88 L23.4 15.1 C22.3 20 19.35 21.83 5.25 29 Q5 29.2 5 28.75Z M5 32.05 Q5 30.7 6.35 30.01 L17.2 24.5 C16.47 28.01 14.52 29.4 6.35 34.7 Q5 34.9 5 33.35Z"/></symbol>
-  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
-  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-  <symbol id="i-reply" viewBox="0 0 24 24"><path d="m9 5-5 5 5 5m-5-5h10a6 6 0 0 1 6 6v3"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
-  <symbol id="i-files" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h5"/></symbol>
-  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-  <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.6 3-.6 2.2-1.5.9-2.2-.6-2.1 3.6 1.6 1.7v2.4l-1.6 1.7 2.1 3.6 2.2-.6 1.5.9.6 2.2h4.8l.6-2.2 1.5-.9 2.2.6 2.1-3.6-1.6-1.7v-2.4l1.6-1.7-2.1-3.6-2.2.6-1.5-.9-.6-2.2z"/><circle cx="12" cy="12" r="3"/></symbol>
-  <symbol id="i-overflow" viewBox="0 0 24 24"><path d="M5 12h.01m6.99 0h.01m6.99 0h.01" stroke-width="3"/></symbol>
-</defs></svg>
-<div id="app" class="app" data-page="topics">
-  <div id="topic-header">
-    <button id="topics-back" type="button" aria-label="Back to Topics" title="Back to Topics"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
-    <span id="compact-topic-emoji" aria-hidden="true" hidden></span>
-    <button id="topic-overflow" type="button" class="channel-action" aria-label="Topic actions" popovertarget="topic-actions" aria-expanded="false" aria-controls="topic-actions"><svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg></button>
-  </div>
-  <header class="identity">
-    <div class="brand"><svg class="brand-mark" aria-hidden="true"><use href="#channels-mark"/></svg><span>Wings</span></div>
-    <button id="new-topic" class="channel-action" type="button" aria-label="New topic" title="New topic" aria-haspopup="dialog" aria-controls="topic-task" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7v14"/></svg></button>
-    <button type="button" class="settings-gear" id="app-gear" title="App settings" aria-label="App settings" aria-haspopup="dialog" aria-controls="options"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg></button>
-  </header>
-  <nav id="topics" aria-labelledby="topics-title">
-    <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
-    <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
-    <button id="topics-resume" class="connection-action" type="button" hidden>Refresh topics</button>
-    <div id="topics-rows-state" aria-busy="true">
-      <p id="topics-empty" class="empty" hidden>No topics yet. Create a topic to start a conversation.</p>
-      <div id="topics-skeleton" aria-hidden="true" hidden>
-        <div class="topic-row"><span class="channel-item"><i></i><i></i></span></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <meta
+      name="format-detection"
+      content="telephone=no,email=no,address=no,date=no,url=no"
+    />
+    <meta name="description" content="A workspace for Hermes conversations" />
+    <title>Wings</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="./channels-icon.svg?v=compact-stack"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link
+      rel="apple-touch-icon"
+      href="./channels-icon-192.png?v=compact-stack"
+    />
+    <script src="./appearance.js"></script>
+    <link rel="stylesheet" href="./appearance.css" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./dialogs.css" />
+    <link rel="stylesheet" href="./margin-notes.css" />
+    <link rel="stylesheet" href="./channel-drawer.css" />
+    <link rel="stylesheet" href="./channels-shell.css" />
+    <script type="module" src="./ui.js"></script>
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="channels-mark" viewBox="-.1 2.65 34 34">
+          <path
+            d="M5 16.75 Q5 16.5 5.25 16.38 L28.8 4.6 C27.37 10.98 23.56 13.18 5.25 22.2 Q5 22.4 5 21.95Z M5 24.25 Q5 24 5.25 23.88 L23.4 15.1 C22.3 20 19.35 21.83 5.25 29 Q5 29.2 5 28.75Z M5 32.05 Q5 30.7 6.35 30.01 L17.2 24.5 C16.47 28.01 14.52 29.4 6.35 34.7 Q5 34.9 5 33.35Z"
+          />
+        </symbol>
+        <symbol id="i-back" viewBox="0 0 24 24">
+          <path d="M20 12H4m7-7-7 7 7 7" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </symbol>
+        <symbol id="i-reply" viewBox="0 0 24 24">
+          <path d="m9 5-5 5 5 5m-5-5h10a6 6 0 0 1 6 6v3" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="12" height="12" rx="2" />
+          <path d="M16 4H6a2 2 0 0 0-2 2v10" />
+        </symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m16 16 5 5" />
+        </symbol>
+        <symbol id="i-files" viewBox="0 0 24 24">
+          <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h5" />
+        </symbol>
+        <symbol id="i-right" viewBox="0 0 24 24">
+          <path d="m9 5 7 7-7 7" />
+        </symbol>
+        <symbol id="i-gear" viewBox="0 0 24 24">
+          <path
+            d="m9.6 3-.6 2.2-1.5.9-2.2-.6-2.1 3.6 1.6 1.7v2.4l-1.6 1.7 2.1 3.6 2.2-.6 1.5.9.6 2.2h4.8l.6-2.2 1.5-.9 2.2.6 2.1-3.6-1.6-1.7v-2.4l1.6-1.7-2.1-3.6-2.2.6-1.5-.9-.6-2.2z"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </symbol>
+        <symbol id="i-overflow" viewBox="0 0 24 24">
+          <path d="M5 12h.01m6.99 0h.01m6.99 0h.01" stroke-width="3" />
+        </symbol>
+      </defs>
+    </svg>
+    <div id="app" class="app" data-page="topics">
+      <div id="topic-header">
+        <button
+          id="topics-back"
+          type="button"
+          aria-label="Back to Topics"
+          title="Back to Topics"
+          ><svg class="icon" aria-hidden="true"><use href="#i-back" /></svg
+        ></button>
+        <span id="compact-topic-emoji" aria-hidden="true" hidden></span>
+        <button
+          id="topic-overflow"
+          type="button"
+          class="channel-action"
+          aria-label="Topic actions"
+          popovertarget="topic-actions"
+          aria-expanded="false"
+          aria-controls="topic-actions"
+          ><svg class="icon" aria-hidden="true"><use href="#i-overflow" /></svg
+        ></button>
       </div>
-      <div id="topic-rows"></div>
-    </div>
-    <template id="topic-row"><div class="topic-row">
-      <button class="channel-item" type="button">
-        <span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span>
-        <span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span></span>
-        <span class="running-mark" hidden><span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="sr">Hermes reply in progress</span></span>
-        <span class="unread-mark" hidden><span class="unread-count" aria-hidden="true"></span><span class="sr"></span></span>
-        <span class="pin-mark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span class="sr">Pinned</span></span>
-        <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
-      </button>
-    </div></template>
-    <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
-  </nav>
-  <main class="screen">
-    <header class="head chat-head">
-      <div>
-        <button id="topics-toggle" type="button" aria-controls="topics" aria-expanded="true" aria-label="Hide Topics" title="Hide Topics" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
-        <span id="heading-emoji" aria-hidden="true">#</span><h1 id="title"></h1>
-      </div>
-      <button type="button" id="search" class="channel-action" aria-label="Search" title="Search" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
-      <button type="button" id="files" class="channel-action" aria-label="Files" title="Files" aria-expanded="false" aria-controls="workspace" disabled><svg class="icon" aria-hidden="true"><use href="#i-files"/></svg><span class="topic-action-label">Files</span></button>
-    </header>
-    <section class="conversation" aria-labelledby="title">
-      <div id="feed" tabindex="0" role="region" aria-label="Message history">
-        <div id="thread" class="measure stream"></div>
-      </div>
-      <form id="composer" class="composer">
-        <div class="measure">
-          <div class="run-info">
-            <span id="chat-status" class="sr" role="status"></span>
-            <p id="notice" role="status"></p>
-            <button id="resume" type="button" hidden>Try again</button>
-            <button id="resume-sending" class="connection-action" type="button" hidden>Resume sending</button>
-            <button id="review-draft" class="connection-action" type="button" hidden>Use draft in this context</button>
-            <span id="steer-hint" class="sr">Text only.</span>
-          </div>
-          <div id="reply-draft" hidden>
-            <div role="status">
-              <span>Replying to message</span>
-              <span id="reply-excerpt"></span>
-            </div>
-            <button id="remove-reply" type="button" aria-label="Remove reply quote" title="Remove reply quote">×</button>
-          </div>
-          <div id="draft-images" hidden aria-label="Selected attachments"></div>
-          <div class="compose-box">
-            <span id="typing-indicator" class="typing-dots" aria-hidden="true" hidden><span></span><span></span><span></span></span>
-            <input id="image-picker" type="file" multiple hidden>
-            <button id="add-image" type="button" aria-label="Attach files" title="Attach files" disabled><svg class="icon" viewBox=".57 -1.33 24 24" aria-hidden="true"><path d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"/></svg></button>
-            <textarea id="draft" rows="1" aria-label="Message" enterkeyhint="send" disabled></textarea>
-            <button id="send" class="square" type="submit" aria-label="Send" title="Send" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="send-arrow" d="M12 19V5m-6 6 6-6 6 6"/><path class="steer-arrow" d="M5 19v-4a5 5 0 0 1 5-5h9m-5-5 5 5-5 5"/><path class="send-spinner" d="M12 5a7 7 0 1 1-7 7"/></svg></button>
-          </div>
-        </div>
-      </form>
-    </section>
-    <section id="workspace" aria-labelledby="work-title" hidden>
-      <header class="head work-head">
-        <div><div id="work-context" class="kicker"></div><h1 id="work-title" tabindex="-1"></h1></div>
-        <button id="dismiss" class="channel-action" type="button" aria-label="Back to chat"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <header class="identity">
+        <div class="brand"
+          ><svg class="brand-mark" aria-hidden="true">
+            <use href="#channels-mark" /></svg
+          ><span>Wings</span></div
+        >
+        <button
+          id="new-topic"
+          class="channel-action"
+          type="button"
+          aria-label="New topic"
+          title="New topic"
+          aria-haspopup="dialog"
+          aria-controls="topic-task"
+          disabled
+          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h14m-7-7v14" /></svg
+        ></button>
+        <button
+          type="button"
+          class="settings-gear"
+          id="app-gear"
+          title="App settings"
+          aria-label="App settings"
+          aria-haspopup="dialog"
+          aria-controls="options"
+          ><svg class="icon" aria-hidden="true"><use href="#i-gear" /></svg
+        ></button>
       </header>
-      <div class="work"><div class="work-inner">
-        <form id="find" role="search" hidden>
-          <button type="submit" aria-label="Find messages"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
-          <input type="search" required maxlength="200" id="keyword" aria-label="Search messages in this topic" placeholder="Words or phrase" enterkeyhint="search">
-          <button id="clear-search" type="button" aria-label="Clear search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-        </form>
-        <div id="work-content"><div id="results"></div></div>
-        <div id="work-status" class="sr" role="status"></div>
-      </div></div>
-    </section>
-  </main>
-  <div id="topic-actions" popover="auto" role="group" aria-label="Topic actions">
-    <div class="topic-action-list">
-      <button type="button" id="open-topic-settings" aria-controls="topic-settings"><svg class="icon" aria-hidden="true"><use href="#i-gear"/></svg>Topic settings</button>
-      <button type="button" id="topic-pin"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span>Pin topic</span></button>
-      <button id="stop" type="button" hidden disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Stop</button>
-    </div>
-    <p id="action-note" role="status"></p>
-  </div>
-</div>
-<main id="topic-settings" class="settings-page" aria-labelledby="topic-settings-title" hidden>
-  <header class="settings-bar"><div><button type="button" id="topic-settings-back"><svg class="icon" viewBox="0 0 12 12" aria-hidden="true"><path d="m8 2-4 4 4 4"/></svg>Back</button><span>Topic</span></div></header>
-  <div class="settings-scroll"><div class="settings-measure">
-    <div class="settings-intro"><h1 id="topic-settings-title" tabindex="-1">Topic settings</h1></div>
-    <p id="topic-settings-status" role="status"></p>
-    <section class="settings-row">
-      <div><h2><label for="rename-name">Topic name</label></h2><p id="rename-note">Renaming keeps the same bookmark.</p></div>
-      <div>
-        <form id="rename-form">
-          <input id="rename-name" required maxlength="100" autocomplete="off" aria-describedby="rename-note">
-        </form>
-      </div>
-    </section>
-    <section class="settings-row topic-emoji-row">
-      <div><h2><label for="topic-emoji">Topic emoji</label></h2>
-        <p id="topic-emoji-note">Type or paste one emoji. Clear to remove. <span id="topic-emoji-shortcuts">Emoji picker: Ctrl+Cmd+Space on Mac, Win+. on Windows.</span></p>
-      </div>
-      <form id="topic-emoji-form">
-        <input id="topic-emoji" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="topic-emoji-note topic-emoji-error">
-      </form>
-      <p id="topic-emoji-error" role="status"></p>
-    </section>
-    <section class="settings-row">
-      <div><h2><label for="topic-instruction-text">Instructions</label></h2><p id="instructions-note">Optional. Included in each new message to Hermes, even after Start fresh.</p></div>
-      <div>
-        <form id="instructions-form">
-          <textarea id="topic-instruction-text" rows="5" maxlength="2000" placeholder="Keep replies concise, link sources, and flag anything uncertain." aria-describedby="instructions-note"></textarea>
-        </form>
-      </div>
-    </section>
-    <div id="topic-model-fields" class="model-settings">
-      <div class="settings-row">
-        <div><h2 id="topic-family-title">Model family</h2><p>Override the app default for this topic.</p></div>
-        <div class="family-picker">
-          <button type="button" popovertarget="topic-family" aria-controls="topic-family" aria-expanded="false" aria-labelledby="topic-family-title topic-family-current" aria-describedby="topic-family-source"><strong id="topic-family-current">App default</strong><small id="topic-family-source"></small></button>
-          <fieldset id="topic-family" popover="auto" aria-labelledby="topic-family-title" aria-describedby="topic-model-status" disabled></fieldset>
-        </div>
-      </div>
-      <div class="settings-row">
-        <div><h2><label for="topic-effort">Thinking level</label></h2><p>Levels depend on the selected family.</p></div>
-        <div><select id="topic-effort" disabled></select></div>
-      </div>
-      <p id="topic-model-status" class="model-settings-status" role="status"></p>
-    </div>
-    <section class="settings-row">
-      <div><h2>Conversation context</h2><p>Start a new context without deleting this topic’s history.</p></div>
-      <div>
-        <button type="button" id="topic-fresh" aria-controls="fresh-form" aria-expanded="false">Start fresh</button>
-        <form id="fresh-form" hidden>
-          <p id="fresh-note">Hermes won’t receive earlier messages as conversation history. You can still scroll back to them in this topic. This can’t be undone.</p>
-          <div class="dialog-actions"><button type="button" data-cancel-edit>Cancel</button><button type="submit" class="primary" aria-describedby="fresh-note">Confirm start fresh</button></div>
-        </form>
-      </div>
-    </section>
-    <section class="settings-row">
-      <div><h2>Remove from Wings</h2><p>Delete this topic from Topics and invalidate its bookmark.</p></div>
-      <div>
-        <div class="dialog-actions">
-          <button type="button" id="topic-delete" aria-controls="delete-topic-details" aria-expanded="false">Delete topic</button>
-          <button type="button" id="cancel-delete-topic" hidden>Cancel</button>
-        </div>
-        <div id="delete-topic-details" hidden>
-          <p id="delete-topic-note">Permanently delete <strong id="delete-topic-name"></strong> from Wings? This removes its settings, unread status, and links to Hermes sessions. Hermes conversations, transcripts, and files stay intact. Any running reply continues in Hermes.</p>
-          <p id="delete-topic-error" role="status"></p>
-        </div>
-      </div>
-    </section>
-  </div></div>
-</main>
-<dialog id="image-preview" aria-labelledby="image-title">
-  <header class="scope-bar"><form method="dialog"><button autofocus><span aria-hidden="true">‹</span> Back</button></form><span>Attachment</span></header>
-  <div id="image-stage"><figure id="image-frame">
-    <div id="image-content"></div>
-    <figcaption id="image-meta"><h2 id="image-title" class="sr">Image preview</h2><p id="image-caption"></p></figcaption>
-  </figure></div>
-</dialog>
-<dialog id="topic-task" class="compact-task" data-kind="create" aria-labelledby="topic-task-title" aria-describedby="topic-task-note" closedby="any">
-  <header class="scope-bar"><button type="button" id="topic-back"><span aria-hidden="true">‹</span> Back</button><span>Topics</span></header>
-  <div class="task-content">
-    <div class="task-eyebrow">Wings</div>
-    <h2 id="topic-task-title">New topic</h2>
-    <p id="topic-task-note" class="task-note">Start a separate conversation in your workspace.</p>
-    <form id="topic-form">
-      <div id="create-fields">
-        <label for="topic-name">Topic name</label><input id="topic-name" type="text" required autofocus autocomplete="off" placeholder="e.g. Field notes" aria-describedby="topic-error">
-      </div>
-      <p id="topic-error" role="status"></p>
-    </form>
-  </div>
-  <div class="dialog-actions"><button type="button" id="topic-cancel">Cancel</button><button type="submit" id="topic-submit" class="primary" form="topic-form" disabled>Create topic</button></div>
-</dialog>
-<dialog id="options" aria-labelledby="app-title" closedby="closerequest">
-  <section id="app-settings" class="settings-page" aria-labelledby="app-title">
-    <header class="settings-bar"><div><button type="button" id="app-back" class="back"><span aria-hidden="true">‹</span>&ensp;Back</button><span>Workspace</span></div></header>
-    <div class="settings-scroll"><div class="settings-measure">
-      <div class="settings-intro"><div class="kicker">All topics</div><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div>
-      <div id="app-model-fields" class="model-settings">
-        <div class="settings-row">
-          <div><h3 id="app-family-title">Default model family</h3><p>Used in topics without an override.</p></div>
-          <div class="family-picker">
-            <button type="button" popovertarget="app-family" aria-controls="app-family" aria-expanded="false" aria-labelledby="app-family-title app-family-current"><strong id="app-family-current">Hermes default</strong></button>
-            <fieldset id="app-family" popover="auto" aria-labelledby="app-family-title" aria-describedby="app-model-status" disabled></fieldset>
+      <nav id="topics" aria-labelledby="topics-title">
+        <h2 id="topics-title" class="sr" tabindex="-1">Topics</h2>
+        <p id="topics-status" class="sr" role="status">Connecting to Hermes…</p>
+        <button
+          id="topics-resume"
+          class="connection-action"
+          type="button"
+          hidden
+          >Refresh topics</button
+        >
+        <div id="topics-rows-state" aria-busy="true">
+          <p id="topics-empty" class="empty" hidden
+            >No topics yet. Create a topic to start a conversation.</p
+          >
+          <div id="topics-skeleton" aria-hidden="true" hidden>
+            <div class="topic-row"
+              ><span class="channel-item"><i></i><i></i></span
+            ></div>
           </div>
+          <div id="topic-rows"></div>
         </div>
-        <div class="settings-row">
-          <div><h3><label for="app-effort">Default thinking level</label></h3><p>Levels depend on the selected family.</p></div>
-          <div><select id="app-effort" disabled></select></div>
-        </div>
-        <p id="app-model-status" class="model-settings-status" role="status"></p>
-      </div>
-      <section class="settings-row"><div><h3>Appearance</h3><p>Applies to every topic in this browser.</p></div>
-        <div class="appearance-settings">
-          <button type="button" class="appearance-toggle" id="follow-system" role="switch" aria-checked="false">Use system setting<span aria-hidden="true"></span></button>
-          <div id="system-palettes" hidden>
-            <fieldset class="palette-group">
-              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg> Light theme</legend>
-              <div class="palette-cards" id="light-palette"></div>
-            </fieldset>
-            <fieldset class="palette-group">
-              <legend><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/></svg> Dark theme</legend>
-              <div class="palette-cards" id="dark-palette"></div>
-            </fieldset>
+        <template id="topic-row"
+          ><div class="topic-row">
+            <button class="channel-item" type="button">
+              <span data-channel-icon aria-hidden="true"
+                ><span class="topic-glyph">#</span></span
+              >
+              <span class="topic-copy"
+                ><span class="topic-name"></span
+                ><span class="name-source" hidden></span
+              ></span>
+              <span class="running-mark" hidden
+                ><span class="typing-dots" aria-hidden="true"
+                  ><span></span><span></span><span></span></span
+                ><span class="sr">Hermes reply in progress</span></span
+              >
+              <span class="unread-mark" hidden
+                ><span class="unread-count" aria-hidden="true"></span
+                ><span class="sr"></span
+              ></span>
+              <span class="pin-mark" hidden
+                ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6" /></svg
+                ><span class="sr">Pinned</span></span
+              >
+              <svg class="icon" aria-hidden="true"><use href="#i-right" /></svg>
+            </button> </div
+        ></template>
+        <noscript
+          ><p class="empty">Enable JavaScript to open your topics.</p></noscript
+        >
+      </nav>
+      <main class="screen">
+        <header class="head chat-head">
+          <div>
+            <button
+              id="topics-toggle"
+              type="button"
+              aria-controls="topics"
+              aria-expanded="true"
+              aria-label="Hide Topics"
+              title="Hide Topics"
+              hidden
+              ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" /></svg
+            ></button>
+            <span id="heading-emoji" aria-hidden="true">#</span
+            ><h1 id="title"></h1>
           </div>
-          <fieldset class="palette-cards" id="palette-cards"><legend class="sr">Fixed theme</legend></fieldset>
-          <button type="button" class="appearance-toggle" id="monochrome-topic-emoji" role="switch" aria-checked="false" aria-describedby="appearance-status">
-            <span>Monochrome topic emoji&nbsp;<span class="topic-emoji" aria-hidden="true">🚀</span></span>
-            <span aria-hidden="true"></span>
-          </button>
-          <p id="appearance-status" role="status"></p>
+          <button
+            type="button"
+            id="search"
+            class="channel-action"
+            aria-label="Search"
+            title="Search"
+            aria-expanded="false"
+            aria-controls="workspace"
+            disabled
+            ><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg
+          ></button>
+          <button
+            type="button"
+            id="files"
+            class="channel-action"
+            aria-label="Files"
+            title="Files"
+            aria-expanded="false"
+            aria-controls="workspace"
+            disabled
+            ><svg class="icon" aria-hidden="true"><use href="#i-files" /></svg
+            ><span class="topic-action-label">Files</span></button
+          >
+        </header>
+        <section class="conversation" aria-labelledby="title">
+          <div
+            id="feed"
+            tabindex="0"
+            role="region"
+            aria-label="Message history"
+          >
+            <div id="thread" class="measure stream"></div>
+          </div>
+          <form id="composer" class="composer">
+            <div class="measure">
+              <div class="run-info">
+                <span id="chat-status" class="sr" role="status"></span>
+                <p id="notice" role="status"></p>
+                <button id="resume" type="button" hidden>Try again</button>
+                <button
+                  id="resume-sending"
+                  class="connection-action"
+                  type="button"
+                  hidden
+                  >Resume sending</button
+                >
+                <button
+                  id="review-draft"
+                  class="connection-action"
+                  type="button"
+                  hidden
+                  >Use draft in this context</button
+                >
+                <span id="steer-hint" class="sr">Text only.</span>
+              </div>
+              <div id="reply-draft" hidden>
+                <div role="status">
+                  <span>Replying to message</span>
+                  <span id="reply-excerpt"></span>
+                </div>
+                <button
+                  id="remove-reply"
+                  type="button"
+                  aria-label="Remove reply quote"
+                  title="Remove reply quote"
+                  >×</button
+                >
+              </div>
+              <div
+                id="draft-images"
+                hidden
+                aria-label="Selected attachments"
+              ></div>
+              <div class="compose-box">
+                <span
+                  id="typing-indicator"
+                  class="typing-dots"
+                  aria-hidden="true"
+                  hidden
+                  ><span></span><span></span><span></span
+                ></span>
+                <input id="image-picker" type="file" multiple hidden />
+                <button
+                  id="add-image"
+                  type="button"
+                  aria-label="Attach files"
+                  title="Attach files"
+                  disabled
+                  ><svg
+                    class="icon"
+                    viewBox=".57 -1.33 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="m8 13 6.5-6.5a2 2 0 0 1 2.8 2.8l-8 8a4 4 0 0 1-5.7-5.6l8.7-8.7a6 6 0 0 1 8.5 8.5l-8.6 8.6"
+                    /></svg
+                ></button>
+                <textarea
+                  id="draft"
+                  rows="1"
+                  aria-label="Message"
+                  enterkeyhint="send"
+                  disabled
+                ></textarea>
+                <button
+                  id="send"
+                  class="square"
+                  type="submit"
+                  aria-label="Send"
+                  title="Send"
+                  disabled
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="send-arrow" d="M12 19V5m-6 6 6-6 6 6" />
+                    <path
+                      class="steer-arrow"
+                      d="M5 19v-4a5 5 0 0 1 5-5h9m-5-5 5 5-5 5"
+                    />
+                    <path class="send-spinner" d="M12 5a7 7 0 1 1-7 7" /></svg
+                ></button>
+              </div>
+            </div>
+          </form>
+        </section>
+        <section id="workspace" aria-labelledby="work-title" hidden>
+          <header class="head work-head">
+            <div
+              ><div id="work-context" class="kicker"></div
+              ><h1 id="work-title" tabindex="-1"></h1
+            ></div>
+            <button
+              id="dismiss"
+              class="channel-action"
+              type="button"
+              aria-label="Back to chat"
+              ><svg class="icon" aria-hidden="true"><use href="#i-back" /></svg
+            ></button>
+          </header>
+          <div class="work"
+            ><div class="work-inner">
+              <form id="find" role="search" hidden>
+                <button type="submit" aria-label="Find messages"
+                  ><svg class="icon" aria-hidden="true">
+                    <use href="#i-search" /></svg
+                ></button>
+                <input
+                  type="search"
+                  required
+                  maxlength="200"
+                  id="keyword"
+                  aria-label="Search messages in this topic"
+                  placeholder="Words or phrase"
+                  enterkeyhint="search"
+                />
+                <button
+                  id="clear-search"
+                  type="button"
+                  aria-label="Clear search"
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 6 12 12M18 6 6 18" /></svg
+                ></button>
+              </form>
+              <div id="work-content"><div id="results"></div></div>
+              <div id="work-status" class="sr" role="status"></div> </div
+          ></div>
+        </section>
+      </main>
+      <div
+        id="topic-actions"
+        popover="auto"
+        role="group"
+        aria-label="Topic actions"
+      >
+        <div class="topic-action-list">
+          <button
+            type="button"
+            id="open-topic-settings"
+            aria-controls="topic-settings"
+            ><svg class="icon" aria-hidden="true"><use href="#i-gear" /></svg
+            >Topic settings</button
+          >
+          <button type="button" id="topic-pin"
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6" /></svg
+            ><span>Pin topic</span></button
+          >
+          <button id="stop" type="button" hidden disabled
+            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2" /></svg
+            >Stop</button
+          >
         </div>
+        <p id="action-note" role="status"></p>
+      </div>
+    </div>
+    <main
+      id="topic-settings"
+      class="settings-page"
+      aria-labelledby="topic-settings-title"
+      hidden
+    >
+      <header class="settings-bar"
+        ><div
+          ><button type="button" id="topic-settings-back"
+            ><svg class="icon" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="m8 2-4 4 4 4" /></svg
+            >Back</button
+          ><span>Topic</span></div
+        ></header
+      >
+      <div class="settings-scroll"
+        ><div class="settings-measure">
+          <div class="settings-intro"
+            ><h1 id="topic-settings-title" tabindex="-1"
+              >Topic settings</h1
+            ></div
+          >
+          <p id="topic-settings-status" role="status"></p>
+          <section class="settings-row">
+            <div
+              ><h2><label for="rename-name">Topic name</label></h2
+              ><p id="rename-note">Renaming keeps the same bookmark.</p></div
+            >
+            <div>
+              <form id="rename-form">
+                <input
+                  id="rename-name"
+                  required
+                  maxlength="100"
+                  autocomplete="off"
+                  aria-describedby="rename-note"
+                />
+              </form>
+            </div>
+          </section>
+          <section class="settings-row topic-emoji-row">
+            <div
+              ><h2><label for="topic-emoji">Topic emoji</label></h2>
+              <p id="topic-emoji-note"
+                >Type or paste one emoji. Clear to remove.
+                <span id="topic-emoji-shortcuts"
+                  >Emoji picker: Ctrl+Cmd+Space on Mac, Win+. on Windows.</span
+                ></p
+              >
+            </div>
+            <form id="topic-emoji-form">
+              <input
+                id="topic-emoji"
+                maxlength="64"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="topic-emoji-note topic-emoji-error"
+              />
+            </form>
+            <p id="topic-emoji-error" role="status"></p>
+          </section>
+          <section class="settings-row">
+            <div
+              ><h2><label for="topic-instruction-text">Instructions</label></h2
+              ><p id="instructions-note"
+                >Optional. Included in each new message to Hermes, even after
+                Start fresh.</p
+              ></div
+            >
+            <div>
+              <form id="instructions-form">
+                <textarea
+                  id="topic-instruction-text"
+                  rows="5"
+                  maxlength="2000"
+                  placeholder="Keep replies concise, link sources, and flag anything uncertain."
+                  aria-describedby="instructions-note"
+                ></textarea>
+              </form>
+            </div>
+          </section>
+          <div id="topic-model-fields" class="model-settings">
+            <div class="settings-row">
+              <div
+                ><h2 id="topic-family-title">Model family</h2
+                ><p>Override the app default for this topic.</p></div
+              >
+              <div class="family-picker">
+                <button
+                  type="button"
+                  popovertarget="topic-family"
+                  aria-controls="topic-family"
+                  aria-expanded="false"
+                  aria-labelledby="topic-family-title topic-family-current"
+                  aria-describedby="topic-family-source"
+                  ><strong id="topic-family-current">App default</strong
+                  ><small id="topic-family-source"></small
+                ></button>
+                <fieldset
+                  id="topic-family"
+                  popover="auto"
+                  aria-labelledby="topic-family-title"
+                  aria-describedby="topic-model-status"
+                  disabled
+                ></fieldset>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div
+                ><h2><label for="topic-effort">Thinking level</label></h2
+                ><p>Levels depend on the selected family.</p></div
+              >
+              <div><select id="topic-effort" disabled></select></div>
+            </div>
+            <p
+              id="topic-model-status"
+              class="model-settings-status"
+              role="status"
+            ></p>
+          </div>
+          <section class="settings-row">
+            <div
+              ><h2>Conversation context</h2
+              ><p
+                >Start a new context without deleting this topic’s history.</p
+              ></div
+            >
+            <div>
+              <button
+                type="button"
+                id="topic-fresh"
+                aria-controls="fresh-form"
+                aria-expanded="false"
+                >Start fresh</button
+              >
+              <form id="fresh-form" hidden>
+                <p id="fresh-note"
+                  >Hermes won’t receive earlier messages as conversation
+                  history. You can still scroll back to them in this topic. This
+                  can’t be undone.</p
+                >
+                <div class="dialog-actions"
+                  ><button type="button" data-cancel-edit>Cancel</button
+                  ><button
+                    type="submit"
+                    class="primary"
+                    aria-describedby="fresh-note"
+                    >Confirm start fresh</button
+                  ></div
+                >
+              </form>
+            </div>
+          </section>
+          <section class="settings-row">
+            <div
+              ><h2>Remove from Wings</h2
+              ><p
+                >Delete this topic from Topics and invalidate its bookmark.</p
+              ></div
+            >
+            <div>
+              <div class="dialog-actions">
+                <button
+                  type="button"
+                  id="topic-delete"
+                  aria-controls="delete-topic-details"
+                  aria-expanded="false"
+                  >Delete topic</button
+                >
+                <button type="button" id="cancel-delete-topic" hidden
+                  >Cancel</button
+                >
+              </div>
+              <div id="delete-topic-details" hidden>
+                <p id="delete-topic-note"
+                  >Permanently delete
+                  <strong id="delete-topic-name"></strong> from Wings? This
+                  removes its settings, unread status, and links to Hermes
+                  sessions. Hermes conversations, transcripts, and files stay
+                  intact. Any running reply continues in Hermes.</p
+                >
+                <p id="delete-topic-error" role="status"></p>
+              </div>
+            </div>
+          </section> </div
+      ></div>
+    </main>
+    <dialog id="image-preview" aria-labelledby="image-title">
+      <header class="scope-bar"
+        ><form method="dialog"
+          ><button autofocus
+            ><span aria-hidden="true">‹</span> Back</button
+          ></form
+        ><span>Attachment</span></header
+      >
+      <div id="image-stage"
+        ><figure id="image-frame">
+          <div id="image-content"></div>
+          <figcaption id="image-meta"
+            ><h2 id="image-title" class="sr">Image preview</h2
+            ><p id="image-caption"></p
+          ></figcaption> </figure
+      ></div>
+    </dialog>
+    <dialog
+      id="topic-task"
+      class="compact-task"
+      data-kind="create"
+      aria-labelledby="topic-task-title"
+      aria-describedby="topic-task-note"
+      closedby="any"
+    >
+      <header class="scope-bar"
+        ><button type="button" id="topic-back"
+          ><span aria-hidden="true">‹</span> Back</button
+        ><span>Topics</span></header
+      >
+      <div class="task-content">
+        <div class="task-eyebrow">Wings</div>
+        <h2 id="topic-task-title">New topic</h2>
+        <p id="topic-task-note" class="task-note"
+          >Start a separate conversation in your workspace.</p
+        >
+        <form id="topic-form">
+          <div id="create-fields">
+            <label for="topic-name">Topic name</label
+            ><input
+              id="topic-name"
+              type="text"
+              required
+              autofocus
+              autocomplete="off"
+              placeholder="e.g. Field notes"
+              aria-describedby="topic-error"
+            />
+          </div>
+          <p id="topic-error" role="status"></p>
+        </form>
+      </div>
+      <div class="dialog-actions"
+        ><button type="button" id="topic-cancel">Cancel</button
+        ><button
+          type="submit"
+          id="topic-submit"
+          class="primary"
+          form="topic-form"
+          disabled
+          >Create topic</button
+        ></div
+      >
+    </dialog>
+    <dialog id="options" aria-labelledby="app-title" closedby="closerequest">
+      <section
+        id="app-settings"
+        class="settings-page"
+        aria-labelledby="app-title"
+      >
+        <header class="settings-bar"
+          ><div
+            ><button type="button" id="app-back" class="back"
+              ><span aria-hidden="true">‹</span>&ensp;Back</button
+            ><span>Workspace</span></div
+          ></header
+        >
+        <div class="settings-scroll"
+          ><div class="settings-measure">
+            <div class="settings-intro"
+              ><div class="kicker">All topics</div
+              ><h2 id="app-title" tabindex="-1" autofocus>App settings</h2></div
+            >
+            <div id="app-model-fields" class="model-settings">
+              <div class="settings-row">
+                <div
+                  ><h3 id="app-family-title">Default model family</h3
+                  ><p>Used in topics without an override.</p></div
+                >
+                <div class="family-picker">
+                  <button
+                    type="button"
+                    popovertarget="app-family"
+                    aria-controls="app-family"
+                    aria-expanded="false"
+                    aria-labelledby="app-family-title app-family-current"
+                    ><strong id="app-family-current"
+                      >Hermes default</strong
+                    ></button
+                  >
+                  <fieldset
+                    id="app-family"
+                    popover="auto"
+                    aria-labelledby="app-family-title"
+                    aria-describedby="app-model-status"
+                    disabled
+                  ></fieldset>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div
+                  ><h3
+                    ><label for="app-effort">Default thinking level</label></h3
+                  ><p>Levels depend on the selected family.</p></div
+                >
+                <div><select id="app-effort" disabled></select></div>
+              </div>
+              <p
+                id="app-model-status"
+                class="model-settings-status"
+                role="status"
+              ></p>
+            </div>
+            <section class="settings-row"
+              ><div
+                ><h3>Appearance</h3
+                ><p>Applies to every topic in this browser.</p></div
+              >
+              <div class="appearance-settings">
+                <button
+                  type="button"
+                  class="appearance-toggle"
+                  id="follow-system"
+                  role="switch"
+                  aria-checked="false"
+                  >Use system setting<span aria-hidden="true"></span
+                ></button>
+                <div id="system-palettes" hidden>
+                  <fieldset class="palette-group">
+                    <legend
+                      ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="4" />
+                        <path
+                          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"
+                        />
+                      </svg>
+                      Light theme</legend
+                    >
+                    <div class="palette-cards" id="light-palette"></div>
+                  </fieldset>
+                  <fieldset class="palette-group">
+                    <legend
+                      ><svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                        <path
+                          d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"
+                        />
+                      </svg>
+                      Dark theme</legend
+                    >
+                    <div class="palette-cards" id="dark-palette"></div>
+                  </fieldset>
+                </div>
+                <fieldset class="palette-cards" id="palette-cards"
+                  ><legend class="sr">Fixed theme</legend></fieldset
+                >
+                <button
+                  type="button"
+                  class="appearance-toggle"
+                  id="monochrome-topic-emoji"
+                  role="switch"
+                  aria-checked="false"
+                  aria-describedby="appearance-status"
+                >
+                  <span
+                    >Monochrome topic emoji&nbsp;<span
+                      class="topic-emoji"
+                      aria-hidden="true"
+                      >🚀</span
+                    ></span
+                  >
+                  <span aria-hidden="true"></span>
+                </button>
+                <p id="appearance-status" role="status"></p>
+              </div>
+            </section>
+            <section class="settings-row">
+              <div><h3>Message links</h3></div>
+              <div
+                ><button
+                  type="button"
+                  class="appearance-toggle"
+                  id="underline-message-links"
+                  role="switch"
+                  aria-checked="false"
+                  >Underline message links<span
+                    aria-hidden="true"
+                  ></span></button
+              ></div>
+            </section>
+            <section class="settings-row">
+              <div
+                ><h3>Message actions</h3
+                ><p id="message-actions-help"
+                  >By default, touch and hold a Hermes reply to open its
+                  actions. If text selection opens instead, hold beside the
+                  text.</p
+                ></div
+              >
+              <div>
+                <button
+                  type="button"
+                  class="appearance-toggle"
+                  id="always-show-message-actions"
+                  role="switch"
+                  aria-checked="false"
+                  aria-describedby="message-actions-help message-actions-status"
+                  >Always show Copy and Reply<span aria-hidden="true"></span
+                ></button>
+                <p id="message-actions-status" role="status"></p>
+              </div>
+            </section>
+            <section
+              class="settings-row"
+              id="notifications"
+              aria-labelledby="notifications-title"
+              hidden
+            >
+              <div class="notification-heading"
+                ><h3 id="notifications-title">Notifications</h3
+                ><p id="notification-note"
+                  >Alerts don’t include message or report text.</p
+                ></div
+              >
+              <span id="notification-scheduled-label" class="notification-label"
+                >Scheduled results</span
+              >
+              <button
+                type="button"
+                class="notification-switch"
+                role="switch"
+                data-kind="scheduled"
+                aria-checked="false"
+                aria-labelledby="notification-scheduled-label"
+                aria-describedby="notification-note notification-status"
+                disabled
+                ><span aria-hidden="true"></span
+              ></button>
+              <span id="notification-replies-label" class="notification-label"
+                >New replies</span
+              >
+              <button
+                type="button"
+                class="notification-switch"
+                role="switch"
+                data-kind="replies"
+                aria-checked="false"
+                aria-labelledby="notification-replies-label"
+                aria-describedby="notification-note notification-status"
+                disabled
+                ><span aria-hidden="true"></span
+              ></button>
+              <p id="notification-status" role="status"></p>
+            </section>
+            <section class="settings-row">
+              <div
+                ><h3>Scheduled jobs</h3
+                ><p>Read-only. Manage jobs in Hermes.</p></div
+              >
+              <div
+                ><details id="scheduled-jobs">
+                  <summary>View scheduled jobs</summary>
+                  <p id="scheduled-jobs-status" role="status"></p>
+                  <ul id="scheduled-jobs-list"></ul> </details
+              ></div>
+            </section>
+            <section class="settings-row" id="keyboard-help" hidden>
+              <div><h3>Keyboard help</h3></div>
+              <div>
+                <p
+                  ><kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move
+                  between controls.</p
+                >
+                <p
+                  >On a Topic row, use <kbd>Up Arrow</kbd> or
+                  <kbd>Down Arrow</kbd> to move focus, <kbd>Home</kbd> or
+                  <kbd>End</kbd> to jump to the first or last row, and
+                  <kbd>Enter</kbd> to open the topic.</p
+                >
+                <!-- prettier-ignore -->
+                <p>On a Topic row, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move focus about one visible page without opening a topic. In desktop Chat, they scroll message history when you’re not using another control.</p>
+                <p
+                  >In the message field, <kbd>Enter</kbd> sends or steers.
+                  <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line.</p
+                >
+                <p
+                  >In desktop Chat, press <kbd>Esc</kbd> on its own to focus the
+                  current Topic, even if the Topics sidebar is hidden. Move to
+                  another row and press <kbd>Enter</kbd> to open it, or press
+                  <kbd>Esc</kbd> again to return to your draft. Open menus,
+                  dialogs, and controls that use Escape take precedence.</p
+                >
+              </div>
+            </section>
+            <form
+              class="settings-row"
+              id="account"
+              action="/auth/logout"
+              method="post"
+              hidden
+            >
+              <button type="submit">Sign out</button>
+            </form>
+          </div></div
+        >
       </section>
-      <section class="settings-row">
-        <div><h3>Message links</h3></div>
-        <div><button type="button" class="appearance-toggle" id="underline-message-links" role="switch" aria-checked="false">Underline message links<span aria-hidden="true"></span></button></div>
-      </section>
-      <section class="settings-row">
-        <div><h3>Message actions</h3><p id="message-actions-help">By default, touch and hold a Hermes reply to open its actions. If text selection opens instead, hold beside the text.</p></div>
-        <div>
-          <button type="button" class="appearance-toggle" id="always-show-message-actions" role="switch" aria-checked="false" aria-describedby="message-actions-help message-actions-status">Always show Copy and Reply<span aria-hidden="true"></span></button>
-          <p id="message-actions-status" role="status"></p>
-        </div>
-      </section>
-      <section class="settings-row" id="notifications" aria-labelledby="notifications-title" hidden>
-        <div class="notification-heading"><h3 id="notifications-title">Notifications</h3><p id="notification-note">Alerts don’t include message or report text.</p></div>
-        <span id="notification-scheduled-label" class="notification-label">Scheduled results</span>
-        <button type="button" class="notification-switch" role="switch" data-kind="scheduled" aria-checked="false" aria-labelledby="notification-scheduled-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
-        <span id="notification-replies-label" class="notification-label">New replies</span>
-        <button type="button" class="notification-switch" role="switch" data-kind="replies" aria-checked="false" aria-labelledby="notification-replies-label" aria-describedby="notification-note notification-status" disabled><span aria-hidden="true"></span></button>
-        <p id="notification-status" role="status"></p>
-      </section>
-      <section class="settings-row">
-        <div><h3>Scheduled jobs</h3><p>Read-only. Manage jobs in Hermes.</p></div>
-        <div><details id="scheduled-jobs">
-          <summary>View scheduled jobs</summary>
-          <p id="scheduled-jobs-status" role="status"></p>
-          <ul id="scheduled-jobs-list"></ul>
-        </details></div>
-      </section>
-      <section class="settings-row" id="keyboard-help" hidden>
-        <div><h3>Keyboard help</h3></div>
-        <div>
-          <p><kbd>Tab</kbd> and <kbd>Shift</kbd> + <kbd>Tab</kbd> move between controls.</p>
-          <p>On a Topic row, use <kbd>Up Arrow</kbd> or <kbd>Down Arrow</kbd> to move focus, <kbd>Home</kbd> or <kbd>End</kbd> to jump to the first or last row, and <kbd>Enter</kbd> to open the topic.</p>
-          <p>On a Topic row, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move focus about one visible page without opening a topic. In desktop Chat, they scroll message history when you’re not using another control.</p>
-          <p>In the message field, <kbd>Enter</kbd> sends or steers. <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line.</p>
-          <p>In desktop Chat, press <kbd>Esc</kbd> on its own to focus the current Topic, even if the Topics sidebar is hidden. Move to another row and press <kbd>Enter</kbd> to open it, or press <kbd>Esc</kbd> again to return to your draft. Open menus, dialogs, and controls that use Escape take precedence.</p>
-        </div>
-      </section>
-      <form class="settings-row" id="account" action="/auth/logout" method="post" hidden>
-        <button type="submit">Sign out</button>
-      </form>
-    </div></div>
-  </section>
-  <div id="app-settings-toast" role="status"></div>
-</dialog>
-<p id="settings-toast" role="status"></p>
-</body></html>
+      <div id="app-settings-toast" role="status"></div>
+    </dialog>
+    <p id="settings-toast" role="status"></p> </body
+></html>

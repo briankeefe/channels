@@ -8,15 +8,29 @@ await run('tool-labels', async ({page, screenshot}) => {
   const checkRows = async (trace, labels) => {
     assert.equal(await trace.getAttribute('open'), null);
     await trace.locator('summary').click();
-    assert.deepEqual((await trace.getByRole('listitem').allTextContents()).map(text => text.trim()), labels);
+    assert.deepEqual(
+      (await trace.getByRole('listitem').allTextContents()).map(text =>
+        text.trim()
+      ),
+      labels
+    );
     const summary = trace.locator('summary');
-    assert.equal(await summary.getByText(labels.length === 1 ? '1 call' : '4 calls', {exact: true}).isVisible(), true);
+    assert.equal(
+      await summary
+        .getByText(labels.length === 1 ? '1 call' : '4 calls', {exact: true})
+        .isVisible(),
+      true
+    );
     assert.doesNotMatch(await summary.innerText(), /\bfailed\b/i);
   };
   const scenarios = [
     ['Check the image', 'Analyzing an image…', ['Analyze image'], 'vision'],
-    ['Find calendar events', 'Using Calendar find events…',
-      ['Use tool', 'Calendar find events ×2', 'Calendar find events'], 'custom'],
+    [
+      'Find calendar events',
+      'Using Calendar find events…',
+      ['Use tool', 'Calendar find events ×2', 'Calendar find events'],
+      'custom'
+    ]
   ];
   for (const [prompt, label, labels, name] of scenarios) {
     await draft(page).fill(prompt);
@@ -24,18 +38,32 @@ await run('tool-labels', async ({page, screenshot}) => {
     await status(page, label);
     assert.equal(await live.innerText(), label);
     assert.equal(await live.getAttribute('aria-hidden'), 'true');
-    assert.equal(await page.getByRole('status').filter({hasText: label}).count(), 1);
+    assert.equal(
+      await page.getByRole('status').filter({hasText: label}).count(),
+      1
+    );
     assert.equal(await page.locator('#typing-indicator').isVisible(), false);
     await screenshot(`${name}-live`);
-    assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {method: 'POST'})).status, 204);
+    assert.equal(
+      (
+        await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {
+          method: 'POST'
+        })
+      ).status,
+      204
+    );
     await status(page, 'Ready');
     await checkRows(traces.last(), labels);
     assert.equal(await live.count(), 0);
-    assert.doesNotMatch(await page.locator('#thread').textContent(), /vision_analyze|mcp__|Private fixture (argument|output)/);
+    assert.doesNotMatch(
+      await page.locator('#thread').textContent(),
+      /vision_analyze|mcp__|Private fixture (argument|output)/
+    );
     await screenshot(`${name}-history`);
   }
   await page.reload();
   await status(page, 'Ready');
   assert.equal(await traces.count(), scenarios.length);
-  for (const [i, [, , labels]] of scenarios.entries()) await checkRows(traces.nth(i), labels);
+  for (const [i, [, , labels]] of scenarios.entries())
+    await checkRows(traces.nth(i), labels);
 });

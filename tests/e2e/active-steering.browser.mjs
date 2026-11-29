@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
-import {button, createTopic, draft, eventually, run, status} from './browser.mjs';
+import {
+  button,
+  createTopic,
+  draft,
+  eventually,
+  run,
+  status
+} from './browser.mjs';
 
 await run('active-steering', async ({context, page, screenshot}) => {
-  const submits = [], steers = [], replies = [], starts = [];
-  let interrupts = 0, completedTools = 0, fault;
+  const submits = [],
+    steers = [],
+    replies = [],
+    starts = [];
+  let interrupts = 0,
+    completedTools = 0,
+    fault;
   let resumeAcknowledgement;
-  let holdIdle = false, resumeIdle;
+  let holdIdle = false,
+    resumeIdle;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
     const pending = new Map();
@@ -22,9 +35,14 @@ await run('active-steering', async ({context, page, screenshot}) => {
     });
     stock.onMessage(raw => {
       const frame = JSON.parse(raw);
-      if (frame.params?.type === 'message.start') starts.push(frame.params.admission_id);
+      if (frame.params?.type === 'message.start')
+        starts.push(frame.params.admission_id);
       if (frame.params?.type === 'tool.complete') completedTools++;
-      if (holdIdle && frame.params?.type === 'session.info' && frame.params.payload?.running === false) {
+      if (
+        holdIdle &&
+        frame.params?.type === 'session.info' &&
+        frame.params.payload?.running === false
+      ) {
         resumeIdle = () => browser.send(raw);
         return;
       }
@@ -41,10 +59,19 @@ await run('active-steering', async ({context, page, screenshot}) => {
     });
   });
   const release = async path => {
-    assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/${path}`, {method: 'POST'})).status, 204);
+    assert.equal(
+      (
+        await fetch(`${process.env.CHANNELS_TEST_MODEL}/${path}`, {
+          method: 'POST'
+        })
+      ).status,
+      204
+    );
   };
   await createTopic(page, 'Steering fixture');
-  const steer = button(page, 'Steer'), send = button(page, 'Send'), message = draft(page);
+  const steer = button(page, 'Steer'),
+    send = button(page, 'Send'),
+    message = draft(page);
   const notice = page.locator('#notice');
   const assistant = page.getByRole('article', {name: 'Assistant', exact: true});
   const user = page.getByRole('article', {name: 'User', exact: true});
@@ -58,104 +85,221 @@ await run('active-steering', async ({context, page, screenshot}) => {
   await send.click();
   await status(page, 'Receiving reply');
   await dots.waitFor();
-  assert.equal(await live.count(), 0, 'No timeline activity appears before the first call');
-  assert.deepEqual(await steer.boundingBox(), target, 'Steer reuses the Send button position and size');
+  assert.equal(
+    await live.count(),
+    0,
+    'No timeline activity appears before the first call'
+  );
+  assert.deepEqual(
+    await steer.boundingBox(),
+    target,
+    'Steer reuses the Send button position and size'
+  );
   assert.equal(await send.count(), 0);
   assert.equal(await page.locator('#composer button[type=submit]').count(), 1);
-  assert.equal(await steer.getAttribute('title'), 'Steer this reply (text only)');
+  assert.equal(
+    await steer.getAttribute('title'),
+    'Steer this reply (text only)'
+  );
   const ax = await page.context().newCDPSession(page);
   const {root} = await ax.send('DOM.getDocument');
-  const {nodeId} = await ax.send('DOM.querySelector', {nodeId: root.nodeId, selector: '#send'});
-  const {nodes: [steerNode]} = await ax.send('Accessibility.getPartialAXTree', {nodeId, fetchRelatives: false});
+  const {nodeId} = await ax.send('DOM.querySelector', {
+    nodeId: root.nodeId,
+    selector: '#send'
+  });
+  const {
+    nodes: [steerNode]
+  } = await ax.send('Accessibility.getPartialAXTree', {
+    nodeId,
+    fetchRelatives: false
+  });
   assert.equal(steerNode.description?.value, 'Text only.');
   await ax.detach();
   assert.equal(await notice.textContent(), '');
   assert.equal(await steer.isEnabled(), false, 'Steer needs draft text');
   await message.fill('Change the tool turn answer');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Attach files').click()]);
-  await chooser.setFiles({name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture')});
-  assert.equal(await steer.isEnabled(), false, 'Steer must not send or drop attached files');
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    button(page, 'Attach files').click()
+  ]);
+  await chooser.setFiles({
+    name: 'note.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('fixture')
+  });
+  assert.equal(
+    await steer.isEnabled(),
+    false,
+    'Steer must not send or drop attached files'
+  );
   await message.press('Enter');
   await page.locator('#draft-images button').click();
   assert.equal(await steer.isEnabled(), true);
   await screenshot('steer-available');
   assert.deepEqual(submits, ['Steering tool turn']);
-  assert.equal(steers.length, 0, 'Enter must not steer while attachments are selected');
+  assert.equal(
+    steers.length,
+    0,
+    'Enter must not steer while attachments are selected'
+  );
 
   for (const refusal of ['topic', 'generation']) {
     fault = refusal;
     await steer.click();
-    await eventually(async () => (await notice.textContent()).includes('Your draft is intact.'), 'Steering refusal is visible');
+    await eventually(
+      async () =>
+        (await notice.textContent()).includes('Your draft is intact.'),
+      'Steering refusal is visible'
+    );
     assert.equal(await message.inputValue(), 'Change the tool turn answer');
-    assert.equal(await user.getByText('Change the tool turn answer', {exact: true}).count(), 0);
+    assert.equal(
+      await user
+        .getByText('Change the tool turn answer', {exact: true})
+        .count(),
+      0
+    );
   }
   assert.deepEqual(replies, ['stale_topic', 'stale_generation']);
   await screenshot('steer-refused');
   fault = undefined;
   await message.press('Enter');
-  await eventually(async () => await message.inputValue() === '', 'Confirmed steering clears the draft');
+  await eventually(
+    async () => (await message.inputValue()) === '',
+    'Confirmed steering clears the draft'
+  );
   assert.equal(replies.at(-1), 'queued');
   const guidance = user.getByText('Change the tool turn answer', {exact: true});
   await guidance.waitFor();
-  assert.deepEqual(await page.locator('#thread article').allTextContents(),
-    ['Steering tool turn', 'Change the tool turn answer']);
+  assert.deepEqual(await page.locator('#thread article').allTextContents(), [
+    'Steering tool turn',
+    'Change the tool turn answer'
+  ]);
   assert.equal(await assistant.count(), 0, 'The first reply is still held');
   await context.setOffline(true);
   await status(page, 'Offline. Reconnecting when back online…');
   await context.setOffline(false);
   await status(page, 'Receiving reply');
-  assert.equal(await guidance.count(), 1, 'Reconnect keeps one acknowledged bubble before persistence');
+  assert.equal(
+    await guidance.count(),
+    1,
+    'Reconnect keeps one acknowledged bubble before persistence'
+  );
   await screenshot('steer-confirmed-while-running');
   await page.reload();
   await status(page, 'Receiving reply');
-  assert.equal(await guidance.count(), 0, 'Reload cannot restore an acknowledgement-only bubble');
+  assert.equal(
+    await guidance.count(),
+    0,
+    'Reload cannot restore an acknowledgement-only bubble'
+  );
   await release('release-tool');
   await eventually(() => completedTools === 5, 'Stock finished all five tools');
-  await eventually(async () => await live.innerText() === 'Running a command…' &&
-    !(await live.locator('.tool-wave').count()), 'The latest completed call stays visible while the reply is active');
+  await eventually(
+    async () =>
+      (await live.innerText()) === 'Running a command…' &&
+      !(await live.locator('.tool-wave').count()),
+    'The latest completed call stays visible while the reply is active'
+  );
   await status(page, 'Running a command…');
   await screenshot('latest-tool');
-  const indicator = () => live.evaluate(row => {
-    const dot = getComputedStyle(row, '::before');
-    return {color: dot.backgroundColor, width: dot.width, height: dot.height, animation: dot.animationName};
-  });
+  const indicator = () =>
+    live.evaluate(row => {
+      const dot = getComputedStyle(row, '::before');
+      return {
+        color: dot.backgroundColor,
+        width: dot.width,
+        height: dot.height,
+        animation: dot.animationName
+      };
+    });
   const dot = await indicator();
-  assert.notEqual(dot.color, 'rgba(0, 0, 0, 0)', 'The live dot remains painted once the tool finishes');
-  assert.deepEqual([dot.width, dot.height, dot.animation], ['6px', '6px', 'none']);
-  assert.equal(await page.getByRole('status').filter({hasText: /^Running a command…$/}).count(), 1);
-  assert.equal(await live.getAttribute('aria-hidden'), 'true', 'The visible label does not announce separately');
-  assert.equal(await dots.isVisible(), false, 'Tool activity replaces the typing dots');
+  assert.notEqual(
+    dot.color,
+    'rgba(0, 0, 0, 0)',
+    'The live dot remains painted once the tool finishes'
+  );
+  assert.deepEqual(
+    [dot.width, dot.height, dot.animation],
+    ['6px', '6px', 'none']
+  );
+  assert.equal(
+    await page
+      .getByRole('status')
+      .filter({hasText: /^Running a command…$/})
+      .count(),
+    1
+  );
+  assert.equal(
+    await live.getAttribute('aria-hidden'),
+    'true',
+    'The visible label does not announce separately'
+  );
+  assert.equal(
+    await dots.isVisible(),
+    false,
+    'Tool activity replaces the typing dots'
+  );
   await page.emulateMedia({reducedMotion: 'reduce'});
-  assert.deepEqual(await indicator(), dot, 'Reduced motion preserves the steady dot');
+  assert.deepEqual(
+    await indicator(),
+    dot,
+    'Reduced motion preserves the steady dot'
+  );
   await page.emulateMedia({reducedMotion: 'no-preference'});
   const bookmark = page.url();
   const otherTopic = page.getByRole('button', {name: /^Fixture Matrix topic/});
-  if (!(await otherTopic.isVisible())) await button(page, 'Back to Topics').click();
+  if (!(await otherTopic.isVisible()))
+    await button(page, 'Back to Topics').click();
   await otherTopic.click();
   await status(page, 'Ready');
-  assert.equal(await live.count(), 0, 'A different topic never shows the active tool');
+  assert.equal(
+    await live.count(),
+    0,
+    'A different topic never shows the active tool'
+  );
   await page.goto(bookmark);
   await status(page, 'Running a command…');
-  assert.equal(await live.innerText(), 'Running a command…', 'Returning to the running reply restores its latest tool');
+  assert.equal(
+    await live.innerText(),
+    'Running a command…',
+    'Returning to the running reply restores its latest tool'
+  );
   await release('release-reply');
   await assistant.getByText('Guidance reached the current turn.').waitFor();
   await status(page, 'Ready');
   assert.equal(await live.count(), 0);
   assert.equal(await dots.isVisible(), false);
-  assert.equal(await page.getByText('Tool activity', {exact: true}).isVisible(), true);
-  assert.deepEqual((await assistant.locator('.reply-copy').allTextContents()).map(text => text.trim()),
-    ['Guidance reached the current turn.']);
-  assert.deepEqual(await user.allTextContents(), ['Steering tool turn', 'Change the tool turn answer']);
+  assert.equal(
+    await page.getByText('Tool activity', {exact: true}).isVisible(),
+    true
+  );
+  assert.deepEqual(
+    (await assistant.locator('.reply-copy').allTextContents()).map(text =>
+      text.trim()
+    ),
+    ['Guidance reached the current turn.']
+  );
+  assert.deepEqual(await user.allTextContents(), [
+    'Steering tool turn',
+    'Change the tool turn answer'
+  ]);
   assert.match(starts[0] ?? '', /^[a-f0-9]{32}$/);
   assert.equal(new Set(starts).size, 1);
   assert.equal(await steer.isVisible(), false);
   await screenshot('steer-in-current-reply');
   const activity = page.locator('details.tool-trace');
-  assert.equal(await activity.getAttribute('open'), null, 'Settled tool activity starts collapsed');
+  assert.equal(
+    await activity.getAttribute('open'),
+    null,
+    'Settled tool activity starts collapsed'
+  );
   const summary = activity.locator('summary');
   const checkSummary = async () => {
-    assert.equal(await summary.getByText('5 calls', {exact: true}).isVisible(), true,
-      'The total includes the failed command');
+    assert.equal(
+      await summary.getByText('5 calls', {exact: true}).isVisible(),
+      true,
+      'The total includes the failed command'
+    );
     assert.doesNotMatch(await summary.innerText(), /\bfailed\b/i);
     const accessibleSummary = await summary.ariaSnapshot();
     assert.match(accessibleSummary, /Tool activity.*5 calls/);
@@ -164,12 +308,20 @@ await run('active-steering', async ({context, page, screenshot}) => {
   await checkSummary();
   await summary.click();
   await checkSummary();
-  assert.deepEqual((await activity.getByRole('listitem').allTextContents()).map(text => text.trim()),
-    ['Run command ×3', 'Read file', 'Run command']);
+  assert.deepEqual(
+    (await activity.getByRole('listitem').allTextContents()).map(text =>
+      text.trim()
+    ),
+    ['Run command ×3', 'Read file', 'Run command']
+  );
   await screenshot('grouped-tool-activity');
   await page.reload();
   await status(page, 'Ready');
-  assert.equal(await guidance.count(), 1, 'Reload restores the persisted mid-turn steer without its model wrapper');
+  assert.equal(
+    await guidance.count(),
+    1,
+    'Reload restores the persisted mid-turn steer without its model wrapper'
+  );
 
   const startLate = async guidance => {
     await message.fill('Steering late turn');
@@ -177,36 +329,64 @@ await run('active-steering', async ({context, page, screenshot}) => {
     await release('wait-late');
     await status(page, 'Receiving reply');
     assert.equal(await dots.isVisible(), true);
-    assert.equal(await live.count(), 0, 'A new turn does not inherit the previous tool label');
+    assert.equal(
+      await live.count(),
+      0,
+      'A new turn does not inherit the previous tool label'
+    );
     await message.fill(guidance);
   };
   await startLate('Late steering guidance, confirmed');
   await steer.click();
-  await eventually(async () => await message.inputValue() === '', 'Confirmed late steering clears the draft');
+  await eventually(
+    async () => (await message.inputValue()) === '',
+    'Confirmed late steering clears the draft'
+  );
   assert.equal(replies.at(-1), 'queued');
   assert.equal(await notice.textContent(), '');
-  const late = user.getByText('Late steering guidance, confirmed', {exact: true});
+  const late = user.getByText('Late steering guidance, confirmed', {
+    exact: true
+  });
   assert.equal(await late.count(), 1);
   await message.fill('Late steering guidance, confirmed');
   await steer.click();
-  await eventually(async () => await message.inputValue() === '', 'The second confirmed steer clears the draft');
-  assert.equal(await late.count(), 2, 'Two deliberate identical steers each appear live');
+  await eventually(
+    async () => (await message.inputValue()) === '',
+    'The second confirmed steer clears the draft'
+  );
+  assert.equal(
+    await late.count(),
+    2,
+    'Two deliberate identical steers each appear live'
+  );
   holdIdle = true;
   await release('release');
   const followUp = assistant.getByText('Stock Hermes ran a follow-up.');
   await followUp.waitFor();
   await status(page, 'Receiving reply');
-  await eventually(() => resumeIdle, 'The stock transcript arrives before the idle event');
+  await eventually(
+    () => resumeIdle,
+    'The stock transcript arrives before the idle event'
+  );
   assert.equal(await notice.textContent(), '');
   assert.deepEqual(await user.allTextContents(), [
-    'Steering tool turn', 'Change the tool turn answer', 'Steering late turn',
-    'Late steering guidance, confirmed\nLate steering guidance, confirmed',
+    'Steering tool turn',
+    'Change the tool turn answer',
+    'Steering late turn',
+    'Late steering guidance, confirmed\nLate steering guidance, confirmed'
   ]);
-  const conversation = await page.locator('#thread article.yours > p, #thread article .reply-copy').allTextContents();
-  assert.deepEqual(conversation.slice(-4).map(text => text.trim()), [
-    'Steering late turn', 'The original reply finished.',
-    'Late steering guidance, confirmed\nLate steering guidance, confirmed', 'Stock Hermes ran a follow-up.',
-  ]);
+  const conversation = await page
+    .locator('#thread article.yours > p, #thread article .reply-copy')
+    .allTextContents();
+  assert.deepEqual(
+    conversation.slice(-4).map(text => text.trim()),
+    [
+      'Steering late turn',
+      'The original reply finished.',
+      'Late steering guidance, confirmed\nLate steering guidance, confirmed',
+      'Stock Hermes ran a follow-up.'
+    ]
+  );
   holdIdle = false;
   resumeIdle();
   await status(page, 'Ready');
@@ -215,38 +395,86 @@ await run('active-steering', async ({context, page, screenshot}) => {
   await startLate('Late steering guidance');
   fault = 'drop';
   await steer.click();
-  await eventually(() => replies.length === 6, 'Hermes acknowledged the late steer');
+  await eventually(
+    () => replies.length === 6,
+    'Hermes acknowledged the late steer'
+  );
   assert.equal(replies.at(-1), 'queued');
-  await eventually(async () => (await notice.textContent()).includes('Steering wasn’t confirmed'), 'Lost acknowledgement is explicit');
+  await eventually(
+    async () =>
+      (await notice.textContent()).includes('Steering wasn’t confirmed'),
+    'Lost acknowledgement is explicit'
+  );
   await status(page, 'Receiving reply');
-  assert.equal(await user.getByText('Late steering guidance', {exact: true}).count(), 0,
-    'A dropped acknowledgement never creates a speculative bubble');
+  assert.equal(
+    await user.getByText('Late steering guidance', {exact: true}).count(),
+    0,
+    'A dropped acknowledgement never creates a speculative bubble'
+  );
   await release('release');
   await followUp.nth(1).waitFor();
   await status(page, 'Ready');
-  await eventually(async () => (await notice.textContent()).includes('Steering wasn’t confirmed'), 'Lost acknowledgment is explicit after reconnect');
+  await eventually(
+    async () =>
+      (await notice.textContent()).includes('Steering wasn’t confirmed'),
+    'Lost acknowledgment is explicit after reconnect'
+  );
   const preservedDraft = await message.inputValue();
   assert.equal(preservedDraft, 'Late steering guidance');
-  assert.deepEqual((await assistant.locator('.reply-copy').allTextContents()).map(text => text.trim()), [
-    'Guidance reached the current turn.',
-    'The original reply finished.', 'Stock Hermes ran a follow-up.',
-    'The original reply finished.', 'Stock Hermes ran a follow-up.',
-  ]);
-  assert.equal((await user.allTextContents()).filter(text => text === 'Late steering guidance').length, 1);
+  assert.deepEqual(
+    (await assistant.locator('.reply-copy').allTextContents()).map(text =>
+      text.trim()
+    ),
+    [
+      'Guidance reached the current turn.',
+      'The original reply finished.',
+      'Stock Hermes ran a follow-up.',
+      'The original reply finished.',
+      'Stock Hermes ran a follow-up.'
+    ]
+  );
+  assert.equal(
+    (await user.allTextContents()).filter(
+      text => text === 'Late steering guidance'
+    ).length,
+    1
+  );
   assert.equal(await steer.isVisible(), false);
   await screenshot('steer-unconfirmed');
   await startLate('Late steering guidance, transcript first');
   fault = 'hold';
   await steer.click();
-  await eventually(() => resumeAcknowledgement, 'Stock acknowledged before releasing the RPC response');
+  await eventually(
+    () => resumeAcknowledgement,
+    'Stock acknowledged before releasing the RPC response'
+  );
   await release('release');
-  const transcriptFirst = user.getByText('Late steering guidance, transcript first', {exact: true});
+  const transcriptFirst = user.getByText(
+    'Late steering guidance, transcript first',
+    {exact: true}
+  );
   await transcriptFirst.waitFor();
   resumeAcknowledgement();
-  await eventually(async () => await message.inputValue() === '', 'Delayed acknowledgement clears the draft');
-  assert.equal(await transcriptFirst.count(), 1, 'An acknowledgement after the transcript does not add another bubble');
-  assert.deepEqual(submits, ['Steering tool turn', 'Steering late turn', 'Steering late turn', 'Steering late turn']);
-  assert.equal(steers.length, 7, 'Neither a refusal nor reconnection auto-retries steering');
+  await eventually(
+    async () => (await message.inputValue()) === '',
+    'Delayed acknowledgement clears the draft'
+  );
+  assert.equal(
+    await transcriptFirst.count(),
+    1,
+    'An acknowledgement after the transcript does not add another bubble'
+  );
+  assert.deepEqual(submits, [
+    'Steering tool turn',
+    'Steering late turn',
+    'Steering late turn',
+    'Steering late turn'
+  ]);
+  assert.equal(
+    steers.length,
+    7,
+    'Neither a refusal nor reconnection auto-retries steering'
+  );
   assert.equal(interrupts, 0);
   return {submits, steerReplies: replies, interrupts, preservedDraft};
 });

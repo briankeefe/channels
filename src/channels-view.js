@@ -1,10 +1,20 @@
 import {renderReplyMarkdown} from './reply-markdown.mjs';
 
 const $ = selector => document.querySelector(selector);
-const screen = $('.screen'), conversation = $('.conversation'), feed = $('#feed'), thread = $('#thread');
-const workspace = $('#workspace'), find = $('#find'), keyword = $('#keyword'), results = $('#results');
-const search = $('#search'), files = $('#files'), preview = $('#image-preview'), imageContent = $('#image-content');
-const topicsBack = $('#topics-back'), dismiss = $('#dismiss');
+const screen = $('.screen'),
+  conversation = $('.conversation'),
+  feed = $('#feed'),
+  thread = $('#thread');
+const workspace = $('#workspace'),
+  find = $('#find'),
+  keyword = $('#keyword'),
+  results = $('#results');
+const search = $('#search'),
+  files = $('#files'),
+  preview = $('#image-preview'),
+  imageContent = $('#image-content');
+const topicsBack = $('#topics-back'),
+  dismiss = $('#dismiss');
 // Allow a desktop rail and two readable columns before splitting the workspace.
 const wide = matchMedia('(min-width: 65rem) and (min-height: 38rem)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -14,10 +24,20 @@ reducedMotion.addEventListener('change', () => {
     if (animation.id === 'message-arrival') animation.cancel();
   }
 });
-let page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
-let bottomPosition, followPaused = false, newestRow = 0;
+let page,
+  opener,
+  match,
+  query,
+  loaded,
+  restoreScroll,
+  rows = new Map(),
+  attachments = new Map();
+let bottomPosition,
+  followPaused = false,
+  newestRow = 0;
 let pendingRow;
-let sendAnchor, sendRoom = 0;
+let sendAnchor,
+  sendRoom = 0;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -39,9 +59,15 @@ function fileURL(raw) {
   if (!raw) return null;
   try {
     const url = new URL(raw, location.href);
-    return url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) &&
-      !url.username && !url.password ? url.href : null;
-  } catch { return null; }
+    return url.origin === location.origin &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
 }
 function fileLink(file, url, label = file.name || 'Download attachment') {
   const link = node('a', 'attachment-link', label);
@@ -62,20 +88,33 @@ function video(file, url) {
   player.controls = player.playsInline = true;
   player.preload = 'metadata';
   player.setAttribute('aria-label', file.name);
-  player.addEventListener('error', () => {
-    player.replaceWith(node('p', 'file-note', 'Playback unavailable.'), fileLink(file, url));
-  }, {once: true});
+  player.addEventListener(
+    'error',
+    () => {
+      player.replaceWith(
+        node('p', 'file-note', 'Playback unavailable.'),
+        fileLink(file, url)
+      );
+    },
+    {once: true}
+  );
   player.src = url;
   return player;
 }
 function showImage(file, url) {
   const img = image(file, url, 'eager');
-  img.addEventListener('error', () => img.replaceWith(node('p', 'file-note', 'Image unavailable.')), {once: true});
+  img.addEventListener(
+    'error',
+    () => img.replaceWith(node('p', 'file-note', 'Image unavailable.')),
+    {once: true}
+  );
   imageContent.replaceChildren(img);
   $('#image-caption').textContent = file.name || 'Image attachment';
   preview.showModal();
 }
-preview.addEventListener('close', () => { if (!preview.open) imageContent.replaceChildren(); });
+preview.addEventListener('close', () => {
+  if (!preview.open) imageContent.replaceChildren();
+});
 
 async function copyText(value, status) {
   status.textContent = '';
@@ -92,12 +131,24 @@ function replyProse(text) {
   prose.innerHTML = renderReplyMarkdown(text);
   for (const code of prose.querySelectorAll('pre > code')) {
     const pre = code.parentElement;
-    const language = code.className.startsWith('language-') ? code.className.slice(9) : '';
+    const language = code.className.startsWith('language-')
+      ? code.className.slice(9)
+      : '';
     const bar = node('div', 'reply-code-bar');
     const status = node('span', 'reply-code-status');
     status.setAttribute('role', 'status');
-    const copy = button('reply-code-copy', 'Copy', () => copyText(code.textContent, status));
-    bar.append(node('span', 'reply-code-language', /^(?:sh|bash|shell)$/i.test(language) ? 'Shell' : language || 'Text'), status, copy);
+    const copy = button('reply-code-copy', 'Copy', () =>
+      copyText(code.textContent, status)
+    );
+    bar.append(
+      node(
+        'span',
+        'reply-code-language',
+        /^(?:sh|bash|shell)$/i.test(language) ? 'Shell' : language || 'Text'
+      ),
+      status,
+      copy
+    );
     const block = node('div', 'reply-code');
     pre.replaceWith(block);
     block.append(bar, pre);
@@ -105,7 +156,12 @@ function replyProse(text) {
   for (const table of prose.querySelectorAll('table')) {
     for (const header of table.tHead.rows[0].cells) {
       const cells = Array.from(table.rows, row => row.cells[header.cellIndex]);
-      if (cells.every(cell => cell.textContent.trim().length <= 16 && !cell.querySelector('br'))) {
+      if (
+        cells.every(
+          cell =>
+            cell.textContent.trim().length <= 16 && !cell.querySelector('br')
+        )
+      ) {
         for (const cell of cells) cell.classList.add('compact-cell');
       }
     }
@@ -144,14 +200,21 @@ const toolLabels = {
   todo_list: ['Updating the task list', 'Update task list'],
   tool_call: ['Using a tool', 'Use tool'],
   tool_search: ['Finding tools', 'Find tools'],
-  tool_describe: ['Checking tool details', 'Check tool details'],
+  tool_describe: ['Checking tool details', 'Check tool details']
 };
 function labelsForTool(name) {
   if (Object.hasOwn(toolLabels, name)) return toolLabels[name];
-  const words = /^[\w.-]{1,100}$/.test(name) ? name.replace(/^mcp[_.-]+/i, '')
-    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[_.-]+/g, ' ').trim().toLowerCase() : '';
-  if (words === 'tool' || words.length > 64 || !/[a-z]{2}/.test(words)) return ['Using a tool', 'Use tool'];
+  const words = /^[\w.-]{1,100}$/.test(name)
+    ? name
+        .replace(/^mcp[_.-]+/i, '')
+        .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_.-]+/g, ' ')
+        .trim()
+        .toLowerCase()
+    : '';
+  if (words === 'tool' || words.length > 64 || !/[a-z]{2}/.test(words))
+    return ['Using a tool', 'Use tool'];
   const title = words[0].toUpperCase() + words.slice(1);
   return [`Using ${title}`, title];
 }
@@ -179,18 +242,32 @@ function activityRow(message) {
   }
   const trace = node('details', 'tool-trace');
   const summary = node('summary');
-  summary.append(node('span', 'tool-title', 'Tool activity'),
-    node('span', 'tool-count', `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`));
+  summary.append(
+    node('span', 'tool-title', 'Tool activity'),
+    node(
+      'span',
+      'tool-count',
+      `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`
+    )
+  );
   const list = node('ol');
   list.setAttribute('role', 'list');
-  for (let i = 0; i < calls.length;) {
+  for (let i = 0; i < calls.length; ) {
     const start = i;
     const call = calls[i++];
     const unrecorded = call.state === 'unrecorded';
-    while (calls[i]?.name === call.name && (calls[i].state === 'unrecorded') === unrecorded) i++;
+    while (
+      calls[i]?.name === call.name &&
+      (calls[i].state === 'unrecorded') === unrecorded
+    )
+      i++;
     const count = i - start;
     const [, label] = labelsForTool(call.name);
-    const item = node('li', '', count > 1 ? `${label} ×${count} ` : `${label} `);
+    const item = node(
+      'li',
+      '',
+      count > 1 ? `${label} ×${count} ` : `${label} `
+    );
     if (unrecorded) item.append(node('span', '', 'No result recorded'));
     list.append(item);
   }
@@ -199,26 +276,60 @@ function activityRow(message) {
 }
 
 function sameMessage(a, b) {
-  if (a.role === 'separator' || b.role === 'separator') return a.role === b.role && a.content === b.content;
+  if (a.role === 'separator' || b.role === 'separator')
+    return a.role === b.role && a.content === b.content;
   if (a.role === 'activity' || b.role === 'activity') {
-    return a.role === b.role && a.live === b.live && a.calls.length === b.calls.length &&
-      a.calls.every((call, i) => call.name === b.calls[i].name && call.state === b.calls[i].state);
+    return (
+      a.role === b.role &&
+      a.live === b.live &&
+      a.calls.length === b.calls.length &&
+      a.calls.every(
+        (call, i) =>
+          call.name === b.calls[i].name && call.state === b.calls[i].state
+      )
+    );
   }
-  return a.role === b.role && a.text === b.text && a.files.length === b.files.length &&
+  return (
+    a.role === b.role &&
+    a.text === b.text &&
+    a.files.length === b.files.length &&
     (a.fileNames?.length ?? 0) === (b.fileNames?.length ?? 0) &&
     (!a.fileNames || a.fileNames.every((name, i) => name === b.fileNames[i])) &&
-    a.files.every((file, i) => file.url === b.files[i].url && file.name === b.files[i].name && file.type === b.files[i].type);
+    a.files.every(
+      (file, i) =>
+        file.url === b.files[i].url &&
+        file.name === b.files[i].name &&
+        file.type === b.files[i].type
+    )
+  );
 }
 function addMessageActions(article, message) {
-  if (message.role !== 'assistant' || !Number.isSafeInteger(message.id) || !message.text) return;
+  if (
+    message.role !== 'assistant' ||
+    !Number.isSafeInteger(message.id) ||
+    !message.text
+  )
+    return;
   // Copy and quote display text only. Leave path-bearing lines out.
-  const safe = message.text.split(/\r?\n/).filter(line =>
-    !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)).join('\n').trim();
+  const safe = message.text
+    .split(/\r?\n/)
+    .filter(
+      line => !/(?:\bMEDIA:|::preview\b|@file:|\bfile:|[/\\]\S)/i.test(line)
+    )
+    .join('\n')
+    .trim();
   if (!safe) return;
-  const excerpt = safe.length > 500 ? `${safe.slice(0, 500).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : safe;
+  const excerpt =
+    safe.length > 500
+      ? `${safe
+          .slice(0, 500)
+          .replace(/[\uD800-\uDBFF]$/, '')
+          .trimEnd()}…`
+      : safe;
   const actions = node('div', 'message-actions');
   const trigger = button('message-actions-trigger', '');
-  trigger.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg>';
+  trigger.innerHTML =
+    '<svg class="icon" aria-hidden="true"><use href="#i-overflow"/></svg>';
   trigger.setAttribute('aria-label', 'Message actions');
   const popup = node('div', 'message-actions-popup');
   popup.popover = 'auto';
@@ -232,16 +343,34 @@ function addMessageActions(article, message) {
   status.setAttribute('role', 'status');
   function action(label, icon, run) {
     const control = button('', label, run);
-    control.insertAdjacentHTML('afterbegin', `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>`);
+    control.insertAdjacentHTML(
+      'afterbegin',
+      `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>`
+    );
     return control;
   }
   const doCopy = () => void copyText(safe, status);
-  const doReply = () => article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
-  const copy = action('Copy', 'i-copy', () => { popup.hidePopover(); doCopy(); });
+  const doReply = () =>
+    article.dispatchEvent(
+      new CustomEvent('message-reply', {bubbles: true, detail: excerpt})
+    );
+  const copy = action('Copy', 'i-copy', () => {
+    popup.hidePopover();
+    doCopy();
+  });
   copy.autofocus = true;
-  popup.append(copy, action('Reply', 'i-reply', () => { popup.hidePopover(); doReply(); }));
+  popup.append(
+    copy,
+    action('Reply', 'i-reply', () => {
+      popup.hidePopover();
+      doReply();
+    })
+  );
   const inline = node('div', 'message-actions-inline');
-  inline.append(action('Copy', 'i-copy', doCopy), action('Reply', 'i-reply', doReply));
+  inline.append(
+    action('Copy', 'i-copy', doCopy),
+    action('Reply', 'i-reply', doReply)
+  );
   actions.append(trigger, popup, inline, status);
   article.append(actions);
 
@@ -249,23 +378,48 @@ function addMessageActions(article, message) {
   let press;
   article.addEventListener('pointerdown', event => {
     press = undefined;
-    if (event.pointerType !== 'touch' || !event.isPrimary ||
-        trigger.getClientRects().length === 0 || event.target.closest('button,a,video,audio,pre')) return;
-    press = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp};
+    if (
+      event.pointerType !== 'touch' ||
+      !event.isPrimary ||
+      trigger.getClientRects().length === 0 ||
+      event.target.closest('button,a,video,audio,pre')
+    )
+      return;
+    press = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp
+    };
   });
   article.addEventListener('pointermove', event => {
-    if (press?.id === event.pointerId &&
-        Math.hypot(press.x - event.clientX, press.y - event.clientY) > 10) press = undefined;
+    if (
+      press?.id === event.pointerId &&
+      Math.hypot(press.x - event.clientX, press.y - event.clientY) > 10
+    )
+      press = undefined;
   });
-  article.addEventListener('pointercancel', () => { press = undefined; });
+  article.addEventListener('pointercancel', () => {
+    press = undefined;
+  });
   article.addEventListener('pointerup', event => {
     if (press?.id !== event.pointerId) return;
     const held = event.timeStamp - press.time;
     press = undefined;
-    if (held < 500 || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+    if (
+      held < 500 ||
+      getSelection()?.isCollapsed === false ||
+      popup.matches(':popover-open')
+    )
+      return;
     // Open after the touch-generated click so it cannot light-dismiss its own popover.
     requestAnimationFrame(() => {
-      if (!trigger.checkVisibility() || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+      if (
+        !trigger.checkVisibility() ||
+        getSelection()?.isCollapsed === false ||
+        popup.matches(':popover-open')
+      )
+        return;
       actions.dataset.touchOpen = '';
       popup.showPopover({source: trigger});
     });
@@ -285,26 +439,39 @@ function messageRow(message, id) {
   const user = message.role === 'user';
   const scheduled = message.role === 'cron';
   const author = user ? 'User' : scheduled ? 'Scheduled result' : 'Assistant';
-  const article = node('article', user ? 'msg yours' : scheduled ? 'msg cron-note' : 'msg');
+  const article = node(
+    'article',
+    user ? 'msg yours' : scheduled ? 'msg cron-note' : 'msg'
+  );
   article.dataset.id = id;
   article.dataset.role = message.role;
   article.setAttribute('aria-label', author);
   article.tabIndex = -1;
   if (scheduled) article.append(node('span', 'meta', author));
   if (message.text) {
-    article.append(message.role === 'assistant' ? replyProse(message.text) : node('p', '', message.text));
+    article.append(
+      message.role === 'assistant'
+        ? replyProse(message.text)
+        : node('p', '', message.text)
+    );
   }
-  for (const name of message.fileNames ?? []) article.append(node('p', 'file-note', `Attached: ${name}`));
+  for (const name of message.fileNames ?? [])
+    article.append(node('p', 'file-note', `Attached: ${name}`));
   for (const file of message.files) {
     const url = fileURL(file.url);
     if (!url) continue;
     if (file.type.startsWith('image/')) {
       const thumb = button('thumb', '', () => showImage(file, url));
       const img = image(file, url, 'lazy');
-      img.addEventListener('error', () => thumb.replaceWith(node('p', 'file-note', 'Image unavailable.')), {once: true});
+      img.addEventListener(
+        'error',
+        () => thumb.replaceWith(node('p', 'file-note', 'Image unavailable.')),
+        {once: true}
+      );
       thumb.append(img);
       article.append(thumb);
-      if (message.role === 'assistant') article.append(fileLink(file, url, `Download ${img.alt}`));
+      if (message.role === 'assistant')
+        article.append(fileLink(file, url, `Download ${img.alt}`));
     } else if (file.type.startsWith('video/')) {
       article.append(video(file, url));
     } else {
@@ -343,11 +510,16 @@ function layoutWorkspace() {
   const split = Boolean(page) && !full;
   screen.toggleAttribute('data-split', split);
   dismiss.ariaLabel = dismiss.title = split ? 'Close Files' : 'Back to chat';
-  dismiss.querySelector('use').setAttribute('href', split ? '#i-close' : '#i-back');
+  dismiss
+    .querySelector('use')
+    .setAttribute('href', split ? '#i-close' : '#i-back');
   restorePosition();
 }
 wide.addEventListener('change', () => {
-  const disappearing = page === 'files' && !wide.matches && conversation.contains(document.activeElement);
+  const disappearing =
+    page === 'files' &&
+    !wide.matches &&
+    conversation.contains(document.activeElement);
   layoutWorkspace();
   if (disappearing) $('#work-title').focus({preventScroll: true});
 });
@@ -359,7 +531,8 @@ function setWorkspace(next) {
   find.hidden = page !== 'search';
   search.setAttribute('aria-expanded', String(page === 'search'));
   files.setAttribute('aria-expanded', String(page === 'files'));
-  topicsBack.ariaLabel = topicsBack.title = page === 'files' ? 'Back to chat' : 'Back to Topics';
+  topicsBack.ariaLabel = topicsBack.title =
+    page === 'files' ? 'Back to chat' : 'Back to Topics';
   for (const player of results.querySelectorAll('audio,video')) player.pause();
   attachments = new Map();
   results.replaceChildren();
@@ -370,7 +543,10 @@ export function dismissWorkspace() {
   if (!page) return false;
   setWorkspace(null);
   if (opener?.getClientRects().length) opener.focus({preventScroll: true});
-  else (files.getClientRects().length ? files : $('#topic-overflow')).focus({preventScroll: true});
+  else
+    (files.getClientRects().length ? files : $('#topic-overflow')).focus({
+      preventScroll: true
+    });
   return true;
 }
 function clearMatch() {
@@ -382,7 +558,10 @@ function bottomGap() {
 }
 function movedUp() {
   // A shrinking transcript can clamp scrollTop without the reader moving.
-  return feed.scrollTop < Math.min(bottomPosition, feed.scrollHeight - feed.clientHeight) - 1;
+  return (
+    feed.scrollTop <
+    Math.min(bottomPosition, feed.scrollHeight - feed.clientHeight) - 1
+  );
 }
 const bottomObserver = new ResizeObserver(() => {
   if (bottomPosition === undefined || !feed.clientHeight) return;
@@ -415,11 +594,16 @@ function updateSendAnchor() {
   if (sendAnchor) {
     const {row, top} = sendAnchor;
     if (!row?.isConnected) return;
-    if (top !== undefined && Math.abs(feed.scrollTop - Math.min(top, feed.scrollHeight - height)) > 1) {
+    if (
+      top !== undefined &&
+      Math.abs(feed.scrollTop - Math.min(top, feed.scrollHeight - height)) > 1
+    ) {
       // Give the reader control without clamping them out of the short turn.
       // Keep only the room required by their current position, and let layout consume it.
       const position = feed.scrollTop;
-      stopSendAnchor(Math.min(sendRoom, Math.max(0, Math.ceil(position - Math.max(0, end)))));
+      stopSendAnchor(
+        Math.min(sendRoom, Math.max(0, Math.ceil(position - Math.max(0, end))))
+      );
       if (!sendRoom && position > top && bottomGap() <= 1) followBottom();
     } else {
       // offsetTop is relative to #feed and ignores the arrival animation's translate.
@@ -429,7 +613,12 @@ function updateSendAnchor() {
       sendAnchor.top = feed.scrollTop;
     }
   } else if (sendRoom) {
-    stopSendAnchor(Math.min(sendRoom, Math.max(0, Math.ceil(feed.scrollTop - Math.max(0, end)))));
+    stopSendAnchor(
+      Math.min(
+        sendRoom,
+        Math.max(0, Math.ceil(feed.scrollTop - Math.max(0, end)))
+      )
+    );
   }
 }
 const sendObserver = new ResizeObserver(updateSendAnchor);
@@ -472,7 +661,9 @@ export function revealScheduled(messages, event) {
   stopBottom();
   clearMatch();
   if (document.activeElement === feed) feed.blur();
-  const message = event && messages.find(item => item.role === 'cron' && item.event === event);
+  const message =
+    event &&
+    messages.find(item => item.role === 'cron' && item.event === event);
   const row = message && rows.get(String(message.id))?.element;
   if (row) row.scrollIntoView({block: 'start'});
   else followBottom();
@@ -486,7 +677,10 @@ function fileRow(id, file, url) {
     const thumbnail = image(file, url, 'lazy');
     thumbnail.setAttribute('aria-hidden', 'true');
     const label = node('span', 'item-copy');
-    label.append(node('span', 'item-title', name), node('span', 'meta', 'Preview image'));
+    label.append(
+      node('span', 'item-title', name),
+      node('span', 'meta', 'Preview image')
+    );
     resource.append(thumbnail, label);
     item.append(resource);
   } else if (file.type.startsWith('video/')) {
@@ -516,16 +710,30 @@ function renderFiles() {
   }
   attachments = next;
   const count = attachments.size;
-  placeChildren(results, count ? attachments.values() : [node('p', 'empty', 'No attachments in this channel.')]);
+  placeChildren(
+    results,
+    count
+      ? attachments.values()
+      : [node('p', 'empty', 'No attachments in this channel.')]
+  );
   say(`${count} ${count === 1 ? 'attachment' : 'attachments'}.`);
 }
 function renderSearch() {
   if (!query) {
-    results.replaceChildren(node('p', 'empty', 'Enter a word or phrase to search this channel’s message history.'));
+    results.replaceChildren(
+      node(
+        'p',
+        'empty',
+        'Enter a word or phrase to search this channel’s message history.'
+      )
+    );
     say('');
     return;
   }
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
+  const pattern = new RegExp(
+    query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    'iu'
+  );
   const found = [];
   for (const [id, {message}] of rows) {
     if (message.role === 'separator' || message.role === 'activity') continue;
@@ -534,18 +742,35 @@ function renderSearch() {
     const end = hit.index + hit[0].length;
     const result = button('result', '', () => jump(id));
     const excerpt = node('span', 'item-copy');
-    excerpt.append(node('span', 'meta', message.role === 'user' ? 'You' : message.role === 'cron' ? 'Scheduled result' : 'Hermes'),
-      message.text.slice(Math.max(0, hit.index - 45), hit.index), node('mark', '', hit[0]), message.text.slice(end, end + 65));
+    excerpt.append(
+      node(
+        'span',
+        'meta',
+        message.role === 'user'
+          ? 'You'
+          : message.role === 'cron'
+            ? 'Scheduled result'
+            : 'Hermes'
+      ),
+      message.text.slice(Math.max(0, hit.index - 45), hit.index),
+      node('mark', '', hit[0]),
+      message.text.slice(end, end + 65)
+    );
     result.append(excerpt);
     found.push(result);
   }
   const count = found.length;
   const label = `${count} ${count === 1 ? 'match' : 'matches'}`;
-  results.replaceChildren(...(count ? [node('p', 'section-label', label), ...found] : [node('p', 'empty', 'No matching messages.')]));
+  results.replaceChildren(
+    ...(count
+      ? [node('p', 'section-label', label), ...found]
+      : [node('p', 'empty', 'No matching messages.')])
+  );
   say(label);
 }
 export function setWorkspaceTopicName(name) {
-  if (page) $('#work-context').textContent = page === 'search' ? name : `# ${name}`;
+  if (page)
+    $('#work-context').textContent = page === 'search' ? name : `# ${name}`;
 }
 export function openWorkspace(next, topicName, trigger) {
   opener = trigger;
@@ -558,12 +783,23 @@ export function openWorkspace(next, topicName, trigger) {
 }
 dismiss.onclick = dismissWorkspace;
 document.addEventListener('keydown', event => {
-  if (page && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && !document.querySelector('dialog[open], :popover-open')) {
+  if (
+    page &&
+    event.key === 'Escape' &&
+    !event.isComposing &&
+    !event.defaultPrevented &&
+    !document.querySelector('dialog[open], :popover-open')
+  ) {
     event.preventDefault();
     dismissWorkspace();
   }
 });
-keyword.oninput = () => { if (query) { query = ''; renderSearch(); } };
+keyword.oninput = () => {
+  if (query) {
+    query = '';
+    renderSearch();
+  }
+};
 $('#clear-search').onclick = () => {
   keyword.value = '';
   query = '';
@@ -593,14 +829,24 @@ export function clearView() {
 }
 
 function animateArrival(element, sent = false) {
-  element.animate({opacity: [sent ? 0.4 : 0.2, 1], translate: [sent ? '0 20px' : '0 14px', 'none']}, {
-    duration: sent ? 260 : 300,
-    easing: 'cubic-bezier(0.25, 0.7, 0.45, 1)',
-  }).id = 'message-arrival';
+  element.animate(
+    {
+      opacity: [sent ? 0.4 : 0.2, 1],
+      translate: [sent ? '0 20px' : '0 14px', 'none']
+    },
+    {
+      duration: sent ? 260 : 300,
+      easing: 'cubic-bezier(0.25, 0.7, 0.45, 1)'
+    }
+  ).id = 'message-arrival';
 }
 
 export function renderMessages(messages, live, pending, sent = false) {
-  const motion = loaded && !reducedMotion.matches && !document.hidden && !conversation.hidden;
+  const motion =
+    loaded &&
+    !reducedMotion.matches &&
+    !document.hidden &&
+    !conversation.hidden;
   const animate = live && motion;
   // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
   const previousNewest = newestRow;
@@ -621,18 +867,30 @@ export function renderMessages(messages, live, pending, sent = false) {
   let follow = atTail && !sendAnchor && !sendRoom && !followPaused;
   const previousTail = follow ? thread.lastElementChild : null;
   // Each openTopic result is a full snapshot, never an append-only event.
-  const unique = new Map(messages.map(message => [String(message.id), message]));
+  const unique = new Map(
+    messages.map(message => [String(message.id), message])
+  );
   const next = new Map();
   let changed = !loaded || unique.size !== rows.size;
   const former = rows.keys();
-  let anchoredRow, nextSend = false;
+  let anchoredRow,
+    nextSend = false;
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
     if (!old && message.steerPreview) steerArrived = true;
-    if (pending && message.role === 'user' && message.submissionId === pending.submissionId) pending = undefined;
-    const echo = pendingRow && message.role === 'user' && message.submissionId === pendingRow.message.submissionId;
-    if (typeof message.id === 'number') newestRow = Math.max(newestRow, message.id);
+    if (
+      pending &&
+      message.role === 'user' &&
+      message.submissionId === pending.submissionId
+    )
+      pending = undefined;
+    const echo =
+      pendingRow &&
+      message.role === 'user' &&
+      message.submissionId === pendingRow.message.submissionId;
+    if (typeof message.id === 'number')
+      newestRow = Math.max(newestRow, message.id);
     if (old && sameMessage(old.message, message)) {
       next.set(id, old);
     } else {
@@ -644,7 +902,13 @@ export function renderMessages(messages, live, pending, sent = false) {
       } else {
         element = messageRow(message, id);
       }
-      if (arrivals && !old && message.role === 'assistant' && message.id > previousNewest) arrivals.push(element);
+      if (
+        arrivals &&
+        !old &&
+        message.role === 'assistant' &&
+        message.id > previousNewest
+      )
+        arrivals.push(element);
       if (old && match === old.element) {
         match = element;
         match.classList.add('matched');
@@ -654,7 +918,8 @@ export function renderMessages(messages, live, pending, sent = false) {
       changed = true;
     }
     if (sendAnchor && message.role === 'user' && message.submissionId) {
-      if (message.submissionId === sendAnchor.id) anchoredRow = next.get(id).element;
+      if (message.submissionId === sendAnchor.id)
+        anchoredRow = next.get(id).element;
       else if (anchoredRow) nextSend = true;
     }
   }
@@ -678,16 +943,32 @@ export function renderMessages(messages, live, pending, sent = false) {
   }
   if (changed) {
     // A prepended page must keep the mounted rows in place even if the browser anchors the whole thread.
-    const first = live && !sent && !sendAnchor && bottomPosition === undefined && feed.clientHeight && thread.firstElementChild;
-    const anchor = first && next.get(first.dataset.id)?.element === first &&
-      next.values().next().value.element !== first ? first : null;
+    const first =
+      live &&
+      !sent &&
+      !sendAnchor &&
+      bottomPosition === undefined &&
+      feed.clientHeight &&
+      thread.firstElementChild;
+    const anchor =
+      first &&
+      next.get(first.dataset.id)?.element === first &&
+      next.values().next().value.element !== first
+        ? first
+        : null;
     const before = anchor?.getBoundingClientRect().top;
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
     const children = [...rows.values()].map(row => row.element);
     if (pendingRow) {
-      const tail = messages.findIndex(message => message.steerPreview || message.live);
-      children.splice(tail === -1 ? children.length : tail, 0, pendingRow.element);
+      const tail = messages.findIndex(
+        message => message.steerPreview || message.live
+      );
+      children.splice(
+        tail === -1 ? children.length : tail,
+        0,
+        pendingRow.element
+      );
     }
     placeChildren(thread, children);
     if (anchor) {
@@ -703,7 +984,12 @@ export function renderMessages(messages, live, pending, sent = false) {
     stopSendAnchor();
     feed.scrollTop = before;
   } else if (sendAnchor || sendRoom) updateSendAnchor();
-  if (follow && changed && (steerArrived || thread.lastElementChild !== previousTail)) followBottom();
+  if (
+    follow &&
+    changed &&
+    (steerArrived || thread.lastElementChild !== previousTail)
+  )
+    followBottom();
   if (motion && sent && pendingRow) animateArrival(pendingRow.element, true);
   if (arrivals) for (const element of arrivals) animateArrival(element);
 }

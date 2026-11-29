@@ -1,42 +1,108 @@
-import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
-import {clearView, dismissWorkspace, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setWorkspaceTopicName} from './channels-view.js';
+import {
+  HermesClient,
+  requestId,
+  IMAGE_TYPES,
+  IMAGE_LIMIT,
+  IMAGE_BYTES,
+  FILE_BYTES
+} from './hermes-client.js';
+import {
+  clearView,
+  dismissWorkspace,
+  liveToolLabel,
+  openWorkspace,
+  renderMessages,
+  revealScheduled,
+  setWorkspaceTopicName
+} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
-const app = $('#app'), draft = $('#draft'), send = $('#send'), stop = $('#stop'), resume = $('#resume');
-const picker = $('#image-picker'), addImage = $('#add-image'), draftImages = $('#draft-images');
-const replyDraft = $('#reply-draft'), replyExcerpt = $('#reply-excerpt'), removeReply = $('#remove-reply');
-const search = $('#search'), files = $('#files'), menu = $('#topic-actions'), overflow = $('#topic-overflow');
-const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic-rows');
-const topicsPane = $('#topics'), feed = $('#feed'), workspace = $('#workspace');
+const app = $('#app'),
+  draft = $('#draft'),
+  send = $('#send'),
+  stop = $('#stop'),
+  resume = $('#resume');
+const picker = $('#image-picker'),
+  addImage = $('#add-image'),
+  draftImages = $('#draft-images');
+const replyDraft = $('#reply-draft'),
+  replyExcerpt = $('#reply-excerpt'),
+  removeReply = $('#remove-reply');
+const search = $('#search'),
+  files = $('#files'),
+  menu = $('#topic-actions'),
+  overflow = $('#topic-overflow');
+const title = $('#title'),
+  topicsBack = $('#topics-back'),
+  topicRows = $('#topic-rows');
+const topicsPane = $('#topics'),
+  feed = $('#feed'),
+  workspace = $('#workspace');
 const topicsToggle = $('#topics-toggle');
-const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
+const topicsStatus = $('#topics-status'),
+  topicsSkeleton = $('#topics-skeleton');
 const skeletonRow = topicsSkeleton.firstElementChild;
 app.addEventListener('animationstart', event => {
   if (event.animationName !== 'typing-bounce') return;
   // Every indicator joins the document timeline without restarting the visible ones.
   for (const dot of event.target.parentElement.children) {
     for (const animation of dot.getAnimations()) {
-      if (animation.animationName === event.animationName && animation.startTime !== 0) animation.startTime = 0;
+      if (
+        animation.animationName === event.animationName &&
+        animation.startTime !== 0
+      )
+        animation.startTime = 0;
     }
   }
 });
-new ResizeObserver(([{contentRect: {height}}]) => {
-  if (!height) return;
-  // Include the separator after the first row, and clip any partial last row.
-  const count = Math.ceil((height + 1) / (skeletonRow.getBoundingClientRect().height + 1));
-  while (topicsSkeleton.childElementCount < count) topicsSkeleton.append(skeletonRow.cloneNode(true));
-  while (topicsSkeleton.childElementCount > count) topicsSkeleton.lastElementChild.remove();
-}).observe(topicsSkeleton);
-const taskDialog = $('#topic-task'), nameField = $('#topic-name'), taskError = $('#topic-error');
-const taskSubmit = $('#topic-submit'), newTopic = $('#new-topic'), settings = $('#options');
-const topicSettings = $('#topic-settings'), openTopicSettings = $('#open-topic-settings'), settingsTitle = $('#topic-settings-title');
-const pin = $('#topic-pin'), review = $('#review-draft');
-const effortLabels = {none: 'Off', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max'};
+new ResizeObserver(
+  ([
+    {
+      contentRect: {height}
+    }
+  ]) => {
+    if (!height) return;
+    // Include the separator after the first row, and clip any partial last row.
+    const count = Math.ceil(
+      (height + 1) / (skeletonRow.getBoundingClientRect().height + 1)
+    );
+    while (topicsSkeleton.childElementCount < count)
+      topicsSkeleton.append(skeletonRow.cloneNode(true));
+    while (topicsSkeleton.childElementCount > count)
+      topicsSkeleton.lastElementChild.remove();
+  }
+).observe(topicsSkeleton);
+const taskDialog = $('#topic-task'),
+  nameField = $('#topic-name'),
+  taskError = $('#topic-error');
+const taskSubmit = $('#topic-submit'),
+  newTopic = $('#new-topic'),
+  settings = $('#options');
+const topicSettings = $('#topic-settings'),
+  openTopicSettings = $('#open-topic-settings'),
+  settingsTitle = $('#topic-settings-title');
+const pin = $('#topic-pin'),
+  review = $('#review-draft');
+const effortLabels = {
+  none: 'Off',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max'
+};
 const modelFields = (scope, defaultLabel) => ({
-  field: $(`#${scope}-family`), effort: $(`#${scope}-effort`), status: $(`#${scope}-model-status`), defaultLabel,
+  field: $(`#${scope}-family`),
+  effort: $(`#${scope}-effort`),
+  status: $(`#${scope}-model-status`),
+  defaultLabel
 });
-const topicModel = {...modelFields('topic', 'App default'), kind: 'model', property: 'model'};
+const topicModel = {
+  ...modelFields('topic', 'App default'),
+  kind: 'model',
+  property: 'model'
+};
 const appModel = modelFields('app', 'Hermes default');
 for (const {field} of [topicModel, appModel]) {
   const trigger = field.previousElementSibling;
@@ -47,13 +113,19 @@ for (const {field} of [topicModel, appModel]) {
     const frame = scroll.getBoundingClientRect();
     const viewport = window.visualViewport;
     const top = Math.max(frame.top, viewport?.offsetTop ?? 0) + 6;
-    const bottom = Math.min(frame.bottom, viewport ? viewport.offsetTop + viewport.height : innerHeight) - 6;
+    const bottom =
+      Math.min(
+        frame.bottom,
+        viewport ? viewport.offsetTop + viewport.height : innerHeight
+      ) - 6;
     if (anchor.bottom <= top || anchor.top >= bottom) {
       field.hidePopover();
       return;
     }
     const left = (viewport?.offsetLeft ?? 0) + 6;
-    const right = viewport ? viewport.offsetLeft + viewport.width - 6 : innerWidth - 6;
+    const right = viewport
+      ? viewport.offsetLeft + viewport.width - 6
+      : innerWidth - 6;
     const width = Math.min(anchor.width, right - left);
     field.style.left = `${Math.max(left, Math.min(anchor.left, right - width))}px`;
     field.style.width = `${width}px`;
@@ -74,49 +146,101 @@ for (const {field} of [topicModel, appModel]) {
     trigger.focus({preventScroll: true});
     field.showPopover({source: trigger});
     position();
-    const option = field.querySelector('input:checked:enabled') ?? field.querySelector('input:enabled');
+    const option =
+      field.querySelector('input:checked:enabled') ??
+      field.querySelector('input:enabled');
     option?.focus({preventScroll: true});
     option?.scrollIntoView({block: 'nearest'});
   };
-  field.addEventListener('toggle', () => trigger.setAttribute('aria-expanded', String(field.matches(':popover-open'))));
+  field.addEventListener('toggle', () =>
+    trigger.setAttribute(
+      'aria-expanded',
+      String(field.matches(':popover-open'))
+    )
+  );
   scroll.addEventListener('scroll', position);
   window.addEventListener('resize', position);
   window.visualViewport?.addEventListener('resize', position);
   window.visualViewport?.addEventListener('scroll', position);
   field.onclick = event => {
     if (field.getAttribute('aria-disabled') === 'true') event.preventDefault();
-    else if (event.detail && event.target.matches('input:enabled')) field.hidePopover();
+    else if (event.detail && event.target.matches('input:enabled'))
+      field.hidePopover();
   };
   field.onkeydown = event => {
     // Native radio arrows can trigger a click with detail 0; keep the list open for navigation.
-    if (field.getAttribute('aria-disabled') === 'true' && event.key.startsWith('Arrow')) event.preventDefault();
-    if (event.key === 'Enter' && event.target.matches('input')) field.hidePopover();
+    if (
+      field.getAttribute('aria-disabled') === 'true' &&
+      event.key.startsWith('Arrow')
+    )
+      event.preventDefault();
+    if (event.key === 'Enter' && event.target.matches('input'))
+      field.hidePopover();
   };
 }
-const emojiEditor = {kind: 'emoji', property: 'emoji', form: $('#topic-emoji-form'), field: $('#topic-emoji')};
+const emojiEditor = {
+  kind: 'emoji',
+  property: 'emoji',
+  form: $('#topic-emoji-form'),
+  field: $('#topic-emoji')
+};
 const singleEmoji = /^(?:\p{RGI_Emoji}|[\p{Emoji}--\p{Emoji_Component}])$/v;
 const topicEditors = [
-  {kind: 'rename', property: 'name', form: $('#rename-form'), field: $('#rename-name')},
-  {kind: 'instructions', property: 'instructions', form: $('#instructions-form'), field: $('#topic-instruction-text')},
+  {
+    kind: 'rename',
+    property: 'name',
+    form: $('#rename-form'),
+    field: $('#rename-name')
+  },
+  {
+    kind: 'instructions',
+    property: 'instructions',
+    form: $('#instructions-form'),
+    field: $('#topic-instruction-text')
+  },
   emojiEditor,
-  topicModel,
+  topicModel
 ];
-const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
-const deleteButton = $('#topic-delete'), deleteDetails = $('#delete-topic-details'), cancelDelete = $('#cancel-delete-topic');
+const freshButton = $('#topic-fresh'),
+  freshForm = $('#fresh-form');
+const deleteButton = $('#topic-delete'),
+  deleteDetails = $('#delete-topic-details'),
+  cancelDelete = $('#cancel-delete-topic');
 const deleteError = $('#delete-topic-error');
 const settingsBack = $('#topic-settings-back');
-const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
-const topicsHash = '#/topics', chatHash = '#/chat/';
-const drafts = new Map(), topicButtons = new Map(), operations = new Map();
-const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
+const compact = matchMedia(
+  '(max-width:740px), (orientation:landscape) and (max-height:600px)'
+);
+const topicsHash = '#/topics',
+  chatHash = '#/chat/';
+const drafts = new Map(),
+  topicButtons = new Map(),
+  operations = new Map();
+const deliveryMarkers = new Map(),
+  stopRequested = new Set(),
+  notices = new Map();
 const pendingMessages = new Map();
 const acknowledgedSteers = new Map();
 const historyChecks = [250, 750, 1500];
-let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
-let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
-let retryTimer, retryDelay = 1000;
+let topics = new Map(),
+  registryKnown = false,
+  routeReady = false,
+  current,
+  connection,
+  account,
+  client;
+let phase = 'disconnected',
+  topicsNote = '',
+  creation,
+  suspended = false,
+  backPending = false;
+let retryTimer,
+  retryDelay = 1000;
 let topicsSkeletonTimer;
-let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
+let freshIntent,
+  settingsSave,
+  settingsChanged,
+  settingsBackPending = false;
 let deleteIntent;
 let appModelView;
 let pickerOwner;
@@ -124,7 +248,9 @@ let pickerOwner;
 function text(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
-function operationKey(id) { return JSON.stringify([account, id]); }
+function operationKey(id) {
+  return JSON.stringify([account, id]);
+}
 // Only the submission ID and whether Hermes acknowledged it survive reload.
 // Neither is ever used to submit again.
 function marker(id) {
@@ -133,7 +259,12 @@ function marker(id) {
     try {
       const stored = sessionStorage.getItem(`channels.webapp.delivery:${id}`);
       const match = /^(accepted:)?([a-f0-9]{32})$/.exec(stored ?? '');
-      if (match) delivery = {submissionId: match[2], admitted: Boolean(match[1]), checks: 0};
+      if (match)
+        delivery = {
+          submissionId: match[2],
+          admitted: Boolean(match[1]),
+          checks: 0
+        };
     } catch {}
     deliveryMarkers.set(id, delivery);
   }
@@ -141,15 +272,23 @@ function marker(id) {
 }
 function markDelivery(id, submissionId, admitted = false) {
   if (!submissionId) pendingMessages.delete(id);
-  deliveryMarkers.set(id, submissionId ? {submissionId, admitted, checks: 0} : undefined);
+  deliveryMarkers.set(
+    id,
+    submissionId ? {submissionId, admitted, checks: 0} : undefined
+  );
   try {
-    if (submissionId) sessionStorage.setItem(`channels.webapp.delivery:${id}`, admitted ? `accepted:${submissionId}` : submissionId);
+    if (submissionId)
+      sessionStorage.setItem(
+        `channels.webapp.delivery:${id}`,
+        admitted ? `accepted:${submissionId}` : submissionId
+      );
     else sessionStorage.removeItem(`channels.webapp.delivery:${id}`);
   } catch {} // The in-document guard still applies if tab storage is unavailable.
 }
 
 function clearDraft(id) {
-  for (const item of drafts.get(id)?.images ?? []) if (item.url) URL.revokeObjectURL(item.url);
+  for (const item of drafts.get(id)?.images ?? [])
+    if (item.url) URL.revokeObjectURL(item.url);
   drafts.delete(id);
   if (current?.id === id) {
     draft.value = '';
@@ -171,7 +310,10 @@ function renderDraftImages() {
       thumb.onerror = () => {
         item.invalid = true;
         if (current === owner && composition.images.includes(item)) {
-          notices.set(operationKey(owner.id), 'This image can’t be previewed. Remove it to send the draft.');
+          notices.set(
+            operationKey(owner.id),
+            'This image can’t be previewed. Remove it to send the draft.'
+          );
           controls();
         }
       };
@@ -181,14 +323,20 @@ function renderDraftImages() {
     name.textContent = item.file.name;
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
+    remove.innerHTML =
+      '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
     remove.setAttribute('aria-label', `Remove ${item.file.name}`);
     remove.onclick = () => {
       if (current !== owner || draft.readOnly) return;
       composition.images.splice(composition.images.indexOf(item), 1);
       delete composition.submissionId;
       if (item.url) URL.revokeObjectURL(item.url);
-      if (!composition.value && !composition.images.length && !composition.reply) drafts.delete(owner.id);
+      if (
+        !composition.value &&
+        !composition.images.length &&
+        !composition.reply
+      )
+        drafts.delete(owner.id);
       notices.delete(operationKey(owner.id));
       renderDraftImages();
       controls();
@@ -205,75 +353,129 @@ function controls() {
   const topic = current;
   const key = topic && operationKey(topic.id);
   const op = key && operations.get(key);
-  const confirmed = ready && topic?.fresh && Boolean(topic.snapshot?.fence) && !op;
+  const confirmed =
+    ready && topic?.fresh && Boolean(topic.snapshot?.fence) && !op;
   const busy = topic?.snapshot?.busy;
   const delivery = topic && marker(topic.id);
-  const awaitingHistory = Boolean(delivery?.admitted && delivery.checks < historyChecks.length);
+  const awaitingHistory = Boolean(
+    delivery?.admitted && delivery.checks < historyChecks.length
+  );
   const deliveryPending = Boolean(delivery);
   const starting = phase === 'connecting';
   const pendingStop = stopRequested.has(key);
   const unresolved = deliveryPending && op !== 'send';
-  const missingAccepted = unresolved && delivery.admitted && !awaitingHistory && !busy && topic.fresh;
+  const missingAccepted =
+    unresolved && delivery.admitted && !awaitingHistory && !busy && topic.fresh;
   const composition = topic && drafts.get(topic.id);
-  const staleDraft = composition && topic.snapshot && composition.fence !== topic.snapshot.fence;
+  const staleDraft =
+    composition && topic.snapshot && composition.fence !== topic.snapshot.fence;
   draft.disabled = !topic?.snapshot;
   draft.readOnly = op === 'send' || op === 'steer';
   addImage.disabled = !topic?.snapshot || draft.readOnly;
-  for (const button of draftImages.querySelectorAll('button')) button.disabled = draft.readOnly;
+  for (const button of draftImages.querySelectorAll('button'))
+    button.disabled = draft.readOnly;
   const reply = composition?.reply;
   replyDraft.hidden = !reply;
   text(replyExcerpt, reply ?? '');
   removeReply.disabled = draft.readOnly;
   const images = composition?.images ?? [];
-  const steering = !reply && Number.isSafeInteger(topic?.snapshot?.runningGeneration);
-  const sending = op === 'send' || (ready && awaitingHistory && !busy && !topic.readFailed);
+  const steering =
+    !reply && Number.isSafeInteger(topic?.snapshot?.runningGeneration);
+  const sending =
+    op === 'send' || (ready && awaitingHistory && !busy && !topic.readFailed);
   send.dataset.action = steering ? 'steer' : 'send';
   send.toggleAttribute('data-sending', sending);
   const sendLabel = sending ? 'Sending message' : steering ? 'Steer' : 'Send';
   send.setAttribute('aria-label', sendLabel);
-  send.title = !sending && steering ? 'Steer this reply (text only)' :
-    reply && busy ? 'Send when Hermes is idle' : sendLabel;
+  send.title =
+    !sending && steering
+      ? 'Steer this reply (text only)'
+      : reply && busy
+        ? 'Send when Hermes is idle'
+        : sendLabel;
   if (!sending && steering) send.setAttribute('aria-describedby', 'steer-hint');
   else send.removeAttribute('aria-describedby');
-  send.disabled = !confirmed || !composition || staleDraft || (steering
-    ? pendingStop || (unresolved && !delivery.admitted) || !draft.value.trim() || images.length > 0
-    : busy || deliveryPending || images.some(item => item.invalid) || (!draft.value.trim() && (reply || !images.length)));
+  send.disabled =
+    !confirmed ||
+    !composition ||
+    staleDraft ||
+    (steering
+      ? pendingStop ||
+        (unresolved && !delivery.admitted) ||
+        !draft.value.trim() ||
+        images.length > 0
+      : busy ||
+        deliveryPending ||
+        images.some(item => item.invalid) ||
+        (!draft.value.trim() && (reply || !images.length)));
   review.hidden = !confirmed || !staleDraft;
   stop.hidden = !busy;
   search.disabled = files.disabled = !topic?.snapshot;
   newTopic.disabled = !ready || backPending || Boolean(creation);
-  const staleFresh = freshIntent && (topic !== freshIntent.view || connection !== freshIntent.owner ||
-    topic.snapshot?.fence !== freshIntent.fence || topic.topic.name !== freshIntent.name ||
-    Boolean(topic.topic.pinned) !== freshIntent.pinned);
+  const staleFresh =
+    freshIntent &&
+    (topic !== freshIntent.view ||
+      connection !== freshIntent.owner ||
+      topic.snapshot?.fence !== freshIntent.fence ||
+      topic.topic.name !== freshIntent.name ||
+      Boolean(topic.topic.pinned) !== freshIntent.pinned);
   openTopicSettings.disabled = !topic;
   pin.disabled = !confirmed;
-  text(pin.querySelector('span'), topic?.topic.pinned ? 'Unpin topic' : 'Pin topic');
+  text(
+    pin.querySelector('span'),
+    topic?.topic.pinned ? 'Unpin topic' : 'Pin topic'
+  );
   stop.disabled = !confirmed || !busy || pendingStop;
   const blockedFresh = busy || deliveryPending;
-  const actionNote = !ready || topic?.readFailed ? 'Reconnect before changing this topic.' :
-    op ? 'Updating topic…' : !confirmed ? 'Checking current history…' : '';
+  const actionNote =
+    !ready || topic?.readFailed
+      ? 'Reconnect before changing this topic.'
+      : op
+        ? 'Updating topic…'
+        : !confirmed
+          ? 'Checking current history…'
+          : '';
   text($('#action-note'), actionNote);
   if (!topicSettings.hidden) {
-    text($('#topic-settings-status'), staleFresh ? 'This topic changed. Cancel and try again.' :
-      !ready || topic?.readFailed ? 'Reconnect before changing this topic.' : '');
+    text(
+      $('#topic-settings-status'),
+      staleFresh
+        ? 'This topic changed. Cancel and try again.'
+        : !ready || topic?.readFailed
+          ? 'Reconnect before changing this topic.'
+          : ''
+    );
     text($('#topic-emoji-error'), emojiEditor.edit?.error || '');
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
     const deleting = op === 'delete';
-    const staleDelete = deleteIntent && (topic !== deleteIntent.view ||
-      topic.snapshot?.fence !== deleteIntent.fence || topic.topic.name !== deleteIntent.name);
-    deleteButton.disabled = !confirmed || settingsBackPending || Boolean(staleDelete);
+    const staleDelete =
+      deleteIntent &&
+      (topic !== deleteIntent.view ||
+        topic.snapshot?.fence !== deleteIntent.fence ||
+        topic.topic.name !== deleteIntent.name);
+    deleteButton.disabled =
+      !confirmed || settingsBackPending || Boolean(staleDelete);
     cancelDelete.disabled = settingsBack.disabled = deleting;
-    if (staleDelete) text(deleteError, 'This topic changed. Cancel and try again.');
-    freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
+    if (staleDelete)
+      text(deleteError, 'This topic changed. Cancel and try again.');
+    freshForm.querySelector('[type=submit]').disabled =
+      freshButton.disabled ||
+      Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
     for (const editor of topicEditors) {
-      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(deleteIntent);
+      const locked =
+        !ready ||
+        !topic?.snapshot ||
+        topic.readFailed ||
+        settingsBackPending ||
+        Boolean(deleteIntent);
       const saving = Boolean(editor.edit?.saving);
       if (editor === topicModel) controlModel(editor, locked, saving);
       else editor.field.readOnly = locked || saving;
     }
   }
-  if (settings.open) controlModel(appModel, !ready, Boolean(appModelView?.saving));
+  if (settings.open)
+    controlModel(appModel, !ready, Boolean(appModelView?.saving));
   nameField.disabled = !ready || Boolean(creation);
   taskSubmit.disabled = nameField.disabled || !nameField.value.trim();
   $('#topics-empty').hidden = !registryKnown || topics.size > 0;
@@ -290,33 +492,82 @@ function controls() {
   $('#topics-rows-state').setAttribute('aria-busy', String(!ready));
   $('#topics-resume').hidden = !ready || !topicsNote;
   resume.hidden = !ready || !topic?.readFailed;
-  const recovery = !navigator.onLine ? 'Offline. Reconnecting when back online…' : 'Reconnecting…';
+  const recovery = !navigator.onLine
+    ? 'Offline. Reconnecting when back online…'
+    : 'Reconnecting…';
   topicsStatus.classList.toggle('sr', !registryKnown && starting);
-  text(topicsStatus, ready ? topicsNote : registryKnown || !starting ? recovery : 'Connecting to Hermes…');
-  const label = !ready ? recovery : topic?.readFailed ? 'History unavailable' :
-    op === 'send' ? 'Sending…' : op === 'stop' ? 'Stopping…' :
-    op === 'steer' ? 'Requesting steering…' :
-    op ? 'Updating topic…' :
-    pendingStop ? 'Stopping…' : busy ? liveToolLabel(topic.snapshot.messages.at(-1)) || 'Receiving reply' :
-    !topic?.fresh ? (topic?.snapshot ? 'Checking history…' : 'Loading thread…') :
-    awaitingHistory ? 'Waiting for history…' : 'Ready';
+  text(
+    topicsStatus,
+    ready
+      ? topicsNote
+      : registryKnown || !starting
+        ? recovery
+        : 'Connecting to Hermes…'
+  );
+  const label = !ready
+    ? recovery
+    : topic?.readFailed
+      ? 'History unavailable'
+      : op === 'send'
+        ? 'Sending…'
+        : op === 'stop'
+          ? 'Stopping…'
+          : op === 'steer'
+            ? 'Requesting steering…'
+            : op
+              ? 'Updating topic…'
+              : pendingStop
+                ? 'Stopping…'
+                : busy
+                  ? liveToolLabel(topic.snapshot.messages.at(-1)) ||
+                    'Receiving reply'
+                  : !topic?.fresh
+                    ? topic?.snapshot
+                      ? 'Checking history…'
+                      : 'Loading thread…'
+                    : awaitingHistory
+                      ? 'Waiting for history…'
+                      : 'Ready';
   text($('#chat-status'), label);
   $('#chat-status').classList.toggle('sr', ready);
-  $('#typing-indicator').hidden = !ready || topic?.readFailed || !busy || op === 'send' || op === 'stop' ||
-    pendingStop || topic.snapshot.messages.at(-1)?.live === true;
-  $('#feed').setAttribute('aria-busy', String(Boolean(topic && ready && !topic.fresh && !topic.readFailed)));
+  $('#typing-indicator').hidden =
+    !ready ||
+    topic?.readFailed ||
+    !busy ||
+    op === 'send' ||
+    op === 'stop' ||
+    pendingStop ||
+    topic.snapshot.messages.at(-1)?.live === true;
+  $('#feed').setAttribute(
+    'aria-busy',
+    String(Boolean(topic && ready && !topic.fresh && !topic.readFailed))
+  );
   const deliveryNotice = missingAccepted
     ? 'Hermes accepted the message, but it isn’t in history. Check the thread before resuming. Nothing will be resent.'
     : unresolved && !delivery.admitted
-      ? 'Delivery wasn’t confirmed. Check the message history before resuming. Nothing will be resent.' : '';
-  text($('#notice'), [
-    ready && (topic?.readFailed ? 'Could not load this conversation. Try again.' : key && notices.get(key)),
-    deliveryNotice,
-    reply && busy && !op ? 'Send your reply when Hermes is idle.' : '',
-    ready && topicsNote,
-    staleDraft ? 'This draft was written in an earlier context. Review the conversation before using it here.' : '',
-  ].filter(Boolean).join(' '));
-  $('#resume-sending').hidden = !confirmed || busy || !(missingAccepted || (unresolved && !delivery.admitted));
+      ? 'Delivery wasn’t confirmed. Check the message history before resuming. Nothing will be resent.'
+      : '';
+  text(
+    $('#notice'),
+    [
+      ready &&
+        (topic?.readFailed
+          ? 'Could not load this conversation. Try again.'
+          : key && notices.get(key)),
+      deliveryNotice,
+      reply && busy && !op ? 'Send your reply when Hermes is idle.' : '',
+      ready && topicsNote,
+      staleDraft
+        ? 'This draft was written in an earlier context. Review the conversation before using it here.'
+        : ''
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+  $('#resume-sending').hidden =
+    !confirmed ||
+    busy ||
+    !(missingAccepted || (unresolved && !delivery.admitted));
 }
 
 function updateCurrentRow() {
@@ -351,23 +602,37 @@ function renderTopics() {
     text(button.querySelector('.topic-name'), topic.name);
     renderTopicEmoji(button.querySelector('.topic-glyph'), topic.emoji, '#');
     const source = button.querySelector('.name-source');
-    const label = topic.nameSource === 'fallback' ? 'Suggested name' : topic.nameSource === 'directory' ? 'Directory name' : '';
+    const label =
+      topic.nameSource === 'fallback'
+        ? 'Suggested name'
+        : topic.nameSource === 'directory'
+          ? 'Directory name'
+          : '';
     text(source, label);
     source.hidden = !label;
-    button.querySelector('.running-mark').hidden = !topic.running || Boolean(topicsNote);
+    button.querySelector('.running-mark').hidden =
+      !topic.running || Boolean(topicsNote);
     button.querySelector('.pin-mark').hidden = !topic.pinned;
     const badge = button.querySelector('.unread-mark');
     const count = topic.unreadCount;
     badge.hidden = !topic.unread;
     if (topic.unread) {
-      text(badge.querySelector('.unread-count'), count > 0 && count <= 9 ? String(count) : '');
+      text(
+        badge.querySelector('.unread-count'),
+        count > 0 && count <= 9 ? String(count) : ''
+      );
       text(badge.querySelector('.sr'), count ? `${count} unread` : 'Unread');
     }
     const row = button.parentElement;
     if (row === cursor) cursor = cursor.nextElementSibling;
     else topicRows.insertBefore(row, cursor);
   }
-  if (focus !== document.activeElement && focus?.isConnected && topicRows.contains(focus)) focus.focus({preventScroll: true});
+  if (
+    focus !== document.activeElement &&
+    focus?.isConnected &&
+    topicRows.contains(focus)
+  )
+    focus.focus({preventScroll: true});
   updateCurrentRow();
   if (!topicSettings.hidden) syncTopicFields();
   controls();
@@ -380,8 +645,15 @@ function setTopicSwitch(active) {
   renderTopicsSidebar();
 }
 function isUnmodifiedKey(event) {
-  return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 &&
-    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  return (
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    event.keyCode !== 229 &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
 }
 function isPlainEscape(event) {
   return event.key === 'Escape' && !event.repeat && isUnmodifiedKey(event);
@@ -395,15 +667,23 @@ function pageTopicRow(row, nextSibling) {
   const height = topicsPane.clientHeight;
   // Use actual row positions: topic names and badges can make rows taller.
   let destination = row[nextSibling];
-  while (destination?.[nextSibling] &&
-      Math.abs(destination[nextSibling].getBoundingClientRect().top - start) <= height) {
+  while (
+    destination?.[nextSibling] &&
+    Math.abs(destination[nextSibling].getBoundingClientRect().top - start) <=
+      height
+  ) {
     destination = destination[nextSibling];
   }
   return destination;
 }
 
 topicRows.addEventListener('keydown', event => {
-  if (compact.matches || !isUnmodifiedKey(event) || !event.target.matches('button[data-topic-id]')) return;
+  if (
+    compact.matches ||
+    !isUnmodifiedKey(event) ||
+    !event.target.matches('button[data-topic-id]')
+  )
+    return;
   if (switchingTopic && isPlainEscape(event)) {
     event.preventDefault();
     setTopicSwitch(false);
@@ -413,16 +693,29 @@ topicRows.addEventListener('keydown', event => {
   const row = event.target.parentElement;
   let destination;
   switch (event.key) {
-    case 'ArrowUp': destination = row.previousElementSibling; break;
-    case 'ArrowDown': destination = row.nextElementSibling; break;
-    case 'Home': destination = topicRows.firstElementChild; break;
-    case 'End': destination = topicRows.lastElementChild; break;
+    case 'ArrowUp':
+      destination = row.previousElementSibling;
+      break;
+    case 'ArrowDown':
+      destination = row.nextElementSibling;
+      break;
+    case 'Home':
+      destination = topicRows.firstElementChild;
+      break;
+    case 'End':
+      destination = topicRows.lastElementChild;
+      break;
     case 'PageUp':
     case 'PageDown':
-      if (app.inert || document.querySelector(':popover-open, dialog[open]')) return;
-      destination = pageTopicRow(row, event.key === 'PageUp' ? 'previousElementSibling' : 'nextElementSibling');
+      if (app.inert || document.querySelector(':popover-open, dialog[open]'))
+        return;
+      destination = pageTopicRow(
+        row,
+        event.key === 'PageUp' ? 'previousElementSibling' : 'nextElementSibling'
+      );
       break;
-    default: return;
+    default:
+      return;
   }
   event.preventDefault();
   destination?.querySelector('button').focus();
@@ -452,7 +745,9 @@ function showRoute(id, focus = false) {
   closeTopicSettings(false);
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
-  current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
+  current = topic
+    ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false}
+    : null;
   clearView();
   setTopicSwitch(false);
   app.dataset.page = current ? 'chat' : 'topics';
@@ -463,7 +758,10 @@ function showRoute(id, focus = false) {
   if (current) refreshCurrent();
   controls();
   if (focus) {
-    const destination = current ? $('#feed') : (topics.has(previous) && topicButtons.get(previous)) || $('#topics-title');
+    const destination = current
+      ? $('#feed')
+      : (topics.has(previous) && topicButtons.get(previous)) ||
+        $('#topics-title');
     destination.focus({preventScroll: true});
   }
 }
@@ -474,7 +772,9 @@ function applyLocation(focus = false) {
   if (location.hash.startsWith(chatHash)) {
     const route = location.hash.slice(chatHash.length);
     const landing = /^([^/]+)\/scheduled(?:\/([a-f0-9]{32}))?$/.exec(route);
-    try { id = decodeURIComponent(landing?.[1] ?? route); } catch {}
+    try {
+      id = decodeURIComponent(landing?.[1] ?? route);
+    } catch {}
     if (landing && topics.has(id)) scheduled = landing[2] ?? '';
   } else if (!routeReady && !location.hash && !compact.matches) {
     id = topics.keys().next().value ?? null;
@@ -484,7 +784,8 @@ function applyLocation(focus = false) {
   if (location.hash !== hash) history.replaceState(history.state, '', hash);
   routeReady = true;
   showRoute(id, focus && scheduled === undefined);
-  if (id !== null && history.state?.channelsTopicSettings === id) showTopicSettings();
+  if (id !== null && history.state?.channelsTopicSettings === id)
+    showTopicSettings();
   else closeTopicSettings(focus);
   if (scheduled !== undefined) {
     current.scheduled = scheduled;
@@ -496,11 +797,19 @@ function visit(id) {
   const fromTopicSwitch = switchingTopic;
   setTopicSwitch(false);
   if (current?.id === id) {
-    if (fromTopicSwitch) (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
+    if (fromTopicSwitch)
+      (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
     return;
   }
   const fromTopics = location.hash === topicsHash;
-  history[fromTopics ? 'pushState' : 'replaceState']({channelsTopicsParent: fromTopics || history.state?.channelsTopicsParent === true}, '', chatHash + encodeURIComponent(id));
+  history[fromTopics ? 'pushState' : 'replaceState'](
+    {
+      channelsTopicsParent:
+        fromTopics || history.state?.channelsTopicsParent === true
+    },
+    '',
+    chatHash + encodeURIComponent(id)
+  );
   showRoute(id, true);
   if (fromTopicSwitch) current.focusDraft = true;
 }
@@ -508,9 +817,17 @@ window.addEventListener('popstate', () => {
   backPending = false;
   settingsBackPending = false;
   setTopicSwitch(false);
-  if (!topicSettings.hidden && topicEditors.some(editor => editor.edit) &&
-      location.hash === chatHash + encodeURIComponent(current.id) && history.state?.channelsTopicSettings !== current.id) {
-    history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
+  if (
+    !topicSettings.hidden &&
+    topicEditors.some(editor => editor.edit) &&
+    location.hash === chatHash + encodeURIComponent(current.id) &&
+    history.state?.channelsTopicSettings !== current.id
+  ) {
+    history.pushState(
+      {...history.state, channelsTopicSettings: current.id},
+      '',
+      location.href
+    );
     void backFromTopicSettings();
     return;
   }
@@ -524,8 +841,7 @@ topicsBack.onclick = () => {
   if (history.state?.channelsTopicsParent === true) {
     backPending = true;
     history.back();
-  }
-  else history.replaceState(null, '', topicsHash);
+  } else history.replaceState(null, '', topicsHash);
   showRoute(null, true);
   if (!backPending) refreshTopics();
 };
@@ -557,14 +873,17 @@ async function refreshTopics() {
       topics = new Map(listing.map(topic => [String(topic.id), topic]));
       syncUnreadBadge(listing);
       topicsNote = '';
-      if (!backPending) applyLocation(Boolean(current && !topics.has(current.id)));
+      if (!backPending)
+        applyLocation(Boolean(current && !topics.has(current.id)));
       renderTopics();
-      if (current?.topic.unread && current.topic.unread !== previousUnread) refreshCurrent();
+      if (current?.topic.unread && current.topic.unread !== previousUnread)
+        refreshCurrent();
     }
   } catch {
     if (connection === owner) {
       topicsNote = 'Could not refresh Topics. The list may be out of date.';
-      for (const button of topicButtons.values()) button.querySelector('.running-mark').hidden = true;
+      for (const button of topicButtons.values())
+        button.querySelector('.running-mark').hidden = true;
       controls();
     }
   } finally {
@@ -597,13 +916,19 @@ async function readCurrent(owner) {
         // A change during a read requires another read before enabling Send.
         target.fresh = !target.dirty;
         target.readFailed = false;
-        if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
+        if (target.fresh && !snapshot.busy)
+          stopRequested.delete(operationKey(target.id));
         if (target.fresh) reconcileDelivery(owner, target);
         // A notification landing needs a settled snapshot before painting its target.
         if (target.scheduled === undefined || target.fresh) {
           // A new connection or a replay-gap remount catches up history without motion.
-          renderTopicMessages(target, target.scheduled === undefined && target.liveHistory &&
-            (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription));
+          renderTopicMessages(
+            target,
+            target.scheduled === undefined &&
+              target.liveHistory &&
+              (previous.fence !== snapshot.fence ||
+                previous.subscription === snapshot.subscription)
+          );
           target.liveHistory = true;
           if (target.scheduled !== undefined) {
             revealScheduled(snapshot.messages, target.scheduled);
@@ -611,8 +936,14 @@ async function readCurrent(owner) {
           }
         }
         const unread = target.topic.unread;
-        if (target.fresh && unread && !document.hidden && !settings.open && topicSettings.hidden &&
-            snapshot.messages.some(row => row.event === unread)) {
+        if (
+          target.fresh &&
+          unread &&
+          !document.hidden &&
+          !settings.open &&
+          topicSettings.hidden &&
+          snapshot.messages.some(row => row.event === unread)
+        ) {
           void owner.client.readTopic(target.id, unread).catch(() => {});
         }
       } catch {
@@ -623,7 +954,12 @@ async function readCurrent(owner) {
       controls();
       if (target.focusDraft && (!draft.disabled || target.readFailed)) {
         delete target.focusDraft;
-        if (!compact.matches && !draft.disabled && document.activeElement === $('#feed')) draft.focus({preventScroll: true});
+        if (
+          !compact.matches &&
+          !draft.disabled &&
+          document.activeElement === $('#feed')
+        )
+          draft.focus({preventScroll: true});
       }
     }
   } finally {
@@ -634,19 +970,33 @@ function renderTopicMessages(target, live) {
   const {snapshot, id} = target;
   let messages = snapshot.messages;
   const group = acknowledgedSteers.get(id);
-  if (group?.fence === snapshot.fence && group.generation === snapshot.runningGeneration) {
+  if (
+    group?.fence === snapshot.fence &&
+    group.generation === snapshot.runningGeneration
+  ) {
     // Stock can join several steers with newlines. Its persisted row has no request ID.
     // Match in order, once per occurrence, against newer rows in this binding only.
     let remaining = group.entries;
     let assistant = 0;
-    for (let i = messages.findLastIndex(row => row.role === 'separator') + 1; i < messages.length; i++) {
+    for (
+      let i = messages.findLastIndex(row => row.role === 'separator') + 1;
+      i < messages.length;
+      i++
+    ) {
       const row = messages[i];
       if (row.role === 'assistant') assistant = Math.max(assistant, row.id);
-      if (row.role !== 'user' || row.submissionId || row.files.length || row.fileNames?.length) continue;
+      if (
+        row.role !== 'user' ||
+        row.submissionId ||
+        row.files.length ||
+        row.fileNames?.length
+      )
+        continue;
       const body = `\n${row.text}\n`;
       let next = 0;
       remaining = remaining.filter(entry => {
-        if (row.id <= entry.after || (!row.steer && assistant <= entry.after)) return true;
+        if (row.id <= entry.after || (!row.steer && assistant <= entry.after))
+          return true;
         const part = `\n${entry.text}\n`;
         const start = body.indexOf(part, next);
         if (start === -1) return true;
@@ -657,7 +1007,11 @@ function renderTopicMessages(target, live) {
     }
     if (remaining.length) {
       const end = messages.length - Number(messages.at(-1)?.live === true);
-      messages = [...messages.slice(0, end), ...remaining, ...messages.slice(end)];
+      messages = [
+        ...messages.slice(0, end),
+        ...remaining,
+        ...messages.slice(end)
+      ];
     }
   } else if (group && target.fresh) {
     acknowledgedSteers.delete(id);
@@ -668,7 +1022,12 @@ function renderTopicMessages(target, live) {
 function reconcileDelivery(owner, target) {
   const {id, snapshot} = target;
   const delivery = marker(id);
-  if (delivery && snapshot.messages.some(row => row.role === 'user' && row.submissionId === delivery.submissionId)) {
+  if (
+    delivery &&
+    snapshot.messages.some(
+      row => row.role === 'user' && row.submissionId === delivery.submissionId
+    )
+  ) {
     markDelivery(id, null);
     if (drafts.get(id)?.submissionId === delivery.submissionId) clearDraft(id);
   }
@@ -677,12 +1036,23 @@ function reconcileDelivery(owner, target) {
     target.historyCheck = undefined;
     return;
   }
-  if (!delivery?.admitted || delivery.checks >= historyChecks.length || target.historyCheck !== undefined) return;
+  if (
+    !delivery?.admitted ||
+    delivery.checks >= historyChecks.length ||
+    target.historyCheck !== undefined
+  )
+    return;
   // Admission can precede both the busy event and the transcript. Probe only
   // the visible idle topic, without depending on another event arriving.
   target.historyCheck = setTimeout(() => {
     target.historyCheck = undefined;
-    if (connection !== owner || current !== target || !target.fresh || marker(id) !== delivery) return;
+    if (
+      connection !== owner ||
+      current !== target ||
+      !target.fresh ||
+      marker(id) !== delivery
+    )
+      return;
     delivery.checks++;
     refreshCurrent();
   }, historyChecks[delivery.checks]);
@@ -750,13 +1120,25 @@ async function connect() {
   clearTimeout(retryTimer);
   retryTimer = undefined;
   closeConnection();
-  const owner = {auth: new AbortController(), client: null, reading: false, created: new Map()};
+  const owner = {
+    auth: new AbortController(),
+    client: null,
+    reading: false,
+    created: new Map()
+  };
   connection = owner;
   phase = 'connecting';
   controls();
   try {
-    const signal = AbortSignal.any([owner.auth.signal, AbortSignal.timeout(10000)]);
-    const response = await fetch('/api/auth/me', {credentials: 'same-origin', cache: 'no-store', signal});
+    const signal = AbortSignal.any([
+      owner.auth.signal,
+      AbortSignal.timeout(10000)
+    ]);
+    const response = await fetch('/api/auth/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal
+    });
     if (connection !== owner) return;
     if (response.status === 401 || response.status === 403) {
       clearAccount();
@@ -769,7 +1151,11 @@ async function connect() {
     const identity = await response.json();
     if (connection !== owner) return;
     if (!identity?.user_id) throw new Error('No verified identity');
-    const verified = JSON.stringify([identity.provider, identity.org_id, identity.user_id]);
+    const verified = JSON.stringify([
+      identity.provider,
+      identity.org_id,
+      identity.user_id
+    ]);
     if (account !== null && account !== verified) clearAccount();
     account = verified;
     $('#account').hidden = false;
@@ -782,7 +1168,7 @@ async function connect() {
         },
         onDisconnect() {
           if (connection?.client === active) disconnected();
-        },
+        }
       });
       client = active;
     }
@@ -851,8 +1237,13 @@ window.addEventListener('pageshow', event => {
 });
 
 function captureTopicAction() {
-  return {view: current, owner: connection, fence: current.snapshot.fence,
-    name: current.topic.name, pinned: Boolean(current.topic.pinned)};
+  return {
+    view: current,
+    owner: connection,
+    fence: current.snapshot.fence,
+    name: current.topic.name,
+    pinned: Boolean(current.topic.pinned)
+  };
 }
 
 function chosenFamily(field) {
@@ -866,9 +1257,12 @@ function readModel({field, effort}) {
 function renderEfforts(picker, selected = '') {
   const {field, effort, options, defaultLabel} = picker;
   const family = chosenFamily(field);
-  const levels = options?.families.find(choice => choice.id === family)?.levels ?? [];
-  effort.replaceChildren(new Option(family ? 'Hermes default' : defaultLabel, ''),
-    ...levels.map(level => new Option(effortLabels[level], level)));
+  const levels =
+    options?.families.find(choice => choice.id === family)?.levels ?? [];
+  effort.replaceChildren(
+    new Option(family ? 'Hermes default' : defaultLabel, ''),
+    ...levels.map(level => new Option(effortLabels[level], level))
+  );
   if (selected && !levels.includes(selected)) {
     const option = new Option('Saved level unavailable', selected);
     option.disabled = true;
@@ -880,21 +1274,43 @@ function renderEfforts(picker, selected = '') {
 function familyOption(field, label, id, selected, disabled = false) {
   const card = document.createElement('label');
   const input = document.createElement('input');
-  Object.assign(input, {type: 'radio', name: field.id, value: id, checked: id === selected, disabled});
+  Object.assign(input, {
+    type: 'radio',
+    name: field.id,
+    value: id,
+    checked: id === selected,
+    disabled
+  });
   card.append(input, label);
   return card;
 }
 
 function updateFamilySummary({field, options, defaultLabel}) {
   const family = chosenFamily(field);
-  const inherited = !family && field === topicModel.field && options?.app_default[0];
-  const choice = options?.families.find(item => item.id === (family || inherited));
+  const inherited =
+    !family && field === topicModel.field && options?.app_default[0];
+  const choice = options?.families.find(
+    item => item.id === (family || inherited)
+  );
   const summary = field.previousElementSibling;
-  text(summary.querySelector('strong'), choice ? `${choice.brand} ${choice.label}` :
-    options && (family || inherited) ? 'Saved family unavailable' : defaultLabel);
+  text(
+    summary.querySelector('strong'),
+    choice
+      ? `${choice.brand} ${choice.label}`
+      : options && (family || inherited)
+        ? 'Saved family unavailable'
+        : defaultLabel
+  );
   if (field === topicModel.field) {
     const effort = inherited && effortLabels[options.app_default[1]];
-    text(summary.querySelector('small'), inherited ? (effort ? `App default · ${effort} thinking` : 'App default') : '');
+    text(
+      summary.querySelector('small'),
+      inherited
+        ? effort
+          ? `App default · ${effort} thinking`
+          : 'App default'
+        : ''
+    );
   }
 }
 
@@ -907,7 +1323,9 @@ function renderModel(picker, value) {
     field.append(familyOption(field, `${brand} ${label}`, id, family));
   }
   if (family && !families.some(choice => choice.id === family)) {
-    field.append(familyOption(field, 'Saved family unavailable', family, family, true));
+    field.append(
+      familyOption(field, 'Saved family unavailable', family, family, true)
+    );
   }
   updateFamilySummary(picker);
   renderEfforts(picker, effort);
@@ -917,13 +1335,17 @@ function controlModel(picker, locked, saving) {
   const {field, effort, options} = picker;
   field.disabled = locked || !options;
   field.setAttribute('aria-disabled', String(saving));
-  effort.disabled = field.disabled || saving || !chosenFamily(field) || effort.options.length === 1;
+  effort.disabled =
+    field.disabled ||
+    saving ||
+    !chosenFamily(field) ||
+    effort.options.length === 1;
 }
 
 async function loadModelOptions(picker, view) {
   picker.field.hidePopover();
   picker.options = null;
-  const request = picker.request = {};
+  const request = (picker.request = {});
   const owner = connection;
   renderModel(picker, picker === topicModel ? view.topic.model : '["",""]');
   text(picker.status, 'Checking signed-in providers…');
@@ -941,20 +1363,33 @@ async function loadModelOptions(picker, view) {
       view.saved = options.app_default;
       renderModel(picker, JSON.stringify(view.saved));
     }
-    text(picker.status, options.families.length ? '' : 'No supported families available. Check provider sign-in in Hermes.');
+    text(
+      picker.status,
+      options.families.length
+        ? ''
+        : 'No supported families available. Check provider sign-in in Hermes.'
+    );
   } catch {
-    if (picker.request === request) text(picker.status, 'Couldn’t check signed-in providers. Reopen settings to try again.');
+    if (picker.request === request)
+      text(
+        picker.status,
+        'Couldn’t check signed-in providers. Reopen settings to try again.'
+      );
   } finally {
     if (picker.request === request) controls();
   }
 }
 
 function sizeTopicForms(event) {
-  const surface = taskDialog.open ? taskDialog : !topicSettings.hidden && topicSettings;
+  const surface = taskDialog.open
+    ? taskDialog
+    : !topicSettings.hidden && topicSettings;
   if (!surface) return;
   const viewport = window.visualViewport;
-  const topStyle = surface === topicSettings ? document.body.style : surface.style;
-  const topProperty = surface === topicSettings ? '--topic-settings-top' : '--task-top';
+  const topStyle =
+    surface === topicSettings ? document.body.style : surface.style;
+  const topProperty =
+    surface === topicSettings ? '--topic-settings-top' : '--task-top';
   if (viewport?.scale === 1) {
     topStyle.setProperty(topProperty, `${viewport.offsetTop}px`);
     surface.style.setProperty('--task-height', `${viewport.height}px`);
@@ -963,8 +1398,11 @@ function sizeTopicForms(event) {
     surface.style.removeProperty('--task-height');
   }
   const field = document.activeElement;
-  if (surface === topicSettings && event?.type !== 'scroll' &&
-      (field === emojiEditor.field || field === $('#topic-instruction-text'))) {
+  if (
+    surface === topicSettings &&
+    event?.type !== 'scroll' &&
+    (field === emojiEditor.field || field === $('#topic-instruction-text'))
+  ) {
     field.scrollIntoView({block: 'nearest'});
   }
 }
@@ -1006,7 +1444,11 @@ function closeTopicSettings(restoreFocus) {
 }
 openTopicSettings.onclick = () => {
   if (!current) return;
-  history.pushState({...history.state, channelsTopicSettings: current.id}, '', location.href);
+  history.pushState(
+    {...history.state, channelsTopicSettings: current.id},
+    '',
+    location.href
+  );
   showTopicSettings();
 };
 async function backFromTopicSettings() {
@@ -1015,7 +1457,9 @@ async function backFromTopicSettings() {
   if (topicSettings.hidden) return;
   if (!saved || topicEditors.some(editor => editor.edit)) {
     const error = topicEditors.find(editor => editor.edit?.error)?.edit.error;
-    showSettingsToast(error || 'Couldn’t save changes. Your edits are still here.');
+    showSettingsToast(
+      error || 'Couldn’t save changes. Your edits are still here.'
+    );
     return;
   }
   if (settingsBackPending) return;
@@ -1027,7 +1471,8 @@ settingsBack.onclick = backFromTopicSettings;
 topicSettings.onkeydown = event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
     event.preventDefault();
-    if (topicModel.field.matches(':popover-open')) topicModel.field.hidePopover();
+    if (topicModel.field.matches(':popover-open'))
+      topicModel.field.hidePopover();
     else if (deleteIntent) {
       if (!cancelDelete.disabled) closeDeleteConfirmation(true);
     } else if (freshIntent) closeFreshConfirmation(true);
@@ -1046,8 +1491,11 @@ function syncTopicFields() {
   }
 }
 function staleTopicEdit({edit, property}) {
-  return current !== edit.view || current.snapshot?.fence !== edit.fence ||
-    current.topic[property] !== edit.previous;
+  return (
+    current !== edit.view ||
+    current.snapshot?.fence !== edit.fence ||
+    current.topic[property] !== edit.previous
+  );
 }
 const toastMotion = matchMedia('(prefers-reduced-motion: no-preference)');
 const toastOffset = {opacity: 0, transform: 'translateY(-8px)'};
@@ -1068,8 +1516,10 @@ function dismissSettingsToast(element) {
   const {opacity, transform} = getComputedStyle(element);
   view.animation?.cancel();
   view.exiting = true;
-  view.animation = element.animate([{opacity, transform}, toastOffset],
-    {duration: 360, fill: 'forwards'});
+  view.animation = element.animate([{opacity, transform}, toastOffset], {
+    duration: 360,
+    fill: 'forwards'
+  });
   view.animation.onfinish = () => clearSettingsToast(view);
 }
 toastMotion.addEventListener('change', () => {
@@ -1077,24 +1527,37 @@ toastMotion.addEventListener('change', () => {
   if (settingsToast?.exiting) clearSettingsToast(settingsToast);
   else settingsToast?.animation?.cancel();
 });
-function showSettingsToast(message, success = false, toast = $('#settings-toast')) {
+function showSettingsToast(
+  message,
+  success = false,
+  toast = $('#settings-toast')
+) {
   clearSettingsToast(settingsToast);
   toast.dataset.result = success ? 'success' : 'failure';
   toast.textContent = message;
-  const view = settingsToast = {element: toast, timer: setTimeout(() => {
-    if (settingsToast === view) dismissSettingsToast(toast);
-  }, 5000)};
+  const view = (settingsToast = {
+    element: toast,
+    timer: setTimeout(() => {
+      if (settingsToast === view) dismissSettingsToast(toast);
+    }, 5000)
+  });
   if (toastMotion.matches) {
-    view.animation = toast.animate([toastOffset, toastRest],
-      {duration: 400, easing: 'cubic-bezier(.25, .65, .45, 1)'});
+    view.animation = toast.animate([toastOffset, toastRest], {
+      duration: 400,
+      easing: 'cubic-bezier(.25, .65, .45, 1)'
+    });
   }
 }
 function saveTopicEdit(editor) {
   const {edit, field, kind} = editor;
   if (!edit) return true;
   if (edit.saving) return edit.saving;
-  const value = editor === topicModel ? readModel(editor) :
-    editor === emojiEditor ? edit.emoji : field.value.trim();
+  const value =
+    editor === topicModel
+      ? readModel(editor)
+      : editor === emojiEditor
+        ? edit.emoji
+        : field.value.trim();
   if (value === edit.previous) {
     editor.edit = null;
     syncTopicFields();
@@ -1102,44 +1565,56 @@ function saveTopicEdit(editor) {
     return true;
   }
   const pending = settingsSave;
-  const save = Promise.resolve(pending).then(async () => {
-    if (editor.edit !== edit) return false;
-    edit.error = '';
-    if (staleTopicEdit(editor)) {
-      edit.conflict = true;
-      edit.error = 'This setting changed elsewhere. Edit the field again to retry.';
-      return false;
-    }
-    if (phase !== 'ready' || current.readFailed || operations.has(operationKey(current.id))) {
-      return false;
-    }
-    if (kind === 'rename' && !value) {
-      edit.error = 'Couldn’t save changes. Enter a topic name.';
-      return false;
-    }
-    if (!await changeTopic(kind, captureTopicAction(), value, edit.previous)) {
-      if (editor === topicModel && editor.edit === edit) {
-        edit.error = 'Couldn’t save model settings. Your selection is still here.';
-        showSettingsToast(edit.error);
+  const save = Promise.resolve(pending)
+    .then(async () => {
+      if (editor.edit !== edit) return false;
+      edit.error = '';
+      if (staleTopicEdit(editor)) {
+        edit.conflict = true;
+        edit.error =
+          'This setting changed elsewhere. Edit the field again to retry.';
+        return false;
       }
-      if (editor === emojiEditor && editor.edit === edit) {
-        edit.error = 'Couldn’t save the topic emoji. Your edit is still here.';
+      if (
+        phase !== 'ready' ||
+        current.readFailed ||
+        operations.has(operationKey(current.id))
+      ) {
+        return false;
       }
-      return false;
-    }
-    if (editor.edit === edit) {
-      editor.edit = null;
-      editor.saved = value;
-      if (editor === topicModel || editor === emojiEditor) edit.view.topic[editor.property] = value;
-      if (editor !== topicModel) field.value = value;
-      settingsChanged = true;
-    }
-    return true;
-  }).finally(() => {
-    edit.saving = null;
-    if (settingsSave === save) settingsSave = null;
-    controls();
-  });
+      if (kind === 'rename' && !value) {
+        edit.error = 'Couldn’t save changes. Enter a topic name.';
+        return false;
+      }
+      if (
+        !(await changeTopic(kind, captureTopicAction(), value, edit.previous))
+      ) {
+        if (editor === topicModel && editor.edit === edit) {
+          edit.error =
+            'Couldn’t save model settings. Your selection is still here.';
+          showSettingsToast(edit.error);
+        }
+        if (editor === emojiEditor && editor.edit === edit) {
+          edit.error =
+            'Couldn’t save the topic emoji. Your edit is still here.';
+        }
+        return false;
+      }
+      if (editor.edit === edit) {
+        editor.edit = null;
+        editor.saved = value;
+        if (editor === topicModel || editor === emojiEditor)
+          edit.view.topic[editor.property] = value;
+        if (editor !== topicModel) field.value = value;
+        settingsChanged = true;
+      }
+      return true;
+    })
+    .finally(() => {
+      edit.saving = null;
+      if (settingsSave === save) settingsSave = null;
+      controls();
+    });
   edit.saving = settingsSave = save;
   controls();
   return save;
@@ -1156,7 +1631,9 @@ for (const editor of topicEditors) {
       if (toast.textContent === editor.edit.error) dismissSettingsToast(toast);
     }
     if (!editor.edit || editor.edit.conflict) {
-      const previous = editor.edit?.conflict ? current.topic[editor.property] : editor.saved;
+      const previous = editor.edit?.conflict
+        ? current.topic[editor.property]
+        : editor.saved;
       editor.edit = {view: current, fence: current.snapshot.fence, previous};
     }
     if (editor === emojiEditor) editor.edit.error = '';
@@ -1185,7 +1662,9 @@ for (const editor of topicEditors) {
         editor.edit.emoji = field.value;
       }
     };
-    field.oninput = event => { if (!event.isComposing) acceptEmoji(); };
+    field.oninput = event => {
+      if (!event.isComposing) acceptEmoji();
+    };
     field.addEventListener('compositionend', acceptEmoji);
   } else field.oninput = startEdit;
   field.onblur = event => {
@@ -1203,13 +1682,17 @@ function closeFreshConfirmation(restoreFocus = false) {
   freshIntent = null;
   freshForm.hidden = true;
   freshButton.setAttribute('aria-expanded', 'false');
-  if (restoreFocus) (freshButton.disabled ? settingsTitle : freshButton).focus({preventScroll: true});
+  if (restoreFocus)
+    (freshButton.disabled ? settingsTitle : freshButton).focus({
+      preventScroll: true
+    });
   controls();
 }
 const cancelFresh = freshForm.querySelector('[data-cancel-edit]');
 freshButton.onclick = async () => {
   if (freshIntent) return closeFreshConfirmation(true);
-  if (!await saveTopicEdits() || freshButton.disabled || topicSettings.hidden) return;
+  if (!(await saveTopicEdits()) || freshButton.disabled || topicSettings.hidden)
+    return;
   closeDeleteConfirmation();
   freshIntent = captureTopicAction();
   freshForm.hidden = false;
@@ -1233,19 +1716,32 @@ function closeDeleteConfirmation(restoreFocus = false) {
   deleteButton.removeAttribute('aria-describedby');
   text(deleteButton, 'Delete topic');
   text(deleteError, '');
-  if (restoreFocus) (deleteButton.disabled ? settingsTitle : deleteButton).focus({preventScroll: true});
+  if (restoreFocus)
+    (deleteButton.disabled ? settingsTitle : deleteButton).focus({
+      preventScroll: true
+    });
   controls();
 }
 deleteButton.onclick = async event => {
   if (!deleteIntent) {
     const view = current;
-    if (!await saveTopicEdits() || current !== view || deleteButton.disabled || topicSettings.hidden || deleteIntent) return;
+    if (
+      !(await saveTopicEdits()) ||
+      current !== view ||
+      deleteButton.disabled ||
+      topicSettings.hidden ||
+      deleteIntent
+    )
+      return;
     closeFreshConfirmation();
     deleteIntent = captureTopicAction();
     text($('#delete-topic-name'), deleteIntent.name);
     deleteDetails.hidden = cancelDelete.hidden = false;
     deleteButton.setAttribute('aria-expanded', 'true');
-    deleteButton.setAttribute('aria-describedby', 'delete-topic-note delete-topic-error');
+    deleteButton.setAttribute(
+      'aria-describedby',
+      'delete-topic-note delete-topic-error'
+    );
     text(deleteButton, 'Confirm');
     cancelDelete.focus({preventScroll: true});
     deleteButton.closest('section').scrollIntoView({block: 'nearest'});
@@ -1254,8 +1750,11 @@ deleteButton.onclick = async event => {
   }
   // A double-click on Delete is not a separate confirmation.
   if (event.detail > 1 || deleteButton.disabled) return;
-  const intent = deleteIntent, {view, fence} = intent;
-  const {id} = view, key = operationKey(id), actor = account;
+  const intent = deleteIntent,
+    {view, fence} = intent;
+  const {id} = view,
+    key = operationKey(id),
+    actor = account;
   operations.set(key, 'delete');
   text(deleteError, 'Deleting topic…');
   controls();
@@ -1278,8 +1777,12 @@ deleteButton.onclick = async event => {
     refreshTopics();
   } catch (error) {
     if (deleteIntent === intent) {
-      text(deleteError, error.reason === 'topic_delete_failed' ? 'Couldn’t delete this topic. Try again.' :
-        'Deletion wasn’t confirmed. Check Topics before trying again.');
+      text(
+        deleteError,
+        error.reason === 'topic_delete_failed'
+          ? 'Couldn’t delete this topic. Try again.'
+          : 'Deletion wasn’t confirmed. Check Topics before trying again.'
+      );
     }
     refreshTopics();
   } finally {
@@ -1303,7 +1806,8 @@ pin.onclick = () => {
   menu.hidePopover();
   void changeTopic('pin', intent);
 };
-$('#topic-back').onclick = $('#topic-cancel').onclick = () => taskDialog.close();
+$('#topic-back').onclick = $('#topic-cancel').onclick = () =>
+  taskDialog.close();
 nameField.oninput = controls;
 $('#topic-form').onsubmit = async event => {
   event.preventDefault();
@@ -1321,7 +1825,12 @@ $('#topic-form').onsubmit = async event => {
     if (phase === 'connecting') connection.created.set(id, topic);
     topicsNote = '';
     renderTopics();
-    if (taskDialog.open && connection === start.owner && current === start.current && location.hash === start.hash) {
+    if (
+      taskDialog.open &&
+      connection === start.owner &&
+      current === start.current &&
+      location.hash === start.hash
+    ) {
       taskDialog.close();
       visit(id);
     }
@@ -1329,7 +1838,8 @@ $('#topic-form').onsubmit = async event => {
   } catch {
     if (suspended || account !== start.account) return;
     if (taskDialog.open) taskDialog.close();
-    topicsNote = 'Topic creation wasn’t confirmed. Check Topics before trying again.';
+    topicsNote =
+      'Topic creation wasn’t confirmed. Check Topics before trying again.';
     if (connection === start.owner) disconnected();
   } finally {
     creation = null;
@@ -1337,8 +1847,15 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned}, value, previous) {
-  const id = view.id, actor = account, key = operationKey(id);
+async function changeTopic(
+  kind,
+  {view, owner, fence, pinned},
+  value,
+  previous
+) {
+  const id = view.id,
+    actor = account,
+    key = operationKey(id);
   const {client} = owner;
   operations.set(key, kind);
   notices.delete(key);
@@ -1346,18 +1863,24 @@ async function changeTopic(kind, {view, owner, fence, pinned}, value, previous) 
   try {
     if (kind === 'pin') await client.pinTopic(id, !pinned, fence);
     else if (kind === 'rename') await client.renameTopic(id, value, fence);
-    else if (kind === 'instructions') await client.setInstructions(id, value, previous, fence);
-    else if (kind === 'emoji') await client.setTopicEmoji(id, value, previous, fence);
+    else if (kind === 'instructions')
+      await client.setInstructions(id, value, previous, fence);
+    else if (kind === 'emoji')
+      await client.setTopicEmoji(id, value, previous, fence);
     else if (kind === 'model') {
       const [family, effort] = JSON.parse(value);
       await client.setModel(id, family, effort, JSON.parse(previous), fence);
     } else if (kind === 'fresh') await client.freshTopic(id, fence);
     else return false;
-    if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
+    if (account === actor && kind === 'pin')
+      notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
     return true;
   } catch {
     if (account === actor && (kind === 'pin' || kind === 'fresh')) {
-      notices.set(key, 'The change wasn’t confirmed. Check Topics and the conversation before trying again.');
+      notices.set(
+        key,
+        'The change wasn’t confirmed. Check Topics and the conversation before trying again.'
+      );
     }
     return false;
   } finally {
@@ -1373,46 +1896,98 @@ async function changeTopic(kind, {view, owner, fence, pinned}, value, previous) 
 async function chatAction(action) {
   if ((action === 'stop' ? stop : send).disabled) return;
   const {id, snapshot} = current;
-  const actor = account, key = operationKey(id), owner = connection;
+  const actor = account,
+    key = operationKey(id),
+    owner = connection;
   const composition = drafts.get(id);
   const submissionId = action === 'send' ? requestId() : null;
   operations.set(key, action);
   notices.delete(key);
-  if (action === 'steer' && document.activeElement === send) draft.focus({preventScroll: true});
+  if (action === 'steer' && document.activeElement === send)
+    draft.focus({preventScroll: true});
   controls();
   try {
     if (submissionId) {
       composition.submissionId = submissionId;
       const body = composition.value.trim();
       const reply = composition.reply;
-      const message = {role: 'user', submissionId, files: [],
-        text: reply ? `Replying to an earlier assistant message:\n${reply.replace(/^/gm, '> ')}\n\n${body}` : body,
-        fileNames: composition.images.map(({file}) => file.name)};
+      const message = {
+        role: 'user',
+        submissionId,
+        files: [],
+        text: reply
+          ? `Replying to an earlier assistant message:\n${reply.replace(/^/gm, '> ')}\n\n${body}`
+          : body,
+        fileNames: composition.images.map(({file}) => file.name)
+      };
       pendingMessages.set(id, message);
       renderMessages(snapshot.messages, false, message, true);
-      const admitted = await owner.client.send(id, message.text, submissionId, composition.fence, composition.images,
-        () => { if (account === actor) markDelivery(id, submissionId); });
+      const admitted = await owner.client.send(
+        id,
+        message.text,
+        submissionId,
+        composition.fence,
+        composition.images,
+        () => {
+          if (account === actor) markDelivery(id, submissionId);
+        }
+      );
       if (account === actor) {
-        if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
-        if (!admitted && current?.id === id) renderMessages(current.snapshot.messages, false);
-        if (!admitted) notices.set(key, reply ?
-          'Hermes didn’t accept the reply. Your draft is intact.' : 'Hermes didn’t accept the message. Your draft is intact.');
+        if (marker(id)?.submissionId === submissionId)
+          markDelivery(id, admitted ? submissionId : null, admitted);
+        if (!admitted && current?.id === id)
+          renderMessages(current.snapshot.messages, false);
+        if (!admitted)
+          notices.set(
+            key,
+            reply
+              ? 'Hermes didn’t accept the reply. Your draft is intact.'
+              : 'Hermes didn’t accept the message. Your draft is intact.'
+          );
         else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
       const text = composition.value.trim();
-      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, text);
+      const accepted = await owner.client.steer(
+        id,
+        snapshot.fence,
+        snapshot.runningGeneration,
+        text
+      );
       if (account === actor) {
-        if (!accepted) notices.set(key, 'Hermes didn’t accept the steering request. Your draft is intact.');
+        if (!accepted)
+          notices.set(
+            key,
+            'Hermes didn’t accept the steering request. Your draft is intact.'
+          );
         else {
           let group = acknowledgedSteers.get(id);
-          if (group?.fence !== snapshot.fence || group.generation !== snapshot.runningGeneration) {
-            group = {fence: snapshot.fence, generation: snapshot.runningGeneration, entries: []};
+          if (
+            group?.fence !== snapshot.fence ||
+            group.generation !== snapshot.runningGeneration
+          ) {
+            group = {
+              fence: snapshot.fence,
+              generation: snapshot.runningGeneration,
+              entries: []
+            };
             acknowledgedSteers.set(id, group);
           }
-          const after = snapshot.messages.reduce((max, row) => Number.isSafeInteger(row.id) ? Math.max(max, row.id) : max, 0);
-          group.entries.push({id: `steer:${requestId()}`, role: 'user', text, files: [], steerPreview: true, after});
-          if (current?.id === id && current.snapshot) renderTopicMessages(current, true);
+          const after = snapshot.messages.reduce(
+            (max, row) =>
+              Number.isSafeInteger(row.id) ? Math.max(max, row.id) : max,
+            0
+          );
+          group.entries.push({
+            id: `steer:${requestId()}`,
+            role: 'user',
+            text,
+            files: [],
+            steerPreview: true,
+            after
+          });
+          if (current?.id === id && current.snapshot)
+            renderTopicMessages(current, true);
           if (drafts.get(id) === composition) clearDraft(id);
         }
       }
@@ -1424,15 +1999,30 @@ async function chatAction(action) {
     if (submissionId && error?.notSubmitted === true && account === actor) {
       markDelivery(id, null);
       if (current?.id === id) renderMessages(current.snapshot.messages, false);
-      notices.set(key, error.modelNotice ?? error.imageNotice ??
-        'Not sent. Your draft is intact. Check the current conversation before trying again.');
+      notices.set(
+        key,
+        error.modelNotice ??
+          error.imageNotice ??
+          'Not sent. Your draft is intact. Check the current conversation before trying again.'
+      );
     } else if (action === 'steer' && account === actor) {
-      const refused = ['stale_generation', 'stale_topic', 'topic_not_listed', 'unsupported_control'].includes(error.reason);
-      notices.set(key, refused ?
-        'Hermes couldn’t steer this reply. Your draft is intact.' :
-        'Steering wasn’t confirmed. Your draft is intact. Check the conversation before trying again.');
+      const refused = [
+        'stale_generation',
+        'stale_topic',
+        'topic_not_listed',
+        'unsupported_control'
+      ].includes(error.reason);
+      notices.set(
+        key,
+        refused
+          ? 'Hermes couldn’t steer this reply. Your draft is intact.'
+          : 'Steering wasn’t confirmed. Your draft is intact. Check the conversation before trying again.'
+      );
     } else if (action === 'stop' && account === actor) {
-      notices.set(key, 'Stop wasn’t confirmed. Check the current reply before trying again.');
+      notices.set(
+        key,
+        'Stop wasn’t confirmed. Check the current reply before trying again.'
+      );
     }
   } finally {
     operations.delete(key);
@@ -1441,14 +2031,22 @@ async function chatAction(action) {
     controls();
   }
 }
-$('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
+$('#composer').onsubmit = event => {
+  event.preventDefault();
+  void chatAction(send.dataset.action);
+};
 // Tapping Send while typing must not take focus from the draft.
 send.addEventListener('mousedown', event => {
-  if (send.dataset.action === 'send' && document.activeElement === draft) event.preventDefault();
+  if (send.dataset.action === 'send' && document.activeElement === draft)
+    event.preventDefault();
 });
 $('#thread').addEventListener('message-reply', event => {
   if (!current?.snapshot || draft.readOnly) return;
-  const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
+  const composition = drafts.get(current.id) ?? {
+    value: draft.value,
+    fence: current.snapshot.fence,
+    images: []
+  };
   composition.reply = event.detail;
   delete composition.submissionId;
   drafts.set(current.id, composition);
@@ -1460,7 +2058,8 @@ removeReply.onclick = () => {
   if (!composition?.reply || draft.readOnly) return;
   delete composition.reply;
   delete composition.submissionId;
-  if (!composition.value && !composition.images.length) drafts.delete(current.id);
+  if (!composition.value && !composition.images.length)
+    drafts.delete(current.id);
   controls();
   draft.focus({preventScroll: true});
 };
@@ -1472,18 +2071,35 @@ addImage.onclick = () => {
 picker.onchange = () => {
   const picked = Array.from(picker.files);
   picker.value = '';
-  if (!current || pickerOwner !== current || addImage.disabled || !picked.length) return;
+  if (
+    !current ||
+    pickerOwner !== current ||
+    addImage.disabled ||
+    !picked.length
+  )
+    return;
   stageAttachments(picked);
 };
 draft.onpaste = event => {
-  if (event.defaultPrevented || addImage.disabled || document.activeElement !== draft || !event.clipboardData) return;
+  if (
+    event.defaultPrevented ||
+    addImage.disabled ||
+    document.activeElement !== draft ||
+    !event.clipboardData
+  )
+    return;
   const {files, types} = event.clipboardData;
-  const images = Array.from(files).filter(file => file.type.startsWith('image/'));
+  const images = Array.from(files).filter(file =>
+    file.type.startsWith('image/')
+  );
   if (!images.length) return;
   // Keep the browser's text insertion and undo behavior for mixed payloads.
   if (types.every(type => type === 'Files')) event.preventDefault();
   if (images.some(file => !IMAGE_TYPES.includes(file.type))) {
-    notices.set(operationKey(current.id), 'Paste a PNG, JPEG, GIF, or WebP image.');
+    notices.set(
+      operationKey(current.id),
+      'Paste a PNG, JPEG, GIF, or WebP image.'
+    );
     controls();
     return;
   }
@@ -1492,13 +2108,29 @@ draft.onpaste = event => {
 
 function stageAttachments(picked) {
   const key = operationKey(current.id);
-  const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
-  const failure = composition.images.length + picked.length > IMAGE_LIMIT ? `Choose up to ${IMAGE_LIMIT} attachments.` :
-    picked.some(file => file.size === 0 || file.size > (IMAGE_TYPES.includes(file.type) ? IMAGE_BYTES : FILE_BYTES)) ?
-      'Choose nonempty attachments: up to 5 MiB per image or 16 MiB per file.' : '';
+  const composition = drafts.get(current.id) ?? {
+    value: draft.value,
+    fence: current.snapshot.fence,
+    images: []
+  };
+  const failure =
+    composition.images.length + picked.length > IMAGE_LIMIT
+      ? `Choose up to ${IMAGE_LIMIT} attachments.`
+      : picked.some(
+            file =>
+              file.size === 0 ||
+              file.size >
+                (IMAGE_TYPES.includes(file.type) ? IMAGE_BYTES : FILE_BYTES)
+          )
+        ? 'Choose nonempty attachments: up to 5 MiB per image or 16 MiB per file.'
+        : '';
   if (failure) notices.set(key, failure);
   else {
-    for (const file of picked) composition.images.push({file, url: IMAGE_TYPES.includes(file.type) ? URL.createObjectURL(file) : null});
+    for (const file of picked)
+      composition.images.push({
+        file,
+        url: IMAGE_TYPES.includes(file.type) ? URL.createObjectURL(file) : null
+      });
     delete composition.submissionId;
     drafts.set(current.id, composition);
     notices.delete(key);
@@ -1508,10 +2140,14 @@ function stageAttachments(picked) {
 }
 draft.oninput = () => {
   if (current) {
-    const composition = drafts.get(current.id) ?? {fence: current.snapshot.fence, images: []};
+    const composition = drafts.get(current.id) ?? {
+      fence: current.snapshot.fence,
+      images: []
+    };
     composition.value = draft.value;
     delete composition.submissionId;
-    if (draft.value || composition.images.length || composition.reply) drafts.set(current.id, composition);
+    if (draft.value || composition.images.length || composition.reply)
+      drafts.set(current.id, composition);
     else drafts.delete(current.id);
   }
   controls();
@@ -1519,9 +2155,17 @@ draft.oninput = () => {
 // Focused transcript content already pages natively. Handle only the unfocused Chat route.
 window.addEventListener('keydown', event => {
   const {key} = event;
-  if ((key !== 'PageUp' && key !== 'PageDown') || !current || compact.matches || app.inert ||
-      event.target !== document.body || !workspace.hidden || !isUnmodifiedKey(event) ||
-      document.querySelector(':popover-open, dialog[open]')) return;
+  if (
+    (key !== 'PageUp' && key !== 'PageDown') ||
+    !current ||
+    compact.matches ||
+    app.inert ||
+    event.target !== document.body ||
+    !workspace.hidden ||
+    !isUnmodifiedKey(event) ||
+    document.querySelector(':popover-open, dialog[open]')
+  )
+    return;
   const height = feed.clientHeight;
   if (!height || feed.scrollHeight <= height) return;
   event.preventDefault();
@@ -1530,8 +2174,14 @@ window.addEventListener('keydown', event => {
 
 // Let local controls and document-level dismissal handlers process Escape first.
 window.addEventListener('keydown', event => {
-  if (!current || compact.matches || app.inert || !isPlainEscape(event) ||
-      document.querySelector(':popover-open, dialog[open]')) return;
+  if (
+    !current ||
+    compact.matches ||
+    app.inert ||
+    !isPlainEscape(event) ||
+    document.querySelector(':popover-open, dialog[open]')
+  )
+    return;
   const row = topicButtons.get(current.id);
   if (!row) return;
   event.preventDefault();
@@ -1539,7 +2189,12 @@ window.addEventListener('keydown', event => {
   row.focus();
 });
 draft.onkeydown = event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+  if (
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    event.keyCode !== 229
+  ) {
     event.preventDefault();
     if (!send.disabled) $('#composer').requestSubmit();
   }
@@ -1569,13 +2224,17 @@ function renderTopicsSidebar() {
   topicsToggle.title = collapsed ? 'Show Topics' : 'Hide Topics';
   topicsToggle.ariaLabel = topicsToggle.title;
 }
-try { topicsCollapsed = localStorage.getItem(topicsPreference) === 'true'; } catch {}
+try {
+  topicsCollapsed = localStorage.getItem(topicsPreference) === 'true';
+} catch {}
 renderTopicsSidebar();
 topicsToggle.onclick = () => {
   topicsToggle.focus({preventScroll: true});
   topicsCollapsed = topicsToggle.ariaExpanded === 'true';
   renderTopicsSidebar();
-  try { localStorage.setItem(topicsPreference, String(topicsCollapsed)); } catch {}
+  try {
+    localStorage.setItem(topicsPreference, String(topicsCollapsed));
+  } catch {}
 };
 
 function placeActions() {
@@ -1590,14 +2249,18 @@ function placeActions() {
   } else {
     draft.setAttribute('aria-keyshortcuts', 'Escape');
   }
-  const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
+  const focused = document.activeElement,
+    wasOpen = menu.matches(':popover-open');
   menu.hidePopover();
   topicsToggle.hidden = narrow;
   if (narrow) {
     $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
     if (focused === files) overflow.focus({preventScroll: true});
-    if (focused === topicsToggle || (focused?.id === 'dismiss' && files.ariaExpanded === 'true')) {
+    if (
+      focused === topicsToggle ||
+      (focused?.id === 'dismiss' && files.ariaExpanded === 'true')
+    ) {
       topicsBack.focus({preventScroll: true});
     }
   } else {
@@ -1615,7 +2278,10 @@ placeActions();
 function positionTopicActions() {
   const {bottom, right} = overflow.getBoundingClientRect();
   menu.style.setProperty('--actions-top', `${bottom + 4}px`);
-  menu.style.setProperty('--actions-right', `${Math.max(8, document.documentElement.clientWidth - right)}px`);
+  menu.style.setProperty(
+    '--actions-right',
+    `${Math.max(8, document.documentElement.clientWidth - right)}px`
+  );
 }
 window.addEventListener('resize', () => {
   if (menu.matches(':popover-open')) positionTopicActions();
@@ -1631,7 +2297,9 @@ overflow.onclick = event => {
   positionTopicActions();
   overflow.focus({preventScroll: true});
   menu.showPopover({source: overflow});
-  menu.querySelector('button:enabled:not([hidden])')?.focus({preventScroll: true});
+  menu
+    .querySelector('button:enabled:not([hidden])')
+    ?.focus({preventScroll: true});
 };
 menu.addEventListener('toggle', () => {
   const open = menu.matches(':popover-open');
@@ -1648,37 +2316,57 @@ let jobsLoad;
 jobsPanel.ontoggle = async () => {
   jobsLoad?.abort();
   if (!jobsPanel.open) return;
-  const owner = jobsLoad = new AbortController();
-  const list = $('#scheduled-jobs-list'), status = $('#scheduled-jobs-status');
+  const owner = (jobsLoad = new AbortController());
+  const list = $('#scheduled-jobs-list'),
+    status = $('#scheduled-jobs-status');
   list.replaceChildren();
   text(status, 'Loading scheduled jobs…');
   try {
-    const response = await fetch('/api/scheduled-jobs', {cache: 'no-store',
-      signal: AbortSignal.any([owner.signal, AbortSignal.timeout(12000)])});
+    const response = await fetch('/api/scheduled-jobs', {
+      cache: 'no-store',
+      signal: AbortSignal.any([owner.signal, AbortSignal.timeout(12000)])
+    });
     if (!response.ok) throw new Error();
     const jobs = await response.json();
     if (owner.signal.aborted) return;
-    const next = job => job.nextRun ? Date.parse(job.nextRun) : Infinity;
-    jobs.sort((a, b) => (b.status === 'Enabled') - (a.status === 'Enabled') ||
-      next(a) - next(b) || a.name.localeCompare(b.name));
-    const date = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+    const next = job => (job.nextRun ? Date.parse(job.nextRun) : Infinity);
+    jobs.sort(
+      (a, b) =>
+        (b.status === 'Enabled') - (a.status === 'Enabled') ||
+        next(a) - next(b) ||
+        a.name.localeCompare(b.name)
+    );
+    const date = new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    });
     for (const job of jobs) {
       const row = document.createElement('li');
       const name = document.createElement('strong');
       text(name, job.name);
       row.append(name);
-      for (const line of [`${job.status} · ${job.schedule}`,
-        job.nextRun ? `Next: ${date.format(new Date(job.nextRun))}` : 'No next run scheduled',
-        `Delivers to: ${job.destinations.join(', ')}`]) {
+      for (const line of [
+        `${job.status} · ${job.schedule}`,
+        job.nextRun
+          ? `Next: ${date.format(new Date(job.nextRun))}`
+          : 'No next run scheduled',
+        `Delivers to: ${job.destinations.join(', ')}`
+      ]) {
         const detail = document.createElement('p');
         text(detail, line);
         row.append(detail);
       }
       list.append(row);
     }
-    text(status, jobs.length ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}` : 'No scheduled jobs.');
+    text(
+      status,
+      jobs.length
+        ? `${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`
+        : 'No scheduled jobs.'
+    );
   } catch {
-    if (!owner.signal.aborted) text(status, 'Could not load jobs. Close and reopen this list to retry.');
+    if (!owner.signal.aborted)
+      text(status, 'Could not load jobs. Close and reopen this list to retry.');
   }
 };
 function saveAppModel(view) {
@@ -1687,13 +2375,21 @@ function saveAppModel(view) {
   if (!view.saved || choice === JSON.stringify(view.saved)) return true;
   const [family, effort] = JSON.parse(choice);
   if (phase !== 'ready') {
-    showSettingsToast('Reconnect to save the default. Your selection is still here.', false, $('#app-settings-toast'));
+    showSettingsToast(
+      'Reconnect to save the default. Your selection is still here.',
+      false,
+      $('#app-settings-toast')
+    );
     return false;
   }
   const owner = connection;
   view.saving = (async () => {
     try {
-      view.saved = await owner.client.appModelDefault({family, effort, previous: view.saved});
+      view.saved = await owner.client.appModelDefault({
+        family,
+        effort,
+        previous: view.saved
+      });
       view.changed = true;
       if (appModelView === view) dismissSettingsToast($('#app-settings-toast'));
       return true;
@@ -1705,8 +2401,13 @@ function saveAppModel(view) {
           if (choice === JSON.stringify(view.saved)) return true;
         } catch {}
       }
-      showSettingsToast(error.reason === 'stale_topic' ? 'The default changed elsewhere. Change your selection or go back to retry.' :
-        'Couldn’t save the default. Your selection is still here.', false, $('#app-settings-toast'));
+      showSettingsToast(
+        error.reason === 'stale_topic'
+          ? 'The default changed elsewhere. Change your selection or go back to retry.'
+          : 'Couldn’t save the default. Your selection is still here.',
+        false,
+        $('#app-settings-toast')
+      );
       return false;
     } finally {
       view.saving = null;
@@ -1724,7 +2425,13 @@ appModel.field.onchange = () => {
 appModel.effort.onchange = () => void saveAppModel(appModelView);
 async function backFromAppSettings() {
   const view = appModelView;
-  if (view && await saveAppModel(view) && appModelView === view && settings.open) settings.close();
+  if (
+    view &&
+    (await saveAppModel(view)) &&
+    appModelView === view &&
+    settings.open
+  )
+    settings.close();
 }
 settings.addEventListener('cancel', event => {
   event.preventDefault();
@@ -1744,7 +2451,7 @@ $('#app-gear').onclick = () => {
   if (settings.open) return;
   dismissSettingsToast($('#settings-toast'));
   dismissSettingsToast($('#app-settings-toast'));
-  const view = appModelView = {};
+  const view = (appModelView = {});
   settings.showModal();
   void loadModelOptions(appModel, view);
   void loadPushSettings();

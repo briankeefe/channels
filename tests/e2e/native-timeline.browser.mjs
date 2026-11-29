@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
-import {button, draft, eventually, origin, run, status, trackMessageArrivals} from './browser.mjs';
+import {
+  button,
+  draft,
+  eventually,
+  origin,
+  run,
+  status,
+  trackMessageArrivals
+} from './browser.mjs';
 
 await run('native-timeline', async ({context, page, screenshot}) => {
   const desktop = process.argv[2] === 'desktop';
   const arrivals = await trackMessageArrivals(page);
   let continued = false;
-  const first = '**Timeline first turn**' + '\nReading position fixture.'.repeat(55);
+  const first =
+    '**Timeline first turn**' + '\nReading position fixture.'.repeat(55);
   let omitOlder = false;
   const scheduledEvent = '1'.repeat(32);
   let scheduledLanding = false;
@@ -16,16 +25,27 @@ await run('native-timeline', async ({context, page, screenshot}) => {
       if (frame.method !== 'session.transcript') return stock.send(raw);
       // Exercise the real stock cursor without generating 100 messages.
       continued ||= Boolean(frame.params.cursor);
-      stock.send(JSON.stringify({...frame, params: {...frame.params, limit: 1}}));
+      stock.send(
+        JSON.stringify({...frame, params: {...frame.params, limit: 1}})
+      );
     });
     stock.onMessage(raw => {
       const frame = JSON.parse(raw);
-      if ((!omitOlder && !scheduledLanding) || !Array.isArray(frame.result?.rows)) return browser.send(raw);
-      if (omitOlder) frame.result.rows = frame.result.rows.filter(row => row.text !== first);
-      const scheduled = scheduledLanding && frame.result.rows.find(row => row.text === first);
+      if (
+        (!omitOlder && !scheduledLanding) ||
+        !Array.isArray(frame.result?.rows)
+      )
+        return browser.send(raw);
+      if (omitOlder)
+        frame.result.rows = frame.result.rows.filter(row => row.text !== first);
+      const scheduled =
+        scheduledLanding && frame.result.rows.find(row => row.text === first);
       if (scheduled) {
         scheduled.display_kind = 'internal_notification';
-        scheduled.display_metadata = {completion_note: ['["cron","timeline"]'], completion_admission: scheduledEvent};
+        scheduled.display_metadata = {
+          completion_note: ['["cron","timeline"]'],
+          completion_admission: scheduledEvent
+        };
       }
       browser.send(JSON.stringify(frame));
     });
@@ -34,28 +54,55 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const topic = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
   const rail = page.getByRole('navigation', {name: 'Topics'});
   const feed = page.getByRole('region', {name: 'Message history'});
-  const aligned = row => eventually(() => row.evaluate(el => {
-    const top = el.closest('#feed').getBoundingClientRect().top;
-    return Math.abs(el.getBoundingClientRect().top - top - 8) <= 1 &&
-      (!el.previousElementSibling || el.previousElementSibling.getBoundingClientRect().bottom <= top);
-  }), 'The sent message is inset 8 px with no earlier rows visible');
+  const aligned = row =>
+    eventually(
+      () =>
+        row.evaluate(el => {
+          const top = el.closest('#feed').getBoundingClientRect().top;
+          return (
+            Math.abs(el.getBoundingClientRect().top - top - 8) <= 1 &&
+            (!el.previousElementSibling ||
+              el.previousElementSibling.getBoundingClientRect().bottom <= top)
+          );
+        }),
+      'The sent message is inset 8 px with no earlier rows visible'
+    );
   await topic.waitFor();
   const initialRail = await rail.boundingBox();
   const initialTopic = await topic.boundingBox();
   assert.equal(await feed.isVisible(), false);
   if (desktop) {
-    assert.ok(initialRail.width < page.viewportSize().width / 2, 'Desktop index uses the same narrow rail as Chat');
-    assert.equal(await page.getByRole('main').innerText(), '', 'The desktop conversation pane stays blank until a topic opens');
-  } else assert.equal(initialRail.width, page.viewportSize().width, 'Phone Topics uses one pane');
+    assert.ok(
+      initialRail.width < page.viewportSize().width / 2,
+      'Desktop index uses the same narrow rail as Chat'
+    );
+    assert.equal(
+      await page.getByRole('main').innerText(),
+      '',
+      'The desktop conversation pane stays blank until a topic opens'
+    );
+  } else
+    assert.equal(
+      initialRail.width,
+      page.viewportSize().width,
+      'Phone Topics uses one pane'
+    );
   await screenshot('topics-index');
   await topic.focus();
   await page.keyboard.press('Enter');
   await status(page, 'Ready');
   const bookmark = page.url();
-  assert.equal(await feed.evaluate(node => node === document.activeElement), true);
+  assert.equal(
+    await feed.evaluate(node => node === document.activeElement),
+    true
+  );
   if (desktop) {
     assert.deepEqual(await rail.boundingBox(), initialRail);
-    assert.deepEqual(await topic.boundingBox(), initialTopic, 'Selection does not reflow the desktop row');
+    assert.deepEqual(
+      await topic.boundingBox(),
+      initialTopic,
+      'Selection does not reflow the desktop row'
+    );
   } else assert.equal(await rail.isVisible(), false);
   const back = button(page, 'Back to Topics');
   const search = button(page, 'Search');
@@ -63,15 +110,26 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   if (await back.isVisible()) {
     await back.focus();
     await page.keyboard.press('Enter');
-    await eventually(() => topic.evaluate(node => node === document.activeElement), 'Back focuses the originating topic');
+    await eventually(
+      () => topic.evaluate(node => node === document.activeElement),
+      'Back focuses the originating topic'
+    );
     await page.keyboard.press('Enter');
     await status(page, 'Ready');
     assert.equal(page.url(), bookmark);
     await back.focus();
     await page.keyboard.press('Tab');
-    assert.equal(await search.evaluate(node => node === document.activeElement), true, 'The title is not a tab stop');
+    assert.equal(
+      await search.evaluate(node => node === document.activeElement),
+      true,
+      'The title is not a tab stop'
+    );
   }
-  const heading = page.getByRole('heading', {level: 1, name: 'Fixture Matrix topic', exact: true});
+  const heading = page.getByRole('heading', {
+    level: 1,
+    name: 'Fixture Matrix topic',
+    exact: true
+  });
   assert.equal(await heading.isVisible(), true);
   const user = page.getByRole('article', {name: 'User', exact: true});
   const assistant = page.getByRole('article', {name: 'Assistant', exact: true});
@@ -84,87 +142,189 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const settings = button(page, 'Topic settings');
   await actions.focus();
   await page.keyboard.press('Enter');
-  await eventually(() => settings.evaluate(node => node === document.activeElement), 'Opening Topic actions focuses the first action');
+  await eventually(
+    () => settings.evaluate(node => node === document.activeElement),
+    'Opening Topic actions focuses the first action'
+  );
   assert.equal(await button(page, 'Pin topic').isVisible(), true);
   await page.keyboard.press('Escape');
-  await eventually(() => actions.evaluate(node => node === document.activeElement), 'Escape returns focus to Topic actions');
+  await eventually(
+    () => actions.evaluate(node => node === document.activeElement),
+    'Escape returns focus to Topic actions'
+  );
   assert.equal(await settings.isVisible(), false);
   await page.keyboard.press('Enter');
   await settings.click();
   await page.keyboard.press('Escape');
-  await eventually(() => actions.evaluate(node => node === document.activeElement), 'Leaving Topic settings returns focus to Topic actions');
+  await eventually(
+    () => actions.evaluate(node => node === document.activeElement),
+    'Leaving Topic settings returns focus to Topic actions'
+  );
   if (!filesInHeader) await page.keyboard.press('Enter');
   await files.click();
   await button(page, filesInHeader ? 'Close Files' : 'Back to chat').click();
-  await eventually(() => (filesInHeader ? files : actions).evaluate(node => node === document.activeElement), 'Leaving Files returns focus to its trigger');
-  assert.equal(await page.getByRole('article').count(), 0, 'Matrix topic opens with only its native history');
+  await eventually(
+    () =>
+      (filesInHeader ? files : actions).evaluate(
+        node => node === document.activeElement
+      ),
+    'Leaving Files returns focus to its trigger'
+  );
+  assert.equal(
+    await page.getByRole('article').count(),
+    0,
+    'Matrix topic opens with only its native history'
+  );
   assert.equal(await dots.isVisible(), false);
   const target = await attach.boundingBox();
   assert.deepEqual([target?.width, target?.height], [44, 44]);
   assert.equal(await send.isEnabled(), false);
   const message = draft(page);
-  assert.equal((await feed.innerText()).trim(), '', 'Empty history has no explanatory copy');
+  assert.equal(
+    (await feed.innerText()).trim(),
+    '',
+    'Empty history has no explanatory copy'
+  );
   assert.equal(await message.getAttribute('placeholder'), null);
-  assert.equal(await page.getByRole('status').filter({hasText: /^Ready$/}).count(), 1);
+  assert.equal(
+    await page
+      .getByRole('status')
+      .filter({hasText: /^Ready$/})
+      .count(),
+    1
+  );
   const composer = page.locator('.compose-box');
-  const edges = () => composer.evaluate(el => {
-    const style = getComputedStyle(el);
-    return {border: style.borderBottomStyle, outline: style.outlineStyle, width: style.outlineWidth};
-  });
-  assert.equal((await edges()).border, 'solid', 'Idle composer remains bounded');
+  const edges = () =>
+    composer.evaluate(el => {
+      const style = getComputedStyle(el);
+      return {
+        border: style.borderBottomStyle,
+        outline: style.outlineStyle,
+        width: style.outlineWidth
+      };
+    });
+  assert.equal(
+    (await edges()).border,
+    'solid',
+    'Idle composer remains bounded'
+  );
   await screenshot('empty-conversation');
   await attach.focus();
   await page.keyboard.press('Tab');
-  assert.equal(await message.evaluate(el => el.matches(':focus-visible')), true);
-  assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
-  assert.equal(await message.evaluate(el => getComputedStyle(el).boxShadow), 'none', 'Focus does not underline the input');
+  assert.equal(
+    await message.evaluate(el => el.matches(':focus-visible')),
+    true
+  );
+  assert.deepEqual(await edges(), {
+    border: 'solid',
+    outline: 'solid',
+    width: '2px'
+  });
+  assert.equal(
+    await message.evaluate(el => getComputedStyle(el).boxShadow),
+    'none',
+    'Focus does not underline the input'
+  );
   for (const key of ['a', 'b', 'Backspace', 'Backspace']) {
     await message.press(key);
     assert.equal(await send.isEnabled(), Boolean(await message.inputValue()));
-    assert.equal(await send.locator('.send-arrow').isVisible(), true, 'Draft edits keep the Send arrow');
-    assert.equal(await send.locator('.send-spinner').isVisible(), false, 'Draft edits do not show sending progress');
+    assert.equal(
+      await send.locator('.send-arrow').isVisible(),
+      true,
+      'Draft edits keep the Send arrow'
+    );
+    assert.equal(
+      await send.locator('.send-spinner').isVisible(),
+      false,
+      'Draft edits do not show sending progress'
+    );
   }
   await screenshot('empty-conversation-focused');
   const chooser = page.waitForEvent('filechooser');
   await attach.click();
-  await (await chooser).setFiles({
-    name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent attachment'),
+  await (
+    await chooser
+  ).setFiles({
+    name: 'draft.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Unsent attachment')
   });
-  assert.equal(await send.isEnabled(), true, 'An attachment-only draft can be sent');
+  assert.equal(
+    await send.isEnabled(),
+    true,
+    'An attachment-only draft can be sent'
+  );
   assert.equal(await send.locator('.send-arrow').isVisible(), true);
-  assert.equal(await send.locator('.send-spinner').isVisible(), false, 'Staging an attachment is not sending');
+  assert.equal(
+    await send.locator('.send-spinner').isVisible(),
+    false,
+    'Staging an attachment is not sending'
+  );
   await button(page, 'Remove draft.txt').click();
   assert.equal(await send.isEnabled(), false);
   await message.focus();
   await page.emulateMedia({forcedColors: 'active'});
-  assert.deepEqual(await edges(), {border: 'solid', outline: 'solid', width: '2px'});
+  assert.deepEqual(await edges(), {
+    border: 'solid',
+    outline: 'solid',
+    width: '2px'
+  });
   await page.emulateMedia({forcedColors: null});
   if (!desktop) {
     const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {bottom: 34}});
-    assert.equal(await composer.evaluate(el => getComputedStyle(el.closest('form')).paddingBottom), '34px');
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: {bottom: 34}
+    });
+    assert.equal(
+      await composer.evaluate(
+        el => getComputedStyle(el.closest('form')).paddingBottom
+      ),
+      '34px'
+    );
     await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {}});
     await cdp.detach();
   }
 
-  await page.evaluate(() => { window.captureArrival = true; });
+  await page.evaluate(() => {
+    window.captureArrival = true;
+  });
   await draft(page).fill(first);
   await send.click();
-  const pending = page.getByRole('article', {name: 'Unconfirmed user message', exact: true});
+  const pending = page.getByRole('article', {
+    name: 'Unconfirmed user message',
+    exact: true
+  });
   await pending.waitFor();
   const outgoing = await pending.elementHandle();
-  assert.deepEqual(await arrivals(), ['user'], 'Send animates before the model is released');
+  assert.deepEqual(
+    await arrivals(),
+    ['user'],
+    'Send animates before the model is released'
+  );
   assert.equal(await assistant.count(), 0);
-  assert.equal(await pending.textContent(), first, 'No delivery label is painted in the bubble');
+  assert.equal(
+    await pending.textContent(),
+    first,
+    'No delivery label is painted in the bubble'
+  );
   await screenshot('outgoing-pending');
-  await pending.evaluate(row => row.getAnimations().forEach(animation => animation.finish()));
+  await pending.evaluate(row =>
+    row.getAnimations().forEach(animation => animation.finish())
+  );
   await aligned(pending);
   await dots.waitFor();
   assert.equal(await dots.locator('span').count(), 3);
-  assert.equal(await page.locator('.tool-live').count(), 0, 'A tool-free reply keeps progress above the composer');
+  assert.equal(
+    await page.locator('.tool-live').count(),
+    0,
+    'A tool-free reply keeps progress above the composer'
+  );
   await page.emulateMedia({reducedMotion: 'reduce'});
   assert.equal(await dots.isVisible(), true);
-  assert.equal(await dots.evaluate(el => el.getAnimations({subtree: true}).length), 0);
+  assert.equal(
+    await dots.evaluate(el => el.getAnimations({subtree: true}).length),
+    0
+  );
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await status(page, 'Receiving reply');
   assert.equal(await button(page, 'Steer').isVisible(), true);
@@ -175,38 +335,74 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await screenshot('topic-actions');
   await actions.click();
   await screenshot('reply-in-progress');
-  assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/release`, {method: 'POST'})).status, 204);
-  await assistant.locator('strong').filter({hasText: /^Fixture reply$/}).waitFor();
-  await assistant.getByRole('listitem').filter({hasText: /^Verified list item$/}).waitFor();
+  assert.equal(
+    (
+      await fetch(`${process.env.CHANNELS_TEST_MODEL}/release`, {
+        method: 'POST'
+      })
+    ).status,
+    204
+  );
+  await assistant
+    .locator('strong')
+    .filter({hasText: /^Fixture reply$/})
+    .waitFor();
+  await assistant
+    .getByRole('listitem')
+    .filter({hasText: /^Verified list item$/})
+    .waitFor();
   await status(page, 'Ready');
   assert.equal(await pending.count(), 0);
-  assert.ok(await user.evaluate((row, previous) => row === previous, outgoing), 'The exact echo settles the existing bubble');
+  assert.ok(
+    await user.evaluate((row, previous) => row === previous, outgoing),
+    'The exact echo settles the existing bubble'
+  );
   assert.deepEqual(await arrivals(), ['user', 'assistant']);
   await aligned(user);
-  assert.ok(await feed.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight > 0),
-    'A tall send can be read by scrolling down without extra room');
+  assert.ok(
+    await feed.evaluate(
+      el => el.scrollHeight - el.scrollTop - el.clientHeight > 0
+    ),
+    'A tall send can be read by scrolling down without extra room'
+  );
   await screenshot('incoming-reply');
   await page.locator('#thread').evaluate(thread => {
-    for (const animation of thread.getAnimations({subtree: true})) animation.finish();
+    for (const animation of thread.getAnimations({subtree: true}))
+      animation.finish();
     window.captureArrival = false;
   });
-  assert.equal(await user.textContent(), first, 'User Markdown must remain literal');
+  assert.equal(
+    await user.textContent(),
+    first,
+    'User Markdown must remain literal'
+  );
   assert.equal(await draft(page).inputValue(), '');
   assert.equal(await dots.isVisible(), false);
   assert.equal(await page.locator('details.tool-trace').count(), 0);
   assert.equal(await page.locator('#notice').textContent(), '');
-  assert.ok(continued, 'The timeline must follow a stock cursor to include older rows');
+  assert.ok(
+    continued,
+    'The timeline must follow a stock cursor to include older rows'
+  );
 
   await actions.click();
   await button(page, 'Topic settings').click();
   const settingsBack = button(page, 'Back');
-  assert.deepEqual(await settingsBack.evaluate(el => {
-    const style = getComputedStyle(el);
-    return [style.paddingInlineStart, style.paddingInlineEnd, el.getBoundingClientRect().height];
-  }), ['6px', '6px', 44]);
+  assert.deepEqual(
+    await settingsBack.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [
+        style.paddingInlineStart,
+        style.paddingInlineEnd,
+        el.getBoundingClientRect().height
+      ];
+    }),
+    ['6px', '6px', 44]
+  );
   await screenshot('topic-settings-back');
   if (desktop) {
-    const background = () => settingsBack.evaluate(el => getComputedStyle(el).backgroundColor);
+    const background = () =>
+      settingsBack.evaluate(el => getComputedStyle(el).backgroundColor);
     const resting = await background();
     await settingsBack.hover();
     const hovered = await background();
@@ -228,43 +424,91 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await status(page, 'Ready');
   assert.equal(page.url(), bookmark);
   assert.equal(await user.textContent(), first);
-  assert.deepEqual(await arrivals(), ['user', 'assistant'], 'Start fresh does not replay motion');
+  assert.deepEqual(
+    await arrivals(),
+    ['user', 'assistant'],
+    'Start fresh does not replay motion'
+  );
   const scrollTop = () => feed.evaluate(node => node.scrollTop);
-  const bottomGap = () => feed.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop);
+  const bottomGap = () =>
+    feed.evaluate(
+      node => node.scrollHeight - node.clientHeight - node.scrollTop
+    );
   const heldImages = new Map();
   let holdImages = true;
   for (const name of ['fixture.png', 'fixture.jpg']) {
     await page.route(`**/media/outputs/**/${name}`, async route => {
-      if (holdImages) await new Promise(resolve => heldImages.set(name, resolve));
+      if (holdImages)
+        await new Promise(resolve => heldImages.set(name, resolve));
       await route.continue();
     });
   }
-  await feed.evaluate(el => { el.scrollTop = 80; });
+  await feed.evaluate(el => {
+    el.scrollTop = 80;
+  });
   const readingPosition = await scrollTop();
-  assert.equal(readingPosition, 80, 'The fixture has enough history to scroll back');
+  assert.equal(
+    readingPosition,
+    80,
+    'The fixture has enough history to scroll back'
+  );
   await draft(page).fill('Timeline second turn');
-  assert.equal(await scrollTop(), readingPosition, 'Editing the draft leaves the reader in history');
+  assert.equal(
+    await scrollTop(),
+    readingPosition,
+    'Editing the draft leaves the reader in history'
+  );
   if (desktop) await draft(page).press('Enter');
   else await send.tap();
   await status(page, 'Receiving reply');
-  const second = feed.locator('article[data-role=user]').filter({hasText: 'Timeline second turn'});
+  const second = feed
+    .locator('article[data-role=user]')
+    .filter({hasText: 'Timeline second turn'});
   await aligned(second);
   const originalSize = page.viewportSize();
-  await page.setViewportSize({...originalSize, height: originalSize.height - (desktop ? 100 : 250)});
+  await page.setViewportSize({
+    ...originalSize,
+    height: originalSize.height - (desktop ? 100 : 250)
+  });
   await aligned(second);
   await page.setViewportSize(originalSize);
   await aligned(second);
-  assert.equal(await draft(page).evaluate(el => el === document.activeElement), true, 'Send leaves focus in the draft');
-  assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {method: 'POST'})).status, 204);
-  await eventually(async () => await assistant.count() === 2, 'new context received a separate assistant reply');
+  assert.equal(
+    await draft(page).evaluate(el => el === document.activeElement),
+    true,
+    'Send leaves focus in the draft'
+  );
+  assert.equal(
+    (
+      await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {
+        method: 'POST'
+      })
+    ).status,
+    204
+  );
+  await eventually(
+    async () => (await assistant.count()) === 2,
+    'new context received a separate assistant reply'
+  );
   await status(page, 'Ready');
   await aligned(user.last());
-  assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant']);
+  assert.deepEqual(await arrivals(), [
+    'user',
+    'assistant',
+    'user',
+    'assistant'
+  ]);
   const releaseImage = async name => {
-    const release = await eventually(() => heldImages.get(name), `${name} was requested`);
+    const release = await eventually(
+      () => heldImages.get(name),
+      `${name} was requested`
+    );
     release();
     const image = feed.getByRole('img', {name, exact: true});
-    await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded`);
+    await eventually(
+      () => image.evaluate(el => el.naturalWidth > 0),
+      `${name} decoded`
+    );
   };
   await releaseImage('fixture.png');
   await aligned(user.last());
@@ -272,7 +516,9 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const {x, y, width, height} = await feed.boundingBox();
   const anchoredPosition = await scrollTop();
   await feed.evaluate(el => {
-    window.manualScrollEnded = new Promise(resolve => el.addEventListener('scrollend', resolve, {once: true}));
+    window.manualScrollEnded = new Promise(resolve =>
+      el.addEventListener('scrollend', resolve, {once: true})
+    );
   });
   if (desktop) {
     await page.mouse.move(x + width / 2, y + height / 2);
@@ -280,70 +526,159 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   } else {
     const cdp = await context.newCDPSession(page);
     const start = {x: Math.round(x + width / 2), y: Math.round(y + height / 3)};
-    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [start]});
-    for (const dy of [30, 60, 90]) await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove', touchPoints: [{x: start.x, y: start.y + dy}],
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [start]
     });
-    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    for (const dy of [30, 60, 90])
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{x: start.x, y: start.y + dy}]
+      });
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: []
+    });
     await cdp.detach();
   }
-  await eventually(async () => await scrollTop() < anchoredPosition - 10,
-    'Earlier messages remain reachable by scrolling up');
-  await feed.evaluate(async () => { await window.manualScrollEnded; });
+  await eventually(
+    async () => (await scrollTop()) < anchoredPosition - 10,
+    'Earlier messages remain reachable by scrolling up'
+  );
+  await feed.evaluate(async () => {
+    await window.manualScrollEnded;
+  });
   const pausedPosition = await scrollTop();
   await releaseImage('fixture.jpg');
-  assert.equal(await scrollTop(), pausedPosition, 'Delayed media must not pull a reader down');
+  assert.equal(
+    await scrollTop(),
+    pausedPosition,
+    'Delayed media must not pull a reader down'
+  );
   holdImages = false;
-  await feed.evaluate(el => { el.scrollTop = 80; });
+  await feed.evaluate(el => {
+    el.scrollTop = 80;
+  });
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await draft(page).fill('Timeline reduced-motion turn' + '\nRetain the current reading position.'.repeat(24));
+  await draft(page).fill(
+    'Timeline reduced-motion turn' +
+      '\nRetain the current reading position.'.repeat(24)
+  );
   await draft(page).press('Enter');
-  await eventually(async () => await assistant.count() === 3, 'reduced motion preserves both messages');
+  await eventually(
+    async () => (await assistant.count()) === 3,
+    'reduced motion preserves both messages'
+  );
   await status(page, 'Ready');
   await aligned(user.last());
-  const rows = await page.getByRole('region', {name: 'Message history'}).locator('article, [role="separator"]').allTextContents();
-  assert.deepEqual(rows.map(row => row.trim().split('\n')[0]),
-    [first.split('\n')[0], 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply',
-      'Timeline reduced-motion turn', 'Fixture reply']);
-  assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant'], 'Reduced motion skips both arrivals');
+  const rows = await page
+    .getByRole('region', {name: 'Message history'})
+    .locator('article, [role="separator"]')
+    .allTextContents();
+  assert.deepEqual(
+    rows.map(row => row.trim().split('\n')[0]),
+    [
+      first.split('\n')[0],
+      'Fixture reply',
+      'Fresh context',
+      'Timeline second turn',
+      'Fixture reply',
+      'Timeline reduced-motion turn',
+      'Fixture reply'
+    ]
+  );
+  assert.deepEqual(
+    await arrivals(),
+    ['user', 'assistant', 'user', 'assistant'],
+    'Reduced motion skips both arrivals'
+  );
   await page.emulateMedia({reducedMotion: 'no-preference'});
   const header = page.locator(desktop ? '.chat-head' : '#topic-header');
   const initialHeader = await header.boundingBox();
   assert.equal(initialHeader.y, 0);
-  await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await feed.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+  });
   const bottom = await scrollTop();
   assert.ok(bottom > 0, 'The transcript has room to scroll');
   const viewport = await feed.evaluate(el => el.clientHeight);
   await page.evaluate(() => document.activeElement.blur());
-  assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
-  const chatKeyReserved = (target, init = {}) => target.evaluate((el, options) => !el.dispatchEvent(new KeyboardEvent('keydown', {
-    key: 'PageUp', bubbles: true, cancelable: true, ...options,
-  })), init);
+  assert.equal(
+    await page.evaluate(() => document.activeElement === document.body),
+    true
+  );
+  const chatKeyReserved = (target, init = {}) =>
+    target.evaluate(
+      (el, options) =>
+        !el.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'PageUp',
+            bubbles: true,
+            cancelable: true,
+            ...options
+          })
+        ),
+      init
+    );
   const body = page.locator('body');
-  assert.equal(await chatKeyReserved(body, {shiftKey: true}), false, 'Modified paging stays with the browser');
+  assert.equal(
+    await chatKeyReserved(body, {shiftKey: true}),
+    false,
+    'Modified paging stays with the browser'
+  );
   if (desktop) {
     assert.ok(bottom > viewport, 'The transcript can scroll one full viewport');
     await page.keyboard.press('PageUp');
-    assert.ok(Math.abs(await scrollTop() - (bottom - viewport)) <= 1, 'Unfocused Chat scrolls one viewport up');
+    assert.ok(
+      Math.abs((await scrollTop()) - (bottom - viewport)) <= 1,
+      'Unfocused Chat scrolls one viewport up'
+    );
     await page.keyboard.press('PageDown');
-    assert.ok(Math.abs(await scrollTop() - bottom) <= 1, 'Unfocused Chat returns to the bottom');
+    assert.ok(
+      Math.abs((await scrollTop()) - bottom) <= 1,
+      'Unfocused Chat returns to the bottom'
+    );
   } else {
-    assert.equal(await chatKeyReserved(body), false, 'Compact Chat does not override native paging');
+    assert.equal(
+      await chatKeyReserved(body),
+      false,
+      'Compact Chat does not override native paging'
+    );
   }
   for (const target of [draft(page), button(page, 'Topic actions'), feed]) {
-    assert.equal(await chatKeyReserved(target), false, 'Wings leaves controls and the focused feed to the browser');
+    assert.equal(
+      await chatKeyReserved(target),
+      false,
+      'Wings leaves controls and the focused feed to the browser'
+    );
   }
   await feed.focus();
   await page.keyboard.press('PageUp');
-  await eventually(async () => await scrollTop() < bottom, 'PageUp scrolls the transcript');
-  assert.deepEqual(await header.boundingBox(), initialHeader, 'Header stays at the viewport top during scrolling');
-  assert.equal(await page.evaluate(() => window.scrollY), 0, 'Only the transcript scrolls');
+  await eventually(
+    async () => (await scrollTop()) < bottom,
+    'PageUp scrolls the transcript'
+  );
+  assert.deepEqual(
+    await header.boundingBox(),
+    initialHeader,
+    'Header stays at the viewport top during scrolling'
+  );
+  assert.equal(
+    await page.evaluate(() => window.scrollY),
+    0,
+    'Only the transcript scrolls'
+  );
   await screenshot('scrolled-chat');
   if (desktop) {
     await page.keyboard.press('Home');
-    await eventually(async () => await scrollTop() === 0, 'Home reaches the start of the transcript');
+    await eventually(
+      async () => (await scrollTop()) === 0,
+      'Home reaches the start of the transcript'
+    );
     await button(page, 'New topic').click();
-    await page.getByRole('textbox', {name: 'Topic name'}).fill('Second layout topic');
+    await page
+      .getByRole('textbox', {name: 'Topic name'})
+      .fill('Second layout topic');
     await button(page, 'Create topic').click();
     await status(page, 'Ready');
     const other = button(page, 'Second layout topic');
@@ -355,42 +690,79 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(page.url(), bookmark);
     assert.equal(await topic.getAttribute('aria-current'), 'true');
     assert.equal(await other.getAttribute('aria-current'), null);
-    await eventually(async () => await bottomGap() <= 1, 'Switching topics opens at the latest message');
+    await eventually(
+      async () => (await bottomGap()) <= 1,
+      'Switching topics opens at the latest message'
+    );
     await screenshot('switched-topic');
   } else {
     await back.click();
     await topic.click();
     await status(page, 'Ready');
-    await eventually(async () => await bottomGap() <= 1, 'Reopening from phone Topics opens at the latest message');
+    await eventually(
+      async () => (await bottomGap()) <= 1,
+      'Reopening from phone Topics opens at the latest message'
+    );
   }
-  assert.equal(await feed.evaluate(node => node === document.activeElement), true, 'Topic activation keeps its existing focus');
-  const latestInView = (tab = page) => tab.locator('#thread > :last-child').evaluate(row => {
-    const viewport = row.closest('#feed').getBoundingClientRect();
-    const bounds = row.getBoundingClientRect();
-    return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
-  });
+  assert.equal(
+    await feed.evaluate(node => node === document.activeElement),
+    true,
+    'Topic activation keeps its existing focus'
+  );
+  const latestInView = (tab = page) =>
+    tab.locator('#thread > :last-child').evaluate(row => {
+      const viewport = row.closest('#feed').getBoundingClientRect();
+      const bounds = row.getBoundingClientRect();
+      return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+    });
   heldImages.clear();
   holdImages = true;
   await page.reload();
   await status(page, 'Ready');
-  assert.ok(await bottomGap() <= 1 && await latestInView(), 'Reload shows the latest reply before media decodes');
-  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'Reload does not move focus');
+  assert.ok(
+    (await bottomGap()) <= 1 && (await latestInView()),
+    'Reload shows the latest reply before media decodes'
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement === document.body),
+    true,
+    'Reload does not move focus'
+  );
   const unloadedBottom = await scrollTop();
   await releaseImage('fixture.png');
-  await eventually(async () => await scrollTop() > unloadedBottom && await bottomGap() <= 1 && await latestInView(),
-    'Initial media growth keeps the latest reply in view');
-  await feed.evaluate(el => { el.scrollTop = 80; });
+  await eventually(
+    async () =>
+      (await scrollTop()) > unloadedBottom &&
+      (await bottomGap()) <= 1 &&
+      (await latestInView()),
+    'Initial media growth keeps the latest reply in view'
+  );
+  await feed.evaluate(el => {
+    el.scrollTop = 80;
+  });
   const beforeLateImage = await scrollTop();
   await releaseImage('fixture.jpg');
-  assert.equal(await scrollTop(), beforeLateImage, 'Initial media no longer pulls the reader down after scrolling up');
-  for (const name of heldImages.keys()) await page.unroute(`**/media/outputs/**/${name}`);
+  assert.equal(
+    await scrollTop(),
+    beforeLateImage,
+    'Initial media no longer pulls the reader down after scrolling up'
+  );
+  for (const name of heldImages.keys())
+    await page.unroute(`**/media/outputs/**/${name}`);
 
   const direct = await context.newPage();
   try {
     await direct.goto(bookmark);
     await status(direct, 'Ready');
-    await eventually(() => latestInView(direct), 'A direct bookmark shows the latest reply');
-    assert.equal(await direct.evaluate(() => document.activeElement === document.body), true, 'A direct bookmark does not move focus');
+    await eventually(
+      () => latestInView(direct),
+      'A direct bookmark shows the latest reply'
+    );
+    assert.equal(
+      await direct.evaluate(() => document.activeElement === document.body),
+      true,
+      'A direct bookmark does not move focus'
+    );
   } finally {
     await direct.close();
   }
@@ -403,37 +775,69 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.deepEqual(await arrivals(), [], 'Initial history stays still');
   for (const name of heldImages.keys()) {
     const image = feed.getByRole('img', {name, exact: true});
-    await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded before paging`);
+    await eventually(
+      () => image.evaluate(el => el.naturalWidth > 0),
+      `${name} decoded before paging`
+    );
   }
   await page.evaluate(() => document.fonts.ready);
-  await feed.evaluate(el => new Promise(resolve => {
-    el.scrollTop = 80;
-    // Let scroll and layout settle before a separate history refresh.
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
+  await feed.evaluate(
+    el =>
+      new Promise(resolve => {
+        el.scrollTop = 80;
+        // Let scroll and layout settle before a separate history refresh.
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      })
+  );
   assert.equal(await feed.getAttribute('data-follow-bottom'), null);
-  assert.equal(await scrollTop(), 80, 'In-place paging is exercised from older history');
-  assert.ok(await bottomGap() > 1, 'The reader is away from the bottom before paging');
+  assert.equal(
+    await scrollTop(),
+    80,
+    'In-place paging is exercised from older history'
+  );
+  assert.ok(
+    (await bottomGap()) > 1,
+    'The reader is away from the bottom before paging'
+  );
   const firstVisible = user.first();
   const earlierY = (await firstVisible.boundingBox()).y;
   omitOlder = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await eventually(async () => await user.count() === 3, 'An older stock page restores the omitted row');
+  await eventually(
+    async () => (await user.count()) === 3,
+    'An older stock page restores the omitted row'
+  );
   await status(page, 'Ready');
-  assert.deepEqual(await arrivals(), [], 'An older page inserted into live history stays still');
-  await eventually(async () => Math.abs((await user.nth(1).boundingBox()).y - earlierY) <= 1,
-    'An older page preserves the visible reading position');
+  assert.deepEqual(
+    await arrivals(),
+    [],
+    'An older page inserted into live history stays still'
+  );
+  await eventually(
+    async () => Math.abs((await user.nth(1).boundingBox()).y - earlierY) <= 1,
+    'An older page preserves the visible reading position'
+  );
   await button(page, 'Search').click();
-  const searchHeader = await page.locator('#workspace .work-head').boundingBox();
+  const searchHeader = await page
+    .locator('#workspace .work-head')
+    .boundingBox();
   assert.equal(searchHeader.y, 0);
-  assert.equal(searchHeader.height, initialHeader.height, 'Chat and Search share the navigation bar height');
+  assert.equal(
+    searchHeader.height,
+    initialHeader.height,
+    'Chat and Search share the navigation bar height'
+  );
   await screenshot('search');
   await page.getByRole('searchbox').fill('Timeline first turn');
   await button(page, 'Find messages').click();
   await page.getByRole('button', {name: /Timeline first turn/}).click();
-  await eventually(() => user.first().evaluate(row => row === document.activeElement), 'Search jumps to and focuses the old message');
+  await eventually(
+    () => user.first().evaluate(row => row === document.activeElement),
+    'Search jumps to and focuses the old message'
+  );
   await screenshot('preserved-history');
-  const hideTopics = button(page, 'Hide Topics'), showTopics = button(page, 'Show Topics');
+  const hideTopics = button(page, 'Hide Topics'),
+    showTopics = button(page, 'Show Topics');
   if (desktop) {
     const toggle = page.locator('#topics-toggle');
     const screen = page.getByRole('main');
@@ -448,23 +852,45 @@ await run('native-timeline', async ({context, page, screenshot}) => {
       const action = await search.boundingBox();
       assert.equal(box.x, expanded ? railBox.x + railBox.width + 1 : 0);
       assert.equal(box.y, 0, 'Chat header stays pinned to the top');
-      assert.deepEqual([target.x - box.x, target.width, target.height], [32, 44, 44]);
-      assert.ok(Math.abs(target.y - action.y) < 0.05, 'Toggle and actions share a vertical center');
-      const gutter = await header.evaluate(el => Number.parseFloat(getComputedStyle(el).paddingInlineStart));
-      assert.equal(glyph.x - box.x, gutter + 52, 'The glyph stays in its original title column');
-      assert.ok(target.x + target.width < glyph.x && title.x + title.width < action.x,
-        'Toggle, title, and actions do not overlap');
+      assert.deepEqual(
+        [target.x - box.x, target.width, target.height],
+        [32, 44, 44]
+      );
+      assert.ok(
+        Math.abs(target.y - action.y) < 0.05,
+        'Toggle and actions share a vertical center'
+      );
+      const gutter = await header.evaluate(el =>
+        Number.parseFloat(getComputedStyle(el).paddingInlineStart)
+      );
+      assert.equal(
+        glyph.x - box.x,
+        gutter + 52,
+        'The glyph stays in its original title column'
+      );
+      assert.ok(
+        target.x + target.width < glyph.x && title.x + title.width < action.x,
+        'Toggle, title, and actions do not overlap'
+      );
     };
-    await feed.evaluate(el => { el.scrollTop = 80; });
+    await feed.evaluate(el => {
+      el.scrollTop = 80;
+    });
     const position = await scrollTop();
-    assert.ok(position > 0, 'Collapse is exercised while reading earlier messages');
+    assert.ok(
+      position > 0,
+      'Collapse is exercised while reading earlier messages'
+    );
     const measure = (await stream.boundingBox()).width;
     const viewport = page.viewportSize();
     const unsent = 'Keep this unsent draft';
     await message.fill(unsent);
     await rail.getByRole('button').last().focus();
     await page.keyboard.press('Tab');
-    await eventually(() => hideTopics.evaluate(el => el.matches(':focus-visible')), 'Tab reaches the visible Topics toggle');
+    await eventually(
+      () => hideTopics.evaluate(el => el.matches(':focus-visible')),
+      'Tab reaches the visible Topics toggle'
+    );
     await assertToggleLayout(true);
     assert.equal(await toggle.getAttribute('aria-controls'), 'topics');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
@@ -472,31 +898,48 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await page.keyboard.press('Space');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     assert.equal(await toggle.getAttribute('title'), 'Show Topics');
-    assert.equal(await showTopics.evaluate(el => el.matches(':focus-visible')), true);
+    assert.equal(
+      await showTopics.evaluate(el => el.matches(':focus-visible')),
+      true
+    );
     assert.equal(await rail.isVisible(), false);
     assert.equal(await button(page, 'New topic').isVisible(), false);
     assert.equal(await button(page, 'App settings').isVisible(), false);
     await assertToggleLayout(false);
-    assert.equal(await screen.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px');
+    assert.equal(
+      await screen.evaluate(el => getComputedStyle(el).borderInlineStartWidth),
+      '0px'
+    );
     assert.deepEqual(await screen.boundingBox(), {x: 0, y: 0, ...viewport});
     assert.equal((await stream.boundingBox()).width, measure);
     assert.equal(await scrollTop(), position);
     assert.equal(await message.inputValue(), unsent);
     assert.equal(page.url(), bookmark);
     await page.keyboard.press('Tab');
-    assert.equal(await search.evaluate(el => el === document.activeElement), true);
+    assert.equal(
+      await search.evaluate(el => el === document.activeElement),
+      true
+    );
     await page.keyboard.press('Shift+Tab');
-    assert.equal(await showTopics.evaluate(el => el === document.activeElement), true);
+    assert.equal(
+      await showTopics.evaluate(el => el === document.activeElement),
+      true
+    );
     await page.keyboard.press('Enter');
-    assert.equal(await hideTopics.evaluate(el => el.matches(':focus-visible')), true);
+    assert.equal(
+      await hideTopics.evaluate(el => el.matches(':focus-visible')),
+      true
+    );
     assert.deepEqual(await rail.boundingBox(), initialRail);
     assert.equal(await topic.getAttribute('aria-current'), 'true');
     assert.equal(await scrollTop(), position);
     assert.equal(await message.inputValue(), unsent);
     await page.keyboard.press('Enter');
     await page.setViewportSize({width: 393, height: 851});
-    await eventually(() => back.evaluate(el => el === document.activeElement),
-      'Resizing transfers focus from the Topics toggle to Back to Topics');
+    await eventually(
+      () => back.evaluate(el => el === document.activeElement),
+      'Resizing transfers focus from the Topics toggle to Back to Topics'
+    );
     assert.equal(await toggle.isVisible(), false);
     assert.equal(await message.inputValue(), unsent);
     await page.setViewportSize(viewport);
@@ -539,9 +982,24 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await page.goto(`${bookmark}/scheduled/${scheduledEvent}`);
   await status(page, 'Ready');
   const scheduled = page.getByRole('article', {name: 'Scheduled result'});
-  assert.ok(Math.abs((await scheduled.boundingBox()).y - (await feed.boundingBox()).y) <= 1,
-    'A notification lands on its earlier row rather than the latest message');
-  assert.equal(await feed.evaluate(node => node !== document.activeElement), true, 'A notification does not focus the feed');
-  return {bookmark: new URL(bookmark).hash, transcriptCursor: continued, rowsAfterFreshContext: rows.length,
-    animated: ['user', 'assistant'], readingPosition, reducedMotion: 'no arrivals', reloadMotion: 'no arrivals'};
+  assert.ok(
+    Math.abs(
+      (await scheduled.boundingBox()).y - (await feed.boundingBox()).y
+    ) <= 1,
+    'A notification lands on its earlier row rather than the latest message'
+  );
+  assert.equal(
+    await feed.evaluate(node => node !== document.activeElement),
+    true,
+    'A notification does not focus the feed'
+  );
+  return {
+    bookmark: new URL(bookmark).hash,
+    transcriptCursor: continued,
+    rowsAfterFreshContext: rows.length,
+    animated: ['user', 'assistant'],
+    readingPosition,
+    reducedMotion: 'no arrivals',
+    reloadMotion: 'no arrivals'
+  };
 });

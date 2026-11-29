@@ -5,38 +5,62 @@ await run('appearance', async ({page, screenshot}) => {
   await page.emulateMedia({colorScheme: 'light'});
   const desktop = process.argv[2] === 'desktop';
   const releaseModels = Promise.withResolvers();
-  if (desktop) await page.routeWebSocket('**/api/ws?*', socket => {
-    const upstream = socket.connectToServer();
-    let modelRequest;
-    socket.onMessage(message => {
-      const frame = JSON.parse(message);
-      if (frame.method === 'topic.model-options') modelRequest ??= frame.id;
-      upstream.send(message);
+  if (desktop)
+    await page.routeWebSocket('**/api/ws?*', socket => {
+      const upstream = socket.connectToServer();
+      let modelRequest;
+      socket.onMessage(message => {
+        const frame = JSON.parse(message);
+        if (frame.method === 'topic.model-options') modelRequest ??= frame.id;
+        upstream.send(message);
+      });
+      upstream.onMessage(async message => {
+        const frame = JSON.parse(message);
+        if (modelRequest === undefined || frame.id !== modelRequest)
+          return socket.send(message);
+        assert.ok(frame.result, 'The stock model options request succeeded');
+        await releaseModels.promise;
+        frame.result.families = [
+          {id: 'sonnet', brand: 'Claude', label: 'Sonnet', levels: ['low']}
+        ];
+        socket.send(JSON.stringify(frame));
+      });
     });
-    upstream.onMessage(async message => {
-      const frame = JSON.parse(message);
-      if (modelRequest === undefined || frame.id !== modelRequest) return socket.send(message);
-      assert.ok(frame.result, 'The stock model options request succeeded');
-      await releaseModels.promise;
-      frame.result.families = [{id: 'sonnet', brand: 'Claude', label: 'Sonnet', levels: ['low']}];
-      socket.send(JSON.stringify(frame));
-    });
-  });
   await page.addInitScript(() => {
-    if (!localStorage.getItem('channels.palette')) localStorage.setItem('channels.palette', 'pine');
+    if (!localStorage.getItem('channels.palette'))
+      localStorage.setItem('channels.palette', 'pine');
     new PerformanceObserver(entries => {
       if (entries.getEntriesByName('first-paint').length) {
         const root = document.documentElement;
-        window.firstAppearance = [root.dataset.palette, getComputedStyle(root).colorScheme];
+        window.firstAppearance = [
+          root.dataset.palette,
+          getComputedStyle(root).colorScheme
+        ];
       }
     }).observe({type: 'paint', buffered: true});
   });
-  const palette = (id, scheme) => eventually(async () => page.evaluate(([id, scheme]) => {
-    const root = document.documentElement;
-    return root.dataset.palette === id && getComputedStyle(root).colorScheme === scheme;
-  }, [id, scheme]), `Expected ${id} (${scheme})`);
-  const firstPaint = (id, scheme) => eventually(async () =>
-    (await page.evaluate(() => window.firstAppearance))?.join('/') === `${id}/${scheme}`, `First paint: ${id} (${scheme})`);
+  const palette = (id, scheme) =>
+    eventually(
+      async () =>
+        page.evaluate(
+          ([id, scheme]) => {
+            const root = document.documentElement;
+            return (
+              root.dataset.palette === id &&
+              getComputedStyle(root).colorScheme === scheme
+            );
+          },
+          [id, scheme]
+        ),
+      `Expected ${id} (${scheme})`
+    );
+  const firstPaint = (id, scheme) =>
+    eventually(
+      async () =>
+        (await page.evaluate(() => window.firstAppearance))?.join('/') ===
+        `${id}/${scheme}`,
+      `First paint: ${id} (${scheme})`
+    );
   const open = async () => {
     await page.getByText('Fixture Matrix topic', {exact: true}).waitFor();
     await button(page, 'App settings').click();
@@ -52,13 +76,21 @@ await run('appearance', async ({page, screenshot}) => {
   await open();
   if (desktop) {
     const modelStatus = page.locator('#app-model-status');
-    const loading = modelStatus.filter({hasText: 'Checking signed-in providers…'});
+    const loading = modelStatus.filter({
+      hasText: 'Checking signed-in providers…'
+    });
     await loading.waitFor();
     await page.evaluate(() => document.fonts.ready);
     const before = await follow.boundingBox();
     releaseModels.resolve();
-    await page.waitForFunction(() => document.querySelector('#app-model-status').textContent === '');
-    assert.deepEqual(await follow.boundingBox(), before, 'Appearance stays put when the provider check finishes');
+    await page.waitForFunction(
+      () => document.querySelector('#app-model-status').textContent === ''
+    );
+    assert.deepEqual(
+      await follow.boundingBox(),
+      before,
+      'Appearance stays put when the provider check finishes'
+    );
   }
   assert.equal(await follow.isChecked(), false);
   assert.equal(await light.isVisible(), false);
@@ -66,8 +98,18 @@ await run('appearance', async ({page, screenshot}) => {
   await page.keyboard.press('Space');
   await palette('mist', 'light');
   assert.equal(await follow.isChecked(), true);
-  assert.deepEqual(await light.getByRole('radio').evaluateAll(cards => cards.map(card => card.value)), ['parchment', 'mist', 'lilac', 'citrus']);
-  assert.deepEqual(await dark.getByRole('radio').evaluateAll(cards => cards.map(card => card.value)), ['electric', 'clay', 'ink', 'pine', 'mulberry', 'lagoon']);
+  assert.deepEqual(
+    await light
+      .getByRole('radio')
+      .evaluateAll(cards => cards.map(card => card.value)),
+    ['parchment', 'mist', 'lilac', 'citrus']
+  );
+  assert.deepEqual(
+    await dark
+      .getByRole('radio')
+      .evaluateAll(cards => cards.map(card => card.value)),
+    ['electric', 'clay', 'ink', 'pine', 'mulberry', 'lagoon']
+  );
 
   await lilac.focus();
   await page.keyboard.press('Space');
@@ -94,7 +136,10 @@ await run('appearance', async ({page, screenshot}) => {
   await follow.click();
   await palette('pine', 'dark');
   const fixed = page.getByRole('group', {name: 'Fixed theme'});
-  assert.equal(await fixed.getByRole('radio', {name: /Pine/}).isChecked(), true);
+  assert.equal(
+    await fixed.getByRole('radio', {name: /Pine/}).isChecked(),
+    true
+  );
   await fixed.scrollIntoViewIfNeeded();
   await screenshot('fixed');
   await page.emulateMedia({colorScheme: 'dark'});

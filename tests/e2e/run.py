@@ -1,4 +1,5 @@
 """Run browser checks against a fresh, loopback-only stock Hermes profile."""
+
 import argparse
 from contextlib import ExitStack
 from http.client import HTTPConnection
@@ -18,11 +19,27 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 HERMES_REVISION = '8fc0374447313e276f6b9a2764bfc750190c966a'
-SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji', 'topic-loading', 'appearance',
-          'model-families', 'settings-toasts', 'keyboard')
+SUITES = (
+    'native-timeline',
+    'accepted-history',
+    'active-steering',
+    'topic-emoji',
+    'topic-loading',
+    'appearance',
+    'model-families',
+    'settings-toasts',
+    'keyboard',
+)
 
 
-SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete', 'tool-labels', 'topic-running')
+SUITES += (
+    'reply-attachments',
+    'reply-to-message',
+    'clipboard-paste',
+    'topic-delete',
+    'tool-labels',
+    'topic-running',
+)
 
 
 def ports():
@@ -41,7 +58,12 @@ def run_check(hermes, python, suite, device, artifacts):
         if suite in ('native-timeline', 'reply-attachments'):
             (generated / 'files').mkdir()
             (profile / 'cache/scratch').mkdir()
-            subprocess.run([python, '-B', '-c', '''
+            subprocess.run(
+                [
+                    python,
+                    '-B',
+                    '-c',
+                    '''
 from PIL import Image, ImageDraw
 import sys
 
@@ -55,16 +77,30 @@ for path, colors in zip(sys.argv[1:], (
         for col in range(4):
             draw.rectangle((160 * col, 60 * row, 160 * col + 159, 60 * row + 59), colors[(row + col) % 4])
     image.save(path, quality=92)
-''', artifacts / 'fixture.png', artifacts / 'fixture.jpg'], check=True)
+''',
+                    artifacts / 'fixture.png',
+                    artifacts / 'fixture.jpg',
+                ],
+                check=True,
+            )
             for name in ('fixture.png', 'fixture.jpg', 'fixture.JPEG'):
-                source = artifacts / ('fixture.png' if name == 'fixture.png' else 'fixture.jpg')
+                source = artifacts / (
+                    'fixture.png' if name == 'fixture.png' else 'fixture.jpg'
+                )
                 shutil.copyfile(source, generated / 'files' / name)
             if suite == 'reply-attachments':
-                for name, source in (('indigo.png', 'fixture.png'), ('peach.jpg', 'fixture.jpg')):
+                for name, source in (
+                    ('indigo.png', 'fixture.png'),
+                    ('peach.jpg', 'fixture.jpg'),
+                ):
                     shutil.copyfile(artifacts / source, generated / 'files' / name)
-            shutil.copyfile(artifacts / 'fixture.png', profile / 'cache/scratch/fixture.png')
+            shutil.copyfile(
+                artifacts / 'fixture.png', profile / 'cache/scratch/fixture.png'
+            )
             (generated / 'files/notes.txt').write_text('Synthetic notes\n')
-            (profile / 'cache/scratch/example-preview.html').write_text('<p>Synthetic preview</p>')
+            (profile / 'cache/scratch/example-preview.html').write_text(
+                '<p>Synthetic preview</p>'
+            )
         proxy_port, stock_port = ports()
         origin = f'http://channels.localhost:{proxy_port}'
         release = Event()
@@ -86,7 +122,11 @@ for path, colors in zip(sys.argv[1:], (
                 self.wfile.write(body)
 
             def do_POST(self):
-                if gate := {'/release': release, '/release-tool': release_tool, '/release-reply': release_reply}.get(self.path):
+                if gate := {
+                    '/release': release,
+                    '/release-tool': release_tool,
+                    '/release-reply': release_reply,
+                }.get(self.path):
                     gate.set()
                     self.send_response(204)
                     self.end_headers()
@@ -95,69 +135,155 @@ for path, colors in zip(sys.argv[1:], (
                     self.send_response(204 if late_started.wait(12) else 504)
                     self.end_headers()
                     return
-                path = self.path.removeprefix('/deepseek').removeprefix('/gemini').removeprefix('/xai')
+                path = (
+                    self.path.removeprefix('/deepseek')
+                    .removeprefix('/gemini')
+                    .removeprefix('/xai')
+                )
                 if path not in ('/v1/chat/completions', '/v1/responses'):
                     self.send_error(404)
                     return
-                request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                request = json.loads(
+                    self.rfile.read(int(self.headers['Content-Length']))
+                )
                 if suite == 'model-families':
-                    model_requests.append({'path': self.path, 'model': request.get('model'),
-                                           'authorization': self.headers.get('Authorization')})
+                    model_requests.append(
+                        {
+                            'path': self.path,
+                            'model': request.get('model'),
+                            'authorization': self.headers.get('Authorization'),
+                        }
+                    )
                 if path == '/v1/responses':
-                    item = {'type': 'message', 'id': 'msg_fixture', 'role': 'assistant', 'status': 'completed',
-                            'content': [{'type': 'output_text', 'text': 'Fixture reply', 'annotations': []}]}
-                    response = {'id': 'resp_fixture', 'object': 'response', 'created_at': 1,
-                                'model': request['model'], 'status': 'completed', 'output': [item]}
+                    item = {
+                        'type': 'message',
+                        'id': 'msg_fixture',
+                        'role': 'assistant',
+                        'status': 'completed',
+                        'content': [
+                            {
+                                'type': 'output_text',
+                                'text': 'Fixture reply',
+                                'annotations': [],
+                            }
+                        ],
+                    }
+                    response = {
+                        'id': 'resp_fixture',
+                        'object': 'response',
+                        'created_at': 1,
+                        'model': request['model'],
+                        'status': 'completed',
+                        'output': [item],
+                    }
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
                     self.end_headers()
-                    for sequence, (kind, fields) in enumerate((
-                        ('response.output_item.done', {'output_index': 0, 'item': item}),
-                        ('response.completed', {'response': response}),
-                    )):
+                    for sequence, (kind, fields) in enumerate(
+                        (
+                            (
+                                'response.output_item.done',
+                                {'output_index': 0, 'item': item},
+                            ),
+                            ('response.completed', {'response': response}),
+                        )
+                    ):
                         event = {'type': kind, 'sequence_number': sequence, **fields}
-                        self.wfile.write(f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode())
+                        self.wfile.write(
+                            f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode()
+                        )
                     return
-                last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
-                if suite == 'topic-running' and 'Hold the second reply' in last_user and not release_tool.wait(25):
-                    self.send_error(504, 'Browser did not release the second topic reply')
+                last_user = next(
+                    (
+                        str(m.get('content'))
+                        for m in reversed(request['messages'])
+                        if m.get('role') == 'user'
+                    ),
+                    '',
+                )
+                if (
+                    suite == 'topic-running'
+                    and 'Hold the second reply' in last_user
+                    and not release_tool.wait(25)
+                ):
+                    self.send_error(
+                        504, 'Browser did not release the second topic reply'
+                    )
                     return
-                tool_turn = (('Steering tool turn' in last_user or
-                              (suite == 'reply-attachments' and 'Show the color variants' in last_user))
-                             and not any(m.get('role') == 'tool' for m in request['messages']))
+                tool_turn = (
+                    'Steering tool turn' in last_user
+                    or (
+                        suite == 'reply-attachments'
+                        and 'Show the color variants' in last_user
+                    )
+                ) and not any(m.get('role') == 'tool' for m in request['messages'])
                 if tool_turn and not release_tool.wait(25):
                     self.send_error(504, 'Browser did not release the steering tool')
                     return
                 if 'Steering late turn' in last_user:
                     late_started.set()
-                if 'Timeline first turn' in last_user or 'Steering late turn' in last_user:
+                if (
+                    'Timeline first turn' in last_user
+                    or 'Steering late turn' in last_user
+                ):
                     if not release.wait(25):
-                        self.send_error(504, 'Browser did not release the timeline reply')
+                        self.send_error(
+                            504, 'Browser did not release the timeline reply'
+                        )
                         return
                     if suite in ('active-steering', 'topic-running'):
                         late_started.clear()
                         release.clear()
-                if suite == 'reply-to-message' and 'Show the vocabulary card' in last_user:
-                    reply = ('Laconic means using very few words.\n\n'
-                             f'::preview{{file="{profile}/cache/scratch/card.html"}}\n'
-                             f'MEDIA:{profile}/cache/scratch/card.png')
-                elif suite == 'reply-to-message' and last_user.endswith('Use it in a sentence.'):
-                    expected = ('Replying to an earlier assistant message:\n'
-                                '> Laconic means using very few words.\n\nUse it in a sentence.')
-                    reply = 'Model received the exact quote.' if last_user.endswith(expected) else 'Quote missing or changed.'
+                if (
+                    suite == 'reply-to-message'
+                    and 'Show the vocabulary card' in last_user
+                ):
+                    reply = (
+                        'Laconic means using very few words.\n\n'
+                        f'::preview{{file="{profile}/cache/scratch/card.html"}}\n'
+                        f'MEDIA:{profile}/cache/scratch/card.png'
+                    )
+                elif suite == 'reply-to-message' and last_user.endswith(
+                    'Use it in a sentence.'
+                ):
+                    expected = (
+                        'Replying to an earlier assistant message:\n'
+                        '> Laconic means using very few words.\n\nUse it in a sentence.'
+                    )
+                    reply = (
+                        'Model received the exact quote.'
+                        if last_user.endswith(expected)
+                        else 'Quote missing or changed.'
+                    )
                 elif suite == 'clipboard-paste':
-                    content = next(m.get('content') for m in reversed(request['messages']) if m.get('role') == 'user')
+                    content = next(
+                        m.get('content')
+                        for m in reversed(request['messages'])
+                        if m.get('role') == 'user'
+                    )
                     parts = content if isinstance(content, list) else []
-                    has_image = any(p.get('type') == 'image_url' and
-                                    p['image_url']['url'].startswith('data:image/') for p in parts)
-                    has_caption = any(p.get('type') == 'text' and 'Paste this caption' in p['text'] for p in parts)
-                    reply = 'Model received image and caption.' if has_image and has_caption else 'Image or caption missing.'
+                    has_image = any(
+                        p.get('type') == 'image_url'
+                        and p['image_url']['url'].startswith('data:image/')
+                        for p in parts
+                    )
+                    has_caption = any(
+                        p.get('type') == 'text' and 'Paste this caption' in p['text']
+                        for p in parts
+                    )
+                    reply = (
+                        'Model received image and caption.'
+                        if has_image and has_caption
+                        else 'Image or caption missing.'
+                    )
                 else:
                     reply = '**Fixture reply**\n\n- Verified list item'
                 if 'Change the tool turn answer' in last_user:
                     reply = 'Guidance reached the current turn.'
                     if not release_reply.wait(25):
-                        self.send_error(504, 'Browser did not release the reply after the tool')
+                        self.send_error(
+                            504, 'Browser did not release the reply after the tool'
+                        )
                         return
                 elif 'Steering late turn' in last_user:
                     reply = 'The original reply finished.'
@@ -165,39 +291,66 @@ for path, colors in zip(sys.argv[1:], (
                     reply = 'Stock Hermes ran a follow-up.'
                 elif suite == 'native-timeline' and 'Timeline second turn' in last_user:
                     if not release_reply.wait(25):
-                        self.send_error(504, 'Browser did not release the second timeline reply')
+                        self.send_error(
+                            504, 'Browser did not release the second timeline reply'
+                        )
                         return
-                    reply += (f'\n\nMEDIA:{generated}/files/fixture.png'
-                              f'\nMEDIA:{generated}/files/fixture.jpg')
+                    reply += (
+                        f'\n\nMEDIA:{generated}/files/fixture.png'
+                        f'\nMEDIA:{generated}/files/fixture.jpg'
+                    )
                 elif suite == 'reply-attachments':
                     scratch = profile / 'cache/scratch'
                     managed = generated / 'files'
                     if 'Try a Desktop preview' in last_user:
-                        reply = (f'Desktop preview attempt.\n\n::preview{{file="{scratch}/example-preview.html"}}\n'
-                                 f'MEDIA:{scratch}/fixture.png')
+                        reply = (
+                            f'Desktop preview attempt.\n\n::preview{{file="{scratch}/example-preview.html"}}\n'
+                            f'MEDIA:{scratch}/fixture.png'
+                        )
                     else:
-                        folder = managed if f'MEDIA:{managed}/' in last_user and '::preview' in last_user else scratch
+                        folder = (
+                            managed
+                            if f'MEDIA:{managed}/' in last_user
+                            and '::preview' in last_user
+                            else scratch
+                        )
                         if 'Show me the product photo' in last_user:
-                            if 'download the source image' in last_user and 'does not load Markdown images' in last_user:
+                            if (
+                                'download the source image' in last_user
+                                and 'does not load Markdown images' in last_user
+                            ):
                                 reply = f'Product photo.\n\nMEDIA:{folder}/fixture.JPEG'
                             else:
                                 reply = 'Product photo.\n\n![Product photo](https://example.invalid/product.jpg)'
                         elif 'Show the full-resolution PNG' in last_user:
-                            reply = f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                            reply = (
+                                f'Full-resolution PNG.\n\nMEDIA:{folder}/fixture.png'
+                            )
                         elif 'Show the reply JPEGs' in last_user:
-                            reply = (f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'
-                                     f'MEDIA:{folder}/fixture.JPEG')
-                        elif 'Show the color variants' in last_user or 'Include both colors' in last_user:
+                            reply = (
+                                f'Full-resolution JPEGs.\n\nMEDIA:{folder}/fixture.jpg\n'
+                                f'MEDIA:{folder}/fixture.JPEG'
+                            )
+                        elif (
+                            'Show the color variants' in last_user
+                            or 'Include both colors' in last_user
+                        ):
                             if folder != managed and not any(
-                                    f'MEDIA:{managed}/' in str(m.get('content')) for m in request['messages']):
+                                f'MEDIA:{managed}/' in str(m.get('content'))
+                                for m in request['messages']
+                            ):
                                 reply = 'Wings delivery guidance missing.'
                             else:
-                                reply = (f'Color variants: Indigo and Peach.\n\nMEDIA:{managed}/indigo.png\n'
-                                         f'MEDIA:{managed}/peach.jpg')
+                                reply = (
+                                    f'Color variants: Indigo and Peach.\n\nMEDIA:{managed}/indigo.png\n'
+                                    f'MEDIA:{managed}/peach.jpg'
+                                )
                         else:
-                            reply = (f'Other attachments.\n\nMEDIA:{folder}/notes.txt\n\n'
-                                     '[Ordinary link](https://example.invalid/example.jpg)\n\n'
-                                     '![Remote image](https://example.invalid/image.jpg)')
+                            reply = (
+                                f'Other attachments.\n\nMEDIA:{folder}/notes.txt\n\n'
+                                '[Ordinary link](https://example.invalid/example.jpg)\n\n'
+                                '![Remote image](https://example.invalid/image.jpg)'
+                            )
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'
@@ -211,27 +364,59 @@ for path, colors in zip(sys.argv[1:], (
                     ]
                     if suite == 'reply-attachments':
                         calls = calls[:1]
-                    message = {'role': 'assistant', 'content': None, 'tool_calls': [
-                        {'id': f'call_steering_fixture_{i}', 'type': 'function',
-                         'function': {'name': name, 'arguments': json.dumps(arguments)}}
-                        for i, (name, arguments) in enumerate(calls)
-                    ]}
+                    message = {
+                        'role': 'assistant',
+                        'content': None,
+                        'tool_calls': [
+                            {
+                                'id': f'call_steering_fixture_{i}',
+                                'type': 'function',
+                                'function': {
+                                    'name': name,
+                                    'arguments': json.dumps(arguments),
+                                },
+                            }
+                            for i, (name, arguments) in enumerate(calls)
+                        ],
+                    }
                     finish_reason = 'tool_calls'
                 if suite == 'tool-labels':
                     if request['messages'][-1]['role'] == 'user':
-                        names = ['vision_analyze'] if 'Check the image' in last_user else [
-                            'mcp__123__456', 'mcp__calendar__find_events', 'mcp__calendar__find_events',
-                            'mcp__calendar__findEvents',
-                        ]
-                        message = {'role': 'assistant', 'content': None, 'tool_calls': [
-                            {'id': f'call_labels_{name}_{i}', 'type': 'function',
-                             'function': {'name': name, 'arguments': json.dumps({'question': f'Private fixture argument {i}'})}}
-                            for i, name in enumerate(names)
-                        ]}
+                        names = (
+                            ['vision_analyze']
+                            if 'Check the image' in last_user
+                            else [
+                                'mcp__123__456',
+                                'mcp__calendar__find_events',
+                                'mcp__calendar__find_events',
+                                'mcp__calendar__findEvents',
+                            ]
+                        )
+                        message = {
+                            'role': 'assistant',
+                            'content': None,
+                            'tool_calls': [
+                                {
+                                    'id': f'call_labels_{name}_{i}',
+                                    'type': 'function',
+                                    'function': {
+                                        'name': name,
+                                        'arguments': json.dumps(
+                                            {
+                                                'question': f'Private fixture argument {i}'
+                                            }
+                                        ),
+                                    },
+                                }
+                                for i, name in enumerate(names)
+                            ],
+                        }
                         finish_reason = 'tool_calls'
                     else:
                         if not release_reply.wait(25):
-                            self.send_error(504, 'Browser did not release the tool-label reply')
+                            self.send_error(
+                                504, 'Browser did not release the tool-label reply'
+                            )
                             return
                         release_reply.clear()
                 if request.get('stream'):
@@ -241,14 +426,36 @@ for path, colors in zip(sys.argv[1:], (
                     for i, call in enumerate(message.get('tool_calls', [])):
                         call['index'] = i
                     for delta, finish in [(message, None), ({}, finish_reason)]:
-                        chunk = {**base, 'object': 'chat.completion.chunk',
-                                 'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]}
-                        self.wfile.write(b'data: ' + json.dumps(chunk).encode() + b'\n\n')
+                        chunk = {
+                            **base,
+                            'object': 'chat.completion.chunk',
+                            'choices': [
+                                {'index': 0, 'delta': delta, 'finish_reason': finish}
+                            ],
+                        }
+                        self.wfile.write(
+                            b'data: ' + json.dumps(chunk).encode() + b'\n\n'
+                        )
                     self.wfile.write(b'data: [DONE]\n\n')
                 else:
-                    body = json.dumps({**base, 'object': 'chat.completion',
-                        'choices': [{'index': 0, 'message': message, 'finish_reason': finish_reason}],
-                        'usage': {'prompt_tokens': 10, 'completion_tokens': 8, 'total_tokens': 18}}).encode()
+                    body = json.dumps(
+                        {
+                            **base,
+                            'object': 'chat.completion',
+                            'choices': [
+                                {
+                                    'index': 0,
+                                    'message': message,
+                                    'finish_reason': finish_reason,
+                                }
+                            ],
+                            'usage': {
+                                'prompt_tokens': 10,
+                                'completion_tokens': 8,
+                                'total_tokens': 18,
+                            },
+                        }
+                    ).encode()
                     self.send_response(200)
                     self.send_header('Content-Type', 'application/json')
                     self.send_header('Content-Length', str(len(body)))
@@ -258,21 +465,43 @@ for path, colors in zip(sys.argv[1:], (
         model = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Model))
         Thread(target=model.serve_forever, daemon=True).start()
         stack.callback(model.shutdown)
-        stock_env = {'HOME': directory, 'HERMES_HOME': str(profile), 'OPENAI_API_KEY': 'fixture-only',
-                     'HERMES_DASHBOARD_FILES_ROOT': str(generated),
-                     'HERMES_DISABLE_LAZY_INSTALLS': '1',
-                     'PATH': os.pathsep.join((str(python.parent), os.defpath))}
+        stock_env = {
+            'HOME': directory,
+            'HERMES_HOME': str(profile),
+            'OPENAI_API_KEY': 'fixture-only',
+            'HERMES_DASHBOARD_FILES_ROOT': str(generated),
+            'HERMES_DISABLE_LAZY_INSTALLS': '1',
+            'PATH': os.pathsep.join((str(python.parent), os.defpath)),
+        }
         password = secrets.token_urlsafe(24)
-        hashed = subprocess.check_output([python, '-B', '-c',
-            'from plugins.dashboard_auth.basic import hash_password; import sys; print(hash_password(sys.stdin.read()))'],
-            input=password, text=True, cwd=hermes, env=stock_env).strip()
+        hashed = subprocess.check_output(
+            [
+                python,
+                '-B',
+                '-c',
+                'from plugins.dashboard_auth.basic import hash_password; import sys; print(hash_password(sys.stdin.read()))',
+            ],
+            input=password,
+            text=True,
+            cwd=hermes,
+            env=stock_env,
+        ).strip()
         model_origin = f'http://127.0.0.1:{model.server_port}'
         if suite in ('model-families', 'settings-toasts'):
-            stock_env.update(DEEPSEEK_API_KEY='sk-fixture-deepseek', DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
-                             GEMINI_API_KEY='fixture-gemini', GEMINI_BASE_URL=model_origin + '/gemini/v1',
-                             XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')
-        model_config = {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
-                        'base_url': model_origin + '/v1'}
+            stock_env.update(
+                DEEPSEEK_API_KEY='sk-fixture-deepseek',
+                DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
+                GEMINI_API_KEY='fixture-gemini',
+                GEMINI_BASE_URL=model_origin + '/gemini/v1',
+                XAI_API_KEY='xai-fixture',
+                XAI_BASE_URL=model_origin + '/xai/v1',
+            )
+        model_config = {
+            'provider': 'custom',
+            'default': 'fixture-model',
+            'context_length': 131072,
+            'base_url': model_origin + '/v1',
+        }
         if suite in ('clipboard-paste', 'topic-delete'):
             model_config['supports_vision'] = True
         mcp_config = {}
@@ -289,28 +518,57 @@ for name in sys.argv[1:]:
 server.run()'''
             mcp_config['mcp_servers'] = {
                 name: {'command': str(python), 'args': ['-c', tool_server, *tools]}
-                for name, tools in [('calendar', ['find_events', 'findEvents']), ('123', ['456'])]
+                for name, tools in [
+                    ('calendar', ['find_events', 'findEvents']),
+                    ('123', ['456']),
+                ]
             }
-        (profile / 'config.yaml').write_text(json.dumps({
-            **mcp_config,
-            'gateway': {'multiplex_profiles': False},
-            'model': model_config,
-            'auxiliary': {'title_generation': {'enabled': False}},
-            'webapp': {'enabled': True, 'port': stock_port, 'public_url': origin},
-            'dashboard': {'basic_auth': {'username': 'fixture', 'password_hash': hashed,
-                                         'secret': secrets.token_hex(32)}},
-        }))
+        (profile / 'config.yaml').write_text(
+            json.dumps(
+                {
+                    **mcp_config,
+                    'gateway': {'multiplex_profiles': False},
+                    'model': model_config,
+                    'auxiliary': {'title_generation': {'enabled': False}},
+                    'webapp': {
+                        'enabled': True,
+                        'port': stock_port,
+                        'public_url': origin,
+                    },
+                    'dashboard': {
+                        'basic_auth': {
+                            'username': 'fixture',
+                            'password_hash': hashed,
+                            'secret': secrets.token_hex(32),
+                        }
+                    },
+                }
+            )
+        )
         index = home / 'matrix.json'
-        index.write_text(json.dumps({'version': 2, 'chat_id': '-1003793107358', 'profile_id': str(profile),
-                                     'generated_at': time.time(), 'local': [],
-                                     'topics': [{'thread': 8, 'name': 'The Matrix / Fixture Matrix topic'}]}))
+        index.write_text(
+            json.dumps(
+                {
+                    'version': 2,
+                    'chat_id': '-1003793107358',
+                    'profile_id': str(profile),
+                    'generated_at': time.time(),
+                    'local': [],
+                    'topics': [
+                        {'thread': 8, 'name': 'The Matrix / Fixture Matrix topic'}
+                    ],
+                }
+            )
+        )
         logs = []
 
         def start(name, command, cwd):
             log = home / f'{name}.log'
             logs.append(log)
             with log.open('wb') as stream:
-                process = subprocess.Popen(command, cwd=cwd, env=stock_env, stdout=stream, stderr=stream)
+                process = subprocess.Popen(
+                    command, cwd=cwd, env=stock_env, stdout=stream, stderr=stream
+                )
 
             def stop():
                 process.terminate()
@@ -323,60 +581,136 @@ server.run()'''
             stack.callback(stop)
             return process
 
-        stock = start('stock', [python, '-B', '-m', 'hermes_cli.main', 'gateway', 'run', '--no-supervise'], hermes)
-        proxy = start('proxy', [python, '-IB', str(ROOT / 'src/proxy.py'), '--port', str(proxy_port), '--upstream-port',
-                                 str(stock_port), '--public-origin', origin, '--profile-home', str(profile),
-                                 '--topic-state', str(home / 'topics.sqlite'), '--matrix-index', str(index)], ROOT)
+        stock = start(
+            'stock',
+            [python, '-B', '-m', 'hermes_cli.main', 'gateway', 'run', '--no-supervise'],
+            hermes,
+        )
+        proxy = start(
+            'proxy',
+            [
+                python,
+                '-IB',
+                str(ROOT / 'src/proxy.py'),
+                '--port',
+                str(proxy_port),
+                '--upstream-port',
+                str(stock_port),
+                '--public-origin',
+                origin,
+                '--profile-home',
+                str(profile),
+                '--topic-state',
+                str(home / 'topics.sqlite'),
+                '--matrix-index',
+                str(index),
+            ],
+            ROOT,
+        )
         try:
             deadline = time.monotonic() + 30
             while True:
                 conn = HTTPConnection('127.0.0.1', proxy_port, timeout=1)
                 try:
-                    conn.request('GET', '/api/auth/me', headers={'Host': f'channels.localhost:{proxy_port}'})
+                    conn.request(
+                        'GET',
+                        '/api/auth/me',
+                        headers={'Host': f'channels.localhost:{proxy_port}'},
+                    )
                     if conn.getresponse().status == 401:
                         break
                 except OSError:
                     pass
                 finally:
                     conn.close()
-                if stock.poll() is not None or proxy.poll() is not None or time.monotonic() > deadline:
+                if (
+                    stock.poll() is not None
+                    or proxy.poll() is not None
+                    or time.monotonic() > deadline
+                ):
                     raise RuntimeError('Disposable stock Webapp did not start')
-                time.sleep(.1)
+                time.sleep(0.1)
             if suite in ('keyboard', 'topic-running'):
                 with sqlite3.connect(home / 'topics.sqlite') as registry:
-                    registry.execute("INSERT INTO scheduled_unread(topic,event,stamp,seen) "
-                                     "SELECT id,?,?,0 FROM topics WHERE thread=8",
-                                     ('reply:0' if suite == 'topic-running' else 'reply:1', time.time()))
+                    registry.execute(
+                        "INSERT INTO scheduled_unread(topic,event,stamp,seen) "
+                        "SELECT id,?,?,0 FROM topics WHERE thread=8",
+                        (
+                            'reply:0' if suite == 'topic-running' else 'reply:1',
+                            time.time(),
+                        ),
+                    )
                     if suite == 'keyboard':
                         registry.executemany(
                             "INSERT INTO topics(id,title,name_source,recent,empty_target) VALUES (?,?,'custom',?,?)",
-                            [(f'topic-{i:032x}', f'Research notes {i:02}', 1700001000 - i, f'empty-{i:032x}')
-                             for i in range(1, 34)])
-            browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
-                           'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
+                            [
+                                (
+                                    f'topic-{i:032x}',
+                                    f'Research notes {i:02}',
+                                    1700001000 - i,
+                                    f'empty-{i:032x}',
+                                )
+                                for i in range(1, 34)
+                            ],
+                        )
+            browser_env = {
+                **os.environ,
+                'CHANNELS_ORIGIN': origin,
+                'CHANNELS_TEST_PASSWORD': password,
+                'CHANNELS_TEST_MODEL': model_origin,
+                'CHANNELS_TEST_ARTIFACTS': str(artifacts),
+            }
             if suite == 'topic-delete':
                 browser_env['CHANNELS_TEST_FIXTURE'] = directory
-            subprocess.run(['node', str(HERE / f'{suite}.browser.mjs'), device], cwd=ROOT,
-                           env=browser_env, timeout=150, check=True)
+            subprocess.run(
+                ['node', str(HERE / f'{suite}.browser.mjs'), device],
+                cwd=ROOT,
+                env=browser_env,
+                timeout=150,
+                check=True,
+            )
         except BaseException:
             for log in logs:
-                print(f'=== {log.name} ===\n{log.read_text(errors="replace")}', flush=True)
+                print(
+                    f'=== {log.name} ===\n{log.read_text(errors="replace")}', flush=True
+                )
             raise
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('hermes', type=Path, help='checkout of the pinned stock Hermes release with .venv installed')
+    parser.add_argument(
+        'hermes',
+        type=Path,
+        help='checkout of the pinned stock Hermes release with .venv installed',
+    )
     parser.add_argument('--suite', choices=('all', *SUITES), default='all')
     parser.add_argument('--device', choices=('all', 'phone', 'desktop'), default='all')
-    parser.add_argument('--artifacts', type=Path, required=True, help='new directory for browser receipts and screenshots')
+    parser.add_argument(
+        '--artifacts',
+        type=Path,
+        required=True,
+        help='new directory for browser receipts and screenshots',
+    )
     args = parser.parse_args()
     hermes = args.hermes.resolve()
     python = hermes / '.venv/bin/python'
-    revision = subprocess.check_output(['git', '-C', hermes, 'rev-parse', 'HEAD'], text=True).strip()
-    dirty = subprocess.check_output(['git', '-C', hermes, 'status', '--porcelain', '--untracked-files=no'], text=True)
-    if revision != HERMES_REVISION or dirty or not python.is_file() or not shutil.which('node'):
-        parser.error(f'Need Node and an unmodified stock Hermes {HERMES_REVISION} checkout with .venv installed')
+    revision = subprocess.check_output(
+        ['git', '-C', hermes, 'rev-parse', 'HEAD'], text=True
+    ).strip()
+    dirty = subprocess.check_output(
+        ['git', '-C', hermes, 'status', '--porcelain', '--untracked-files=no'],
+        text=True,
+    )
+    if (
+        revision != HERMES_REVISION
+        or dirty
+        or not python.is_file()
+        or not shutil.which('node')
+    ):
+        parser.error(
+            f'Need Node and an unmodified stock Hermes {HERMES_REVISION} checkout with .venv installed'
+        )
     artifacts = args.artifacts.resolve()
     artifacts.mkdir(parents=True, exist_ok=False)
     for suite in SUITES if args.suite == 'all' else (args.suite,):

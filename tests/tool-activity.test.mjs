@@ -3,15 +3,40 @@ import {test} from 'node:test';
 import {HermesClient} from '../src/hermes-client.js';
 
 test('shows live tools, then the exact settled history without exposing arguments or results', async t => {
-  const root = `topic-${'a'.repeat(32)}`, sid = `local-${'b'.repeat(64)}`, admission = 'c'.repeat(32);
+  const root = `topic-${'a'.repeat(32)}`,
+    sid = `local-${'b'.repeat(64)}`,
+    admission = 'c'.repeat(32);
   const profile = '/fixture';
-  const exact = {complete: true, user_row_id: 1, final_assistant_row_id: 3, row_ids: [1, 2, 3]};
-  const message = (role, row_id, text) => ({row_kind: 'message', role, row_id, text});
-  const rows = [{...message('user', 1, 'Check the schedule.'), display_metadata: {submission_id: 'test'}}];
+  const exact = {
+    complete: true,
+    user_row_id: 1,
+    final_assistant_row_id: 3,
+    row_ids: [1, 2, 3]
+  };
+  const message = (role, row_id, text) => ({
+    row_kind: 'message',
+    role,
+    row_id,
+    text
+  });
+  const rows = [
+    {
+      ...message('user', 1, 'Check the schedule.'),
+      display_metadata: {submission_id: 'test'}
+    }
+  ];
   const events = [];
-  let running = false, socket;
+  let running = false,
+    socket;
   const emit = (type, payload) => {
-    const event = {type, payload, session_id: sid, admission_id: admission, replay_epoch: 'epoch', seq: events.length + 1};
+    const event = {
+      type,
+      payload,
+      session_id: sid,
+      admission_id: admission,
+      replay_epoch: 'epoch',
+      seq: events.length + 1
+    };
     events.push(event);
     socket.receive({method: 'event', params: event});
   };
@@ -24,53 +49,123 @@ test('shows live tools, then the exact settled history without exposing argument
       socket = this;
       queueMicrotask(() => this.dispatchEvent(new Event('open')));
     }
-    receive(frame) { this.dispatchEvent(new MessageEvent('message', {data: JSON.stringify({jsonrpc: '2.0', ...frame})})); }
+    receive(frame) {
+      this.dispatchEvent(
+        new MessageEvent('message', {
+          data: JSON.stringify({jsonrpc: '2.0', ...frame})
+        })
+      );
+    }
     close() {}
     send(raw) {
       const {id, method, params} = JSON.parse(raw);
       const results = {
         'runtime.describe': {profile_id: profile},
         'topic.history': {segments: [sid], target: sid},
-        'session.resume': {session_id: sid, replay_epoch: 'epoch', last_sequence: events.length, running, pending: [],
-          messages: [{...rows[0], _db_persisted: true, message_id: admission, display_metadata: {submission_id: 'test'}}]},
-        'session.events.since': {events: events.filter(event => event.seq > params.last_sequence)},
+        'session.resume': {
+          session_id: sid,
+          replay_epoch: 'epoch',
+          last_sequence: events.length,
+          running,
+          pending: [],
+          messages: [
+            {
+              ...rows[0],
+              _db_persisted: true,
+              message_id: admission,
+              display_metadata: {submission_id: 'test'}
+            }
+          ]
+        },
+        'session.events.since': {
+          events: events.filter(event => event.seq > params.last_sequence)
+        },
         'session.transcript': {session_id: sid, rows},
-        'prompt.receipt': {admission_id: admission, ref: {profile_id: profile, session_id: sid},
-          status: running || rows.length === 1 ? 'running' : 'terminal', outcome: 'completed', result: {session_id: sid, persisted_turn: exact,
-            _messages_are_turn_suffix: true, messages: [
-              {role: 'assistant', tool_calls: [{id: 'call', function: {name: 'web_search', arguments: 'private query'}}]},
-              {role: 'tool', tool_call_id: 'call', content: '{"error":"private result"}'},
-            ]}},
+        'prompt.receipt': {
+          admission_id: admission,
+          ref: {profile_id: profile, session_id: sid},
+          status: running || rows.length === 1 ? 'running' : 'terminal',
+          outcome: 'completed',
+          result: {
+            session_id: sid,
+            persisted_turn: exact,
+            _messages_are_turn_suffix: true,
+            messages: [
+              {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    id: 'call',
+                    function: {name: 'web_search', arguments: 'private query'}
+                  }
+                ]
+              },
+              {
+                role: 'tool',
+                tool_call_id: 'call',
+                content: '{"error":"private result"}'
+              }
+            ]
+          }
+        }
       };
       assert.ok(Object.hasOwn(results, method), method);
       queueMicrotask(() => this.receive({id, result: results[method]}));
     }
   }
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ticket: 'fixture'}));
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ticket: 'fixture'})
+  );
   const originalSocket = globalThis.WebSocket;
   globalThis.WebSocket = Socket;
-  t.after(() => { globalThis.WebSocket = originalSocket; });
+  t.after(() => {
+    globalThis.WebSocket = originalSocket;
+  });
   globalThis.window = {location: {origin: 'http://localhost'}};
-  t.after(() => { delete globalThis.window; });
+  t.after(() => {
+    delete globalThis.window;
+  });
   let client = new HermesClient({});
   t.after(() => client.close());
   await client.connect();
-  assert.deepEqual((await client.openTopic(root)).messages.map(row => row.role), ['user']);
+  assert.deepEqual(
+    (await client.openTopic(root)).messages.map(row => row.role),
+    ['user']
+  );
   running = true;
   emit('message.start', {});
-  emit('tool.start', {tool_id: 'call', name: 'web_search', args: {query: 'private query'}});
+  emit('tool.start', {
+    tool_id: 'call',
+    name: 'web_search',
+    args: {query: 'private query'}
+  });
   let snapshot = await client.openTopic(root);
   assert.equal(snapshot.messages.at(-1).live, true);
-  assert.deepEqual(snapshot.messages.at(-1).calls, [{name: 'web_search', state: 'running'}]);
+  assert.deepEqual(snapshot.messages.at(-1).calls, [
+    {name: 'web_search', state: 'running'}
+  ]);
   running = false;
-  rows.push({row_kind: 'message', role: 'tool', tool_call_id: 'call', name: 'web_search'}, message('assistant', 3, 'Could not check.'));
+  rows.push(
+    {
+      row_kind: 'message',
+      role: 'tool',
+      tool_call_id: 'call',
+      name: 'web_search'
+    },
+    message('assistant', 3, 'Could not check.')
+  );
   emit('message.complete', {persisted_turn: {...exact, submission_id: 'test'}});
   emit('session.info', {running: false, pending: []});
   const verify = async () => {
     const {messages} = await client.openTopic(root);
-    assert.deepEqual(messages.map(row => row.role), ['user', 'activity', 'assistant']);
+    assert.deepEqual(
+      messages.map(row => row.role),
+      ['user', 'activity', 'assistant']
+    );
     assert.equal(messages[1].live, false);
-    assert.deepEqual(messages[1].calls, [{name: 'web_search', state: 'failed'}]);
+    assert.deepEqual(messages[1].calls, [
+      {name: 'web_search', state: 'failed'}
+    ]);
   };
   await verify();
   client.close();

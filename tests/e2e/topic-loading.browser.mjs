@@ -34,25 +34,50 @@ await run('topic-loading', async ({page, screenshot}) => {
   assert.equal(await skeleton.getAttribute('aria-hidden'), 'true');
   assert.equal(await skeleton.getByRole('button').count(), 0);
   assert.equal(await fixture.count(), 0);
-  const geometry = () => skeleton.evaluate(node => {
-    const {top, bottom} = node.getBoundingClientRect();
-    const row = node.lastElementChild.getBoundingClientRect();
-    return {top, bottom, lastTop: row.top, lastBottom: row.bottom, count: node.childElementCount};
-  });
+  const geometry = () =>
+    skeleton.evaluate(node => {
+      const {top, bottom} = node.getBoundingClientRect();
+      const row = node.lastElementChild.getBoundingClientRect();
+      return {
+        top,
+        bottom,
+        lastTop: row.top,
+        lastBottom: row.bottom,
+        count: node.childElementCount
+      };
+    });
   const slow = await geometry();
-  assert.ok(slow.count > 4 && slow.bottom >= page.viewportSize().height - 24, 'Fill the visible Topics list');
-  assert.ok(slow.lastTop < slow.bottom && slow.lastBottom >= slow.bottom, 'Clip only the last placeholder');
+  assert.ok(
+    slow.count > 4 && slow.bottom >= page.viewportSize().height - 24,
+    'Fill the visible Topics list'
+  );
+  assert.ok(
+    slow.lastTop < slow.bottom && slow.lastBottom >= slow.bottom,
+    'Clip only the last placeholder'
+  );
   await screenshot('slow');
   const viewport = page.viewportSize();
   await page.setViewportSize({...viewport, height: viewport.height - 180});
-  await page.waitForFunction(count => document.querySelector('#topics-skeleton').childElementCount < count, slow.count);
+  await page.waitForFunction(
+    count =>
+      document.querySelector('#topics-skeleton').childElementCount < count,
+    slow.count
+  );
   await page.setViewportSize(viewport);
-  await page.waitForFunction(count => document.querySelector('#topics-skeleton').childElementCount === count, slow.count);
+  await page.waitForFunction(
+    count =>
+      document.querySelector('#topics-skeleton').childElementCount === count,
+    slow.count
+  );
   gate.resolve();
   await fixture.waitFor();
   assert.equal(await skeleton.isVisible(), false);
   assert.equal(await rows.getAttribute('aria-busy'), 'false');
-  assert.equal((await fixture.boundingBox()).y, slow.top, 'First real row stays aligned');
+  assert.equal(
+    (await fixture.boundingBox()).y,
+    slow.top,
+    'First real row stays aligned'
+  );
 
   gate = Promise.withResolvers();
   listingHeld = Promise.withResolvers();
@@ -74,7 +99,16 @@ await run('topic-loading', async ({page, screenshot}) => {
   await fixture.waitFor();
   assert.equal(await skeleton.isVisible(), false);
   await page.clock.runFor(200);
-  assert.equal(await skeleton.isVisible(), false, 'No delayed reveal after a fast load');
+  assert.equal(
+    await skeleton.isVisible(),
+    false,
+    'No delayed reveal after a fast load'
+  );
   await screenshot('fast');
-  return {slowPlaceholderRows: slow.count, firstRowShiftPx: 0, warmRowsRetained: true, fastReveal: false};
+  return {
+    slowPlaceholderRows: slow.count,
+    firstRowShiftPx: 0,
+    warmRowsRetained: true,
+    fastReveal: false
+  };
 });

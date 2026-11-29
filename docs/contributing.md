@@ -2,6 +2,21 @@
 
 Read the [contributor and agent guidance](../src/AGENTS.md) before editing. Keep `README.md` as the only tracked file at the repository root. `src/` holds the no-build app, `tests/` the automated checks and browser fixtures, `scripts/` the deployment command, and `docs/` the project documentation. The proxy serves allowlisted app assets at their existing top-level URLs, not under `/src/`.
 
+## Formatting
+
+From the repository root, format tracked first-party code with pinned Black and Prettier. These commands leave vendored Markdown-It, lockfiles, images, and fonts untouched:
+
+```sh
+git ls-files -z -- '*.py' |
+  xargs -0 uvx --from black==26.3.1 black --config /dev/null --target-version py311 --skip-string-normalization
+git ls-files -z -- '*.js' '*.mjs' '*.cjs' '*.css' '*.html' '*.webmanifest' '*.json' \
+  ':!src/markdown-it.mjs' ':!tests/e2e/package-lock.json' |
+  xargs -0 npx --yes prettier@3.8.1 --no-config --single-quote --no-bracket-spacing \
+    --arrow-parens avoid --trailing-comma none --html-whitespace-sensitivity strict --write
+```
+
+For a read-only check, add `--check` to Black and replace Prettier's `--write` with `--check`.
+
 ## Python and JavaScript checks
 
 From the repository root, use Node 22+ and the pinned stock Hermes Python environment from the browser setup below. Install `pywebpush==2.2.0` there for the push tests. The model-family tests import stock Hermes adapters.

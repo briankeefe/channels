@@ -1,4 +1,5 @@
 """Read-only metadata projection of the authorized Matrix directory and routes."""
+
 import argparse
 from contextlib import closing, contextmanager
 import hashlib
@@ -10,7 +11,6 @@ import sqlite3
 import sys
 import time
 import unicodedata
-
 
 CHAT = '-1003793107358'
 PREFIX = f'agent:main:telegram:group:{CHAT}:'
@@ -43,7 +43,9 @@ def _directory(profile):
         data = source.read(MAX_DIRECTORY_BYTES + 1)
     if len(data) > MAX_DIRECTORY_BYTES:
         raise ValueError('directory exceeds limit')
-    rows = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object)['platforms']['telegram']
+    rows = json.loads(data.decode('utf-8'), object_pairs_hook=_unique_object)[
+        'platforms'
+    ]['telegram']
     if not isinstance(rows, list) or len(rows) > 16384:
         raise ValueError('invalid directory')
     names = {}
@@ -53,7 +55,7 @@ def _directory(profile):
         key = row.get('id')
         if not isinstance(key, str) or not key.startswith(CHAT + ':'):
             continue
-        thread = _thread(key[len(CHAT) + 1:])
+        thread = _thread(key[len(CHAT) + 1 :])
         declared = _thread(row.get('thread_id'))
         if thread is None or declared != thread:
             # A malformed pair cannot bless either thread via another record.
@@ -62,10 +64,19 @@ def _directory(profile):
                     names[n] = None
             continue
         name = row.get('name')
-        if (row.get('type') != 'group' or not isinstance(name, str) or not name.strip()
-                or len(name) > 256 or any(unicodedata.category(c) in ('Cc', 'Cs') or
-                    unicodedata.bidirectional(c) in ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI')
-                    for c in name) or len(name.encode('utf-8')) > 512):
+        if (
+            row.get('type') != 'group'
+            or not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 256
+            or any(
+                unicodedata.category(c) in ('Cc', 'Cs')
+                or unicodedata.bidirectional(c)
+                in ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI')
+                for c in name
+            )
+            or len(name.encode('utf-8')) > 512
+        ):
             name = None
         names[thread] = name if names.get(thread, name) == name else None
     if len(names) > MAX_THREADS:
@@ -150,9 +161,13 @@ def _snapshot(profile):
     # mounts all inputs read-only. immutable=1 would silently miss committed WAL.
     with state.open('rb') as header:
         if header.read(20)[18:20] == b'\x02\x02' and not all(
-                state.with_name(state.name + suffix).is_file() for suffix in ('-shm', '-wal')):
+            state.with_name(state.name + suffix).is_file()
+            for suffix in ('-shm', '-wal')
+        ):
             raise ValueError('WAL sidecars unavailable')
-    with closing(sqlite3.connect(state.as_uri() + '?mode=ro', uri=True, timeout=2)) as db:
+    with closing(
+        sqlite3.connect(state.as_uri() + '?mode=ro', uri=True, timeout=2)
+    ) as db:
         db.execute('PRAGMA query_only=ON')
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('PRAGMA temp_store=MEMORY')
@@ -164,15 +179,30 @@ def _snapshot(profile):
 
 def _routes(db, profile, names):
     routes = {}
-    for i, (slot, per_user, sid) in enumerate(db.execute(_ROUTES, {
-            'scope': str(profile / 'sessions'), 'prefix': PREFIX, 'pattern': PREFIX + '*',
-            'chat': CHAT, 'limit': MAX_ROUTES + 1})):
+    for i, (slot, per_user, sid) in enumerate(
+        db.execute(
+            _ROUTES,
+            {
+                'scope': str(profile / 'sessions'),
+                'prefix': PREFIX,
+                'pattern': PREFIX + '*',
+                'chat': CHAT,
+                'limit': MAX_ROUTES + 1,
+            },
+        )
+    ):
         if i >= MAX_ROUTES:
             raise ValueError('too many routes')
         n = _thread(slot)
         if n in names:
-            routes[n] = (sid if n not in routes and not per_user and
-                         isinstance(sid, str) and STOCK_ID.fullmatch(sid) else None)
+            routes[n] = (
+                sid
+                if n not in routes
+                and not per_user
+                and isinstance(sid, str)
+                and STOCK_ID.fullmatch(sid)
+                else None
+            )
     return routes
 
 
@@ -191,10 +221,14 @@ def _cron_notes(db):
             continue
         try:
             metadata = json.loads(raw)
-            if any(isinstance(identity, str) and identity.startswith('["cron",')
-                   for identity in metadata['completion_note']):
+            if any(
+                isinstance(identity, str) and identity.startswith('["cron",')
+                for identity in metadata['completion_note']
+            ):
                 admission = metadata['completion_admission']
-                if isinstance(admission, str) and re.fullmatch(r'[a-f0-9]{32}', admission):
+                if isinstance(admission, str) and re.fullmatch(
+                    r'[a-f0-9]{32}', admission
+                ):
                     notes.append((sid, admission, stamp))
                     if len(notes) == 512:
                         break
@@ -205,13 +239,20 @@ def _cron_notes(db):
 
 def _reply_activity(db, since):
     # Same bounded tail as cron notes; only reply identity and timing leave Hermes.
-    return [(sid, f'reply:{rowid}', stamp) for sid, rowid, stamp in db.execute('''
+    return [
+        (sid, f'reply:{rowid}', stamp)
+        for sid, rowid, stamp in db.execute(
+            '''
         SELECT session_id,id,timestamp FROM messages
         WHERE id>(SELECT coalesce(max(id),0)-8192 FROM messages)
           AND session_id GLOB 'local-*' AND role='assistant' AND active=1
           AND display_kind IS NULL AND tool_calls IS NULL AND length(trim(content))>0
           AND timestamp>=? ORDER BY id DESC LIMIT 512
-    ''', (since,)) if LOCAL_ID.fullmatch(sid)]
+    ''',
+            (since,),
+        )
+        if LOCAL_ID.fullmatch(sid)
+    ]
 
 
 def _project(profile):
@@ -220,29 +261,57 @@ def _project(profile):
     generated_at = time.time()
     with _snapshot(profile) as db:
         routes = _routes(db, profile, names)
-        topics = [{'thread': n, 'name': names[n]}
-                  for n, sid in sorted(routes.items()) if sid and names[n]]
+        topics = [
+            {'thread': n, 'name': names[n]}
+            for n, sid in sorted(routes.items())
+            if sid and names[n]
+        ]
         recent = {}
         pins = []
-        for i, (sid, actor, request, pinned, stamp) in enumerate(db.execute(_LOCAL, {
-                'profile': str(profile), 'receipt': LOCAL_PREFIX, 'pattern': LOCAL_PREFIX+'local-*',
-                'limit': MAX_LOCAL + 1})):
+        for i, (sid, actor, request, pinned, stamp) in enumerate(
+            db.execute(
+                _LOCAL,
+                {
+                    'profile': str(profile),
+                    'receipt': LOCAL_PREFIX,
+                    'pattern': LOCAL_PREFIX + 'local-*',
+                    'limit': MAX_LOCAL + 1,
+                },
+            )
+        ):
             if i >= MAX_LOCAL:
                 raise ValueError('too many local roots')
-            if not all(isinstance(v, str) for v in (sid, actor, request)) or not LOCAL_ID.fullmatch(sid):
+            if not all(
+                isinstance(v, str) for v in (sid, actor, request)
+            ) or not LOCAL_ID.fullmatch(sid):
                 continue
-            if not isinstance(stamp, (float, int)) or not math.isfinite(stamp) or stamp < 0:
+            if (
+                not isinstance(stamp, (float, int))
+                or not math.isfinite(stamp)
+                or stamp < 0
+            ):
                 continue
-            identity = json.dumps([str(profile), actor, request], separators=(',', ':')).encode()
+            identity = json.dumps(
+                [str(profile), actor, request], separators=(',', ':')
+            ).encode()
             if sid == 'local-' + hashlib.sha256(identity).hexdigest():
                 recent[sid] = stamp
                 if pinned == 1:
                     pins.append(sid)
         notes = _cron_notes(db)
         replies = _reply_activity(db, generated_at - 86400)
-    snapshot = {'version': 2, 'profile_id': str(profile), 'chat_id': CHAT, 'topics': topics,
-                'local': sorted(recent), 'pins': sorted(pins),
-                'recent': recent, 'cron': notes, 'replies': replies, 'generated_at': generated_at}
+    snapshot = {
+        'version': 2,
+        'profile_id': str(profile),
+        'chat_id': CHAT,
+        'topics': topics,
+        'local': sorted(recent),
+        'pins': sorted(pins),
+        'recent': recent,
+        'cron': notes,
+        'replies': replies,
+        'generated_at': generated_at,
+    }
     return snapshot, len(names), len(names.keys() - routes.keys())
 
 
@@ -260,8 +329,16 @@ class _Parser(argparse.ArgumentParser):
 def main():
     parser = _Parser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--dry-run', action='store_true', help='only counts and approved benign sample names (default)')
-    mode.add_argument('--project', action='store_true', help='private publisher only: emit projected JSON')
+    mode.add_argument(
+        '--dry-run',
+        action='store_true',
+        help='only counts and approved benign sample names (default)',
+    )
+    mode.add_argument(
+        '--project',
+        action='store_true',
+        help='private publisher only: emit projected JSON',
+    )
     parser.add_argument('profile', type=Path, nargs='?', default=Path('/opt/data'))
     args = parser.parse_args()
     try:
@@ -271,10 +348,19 @@ def main():
         return 1
     if not args.project:
         topics = result['topics']
-        result = {'directory_threads': directory_count, 'without_route': missing,
-                  'mapped': len(topics), 'excluded_or_ambiguous': directory_count - missing - len(topics),
-                  'local_roots': len(result['local']), 'samples': [r['name'] for r in topics
-                      if r['thread'] in (1, 8) and r['name'] == f"The Matrix / topic {r['thread']}"]}
+        result = {
+            'directory_threads': directory_count,
+            'without_route': missing,
+            'mapped': len(topics),
+            'excluded_or_ambiguous': directory_count - missing - len(topics),
+            'local_roots': len(result['local']),
+            'samples': [
+                r['name']
+                for r in topics
+                if r['thread'] in (1, 8)
+                and r['name'] == f"The Matrix / topic {r['thread']}"
+            ],
+        }
     print(json.dumps(result, ensure_ascii=False, separators=(',', ':')))
     return 0
 
