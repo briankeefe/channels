@@ -36,6 +36,8 @@ Use [`--suite reply-to-message`](../tests/e2e/reply-to-message.browser.mjs) to c
 
 Use `--suite clipboard-paste` for Chromium clipboard and Ctrl+V checks, synthetic mixed and over-limit payloads, and deliberate sending through stock Hermes on both layouts.
 
+Use `--suite topic-delete` (Node 22.13+ for built-in SQLite) to check cancel, a real registry write failure and retry, old bookmarks, and reprojected imports on both layouts. The disposable Hermes fixture verifies that the deleted topic’s session, transcript, and uploaded image survive.
+
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and rerun the Python command.
 
 After installing the browser dependencies above, run `node tests/e2e/reconnect.browser.cjs` against an isolated, password-gated instance with working local inference. Set `CHANNELS_ORIGIN`, `CHANNELS_USER`, and `CHANNELS_PASSWORD_FILE`. Optional settings are `PLAYWRIGHT_MODULE`, `CHROMIUM`, and `CHANNELS_SCREENSHOTS`. The check creates synthetic topics and verifies cold-start and in-conversation recovery on phone and desktop.

@@ -65,7 +65,7 @@ body:has(>#topic-settings:not([hidden]))>#settings-toast{
 #topic-settings-status:not(:empty){margin:0 0 16px;color:var(--muted);font-size:.875rem}
 #topic-settings .settings-row h2{font:normal 1.35rem/1.2 var(--serif);color:var(--heading)}
 #topic-settings .settings-row button:not([popovertarget]){border:1px solid var(--control-border);border-radius:6px;padding-inline:14px;font-weight:650}
-#fresh-form{margin-top:12px}
+:is(#fresh-form,#delete-topic-form){margin-top:12px}
 :is(#rename-name,#topic-emoji){display:block;min-height:44px;border:1px solid var(--control-border);border-radius:6px;background:var(--field);color:var(--heading)}
 #rename-name{width:100%;padding:8px 10px}
 .topic-emoji-row{align-items:center;row-gap:6px}
@@ -73,7 +73,10 @@ body:has(>#topic-settings:not([hidden]))>#settings-toast{
 #topic-emoji-error{grid-column:1/-1;margin:0;color:var(--error);font-size:.875rem}
 #topic-emoji-error:empty{position:absolute}
 #topic-settings .dialog-actions{margin-top:12px}
-#fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
+:is(#fresh-note,#delete-topic-note){color:var(--muted);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
+#topic-settings .settings-row #topic-delete,#delete-topic-error{color:var(--destructive)}
+#topic-settings .settings-row #delete-topic-form .primary{background:var(--destructive);color:var(--canvas);border-color:var(--destructive)}
+#delete-topic-error:empty{margin:0}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #app-model-fields h3 label,.model-settings h2 label{margin:0;font:inherit;color:inherit}

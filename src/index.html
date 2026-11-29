@@ -179,6 +179,17 @@
         </form>
       </div>
     </section>
+    <section class="settings-row">
+      <div><h2>Remove from Wings</h2><p>Delete this topic from Topics and invalidate its bookmark.</p></div>
+      <div>
+        <button type="button" id="topic-delete" aria-controls="delete-topic-form" aria-expanded="false">Delete topic</button>
+        <form id="delete-topic-form" hidden>
+          <p id="delete-topic-note">Permanently delete <strong id="delete-topic-name"></strong> from Wings? This removes its settings, unread status, and links to Hermes sessions. Hermes conversations, transcripts, and files stay intact. Any running reply continues in Hermes.</p>
+          <p id="delete-topic-error" role="status"></p>
+          <div class="dialog-actions"><button type="button" id="cancel-delete-topic">Cancel</button><button type="submit" class="primary" aria-describedby="delete-topic-note delete-topic-error">Confirm delete topic</button></div>
+        </form>
+      </div>
+    </section>
   </div></div>
 </main>
 <dialog id="image-preview" aria-labelledby="image-title">

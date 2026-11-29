@@ -66,6 +66,7 @@ RPC = {
     'topic.model-options': set(),
     'app.model-default': {'family', 'effort', 'previous'},
     'topic.create': {'title', 'request_id'},
+    'topic.delete': {'session_id', 'expected_target'},
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
     'session.transcript': {'session_id', 'order', 'limit', 'cursor'},
@@ -624,6 +625,9 @@ class Topics:
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL, empty_target TEXT NOT NULL,
                 thread INTEGER UNIQUE, create_request TEXT UNIQUE
             );
+            CREATE TABLE IF NOT EXISTS deleted_topics (
+                id TEXT PRIMARY KEY NOT NULL, thread INTEGER UNIQUE, create_request TEXT UNIQUE
+            );
             CREATE TABLE IF NOT EXISTS scheduled_unread (
                 topic TEXT PRIMARY KEY, event TEXT NOT NULL, stamp REAL NOT NULL, seen INTEGER NOT NULL,
                 unread_count INTEGER NOT NULL DEFAULT 1
@@ -639,6 +643,8 @@ class Topics:
             self.db.execute('''
                 INSERT OR IGNORE INTO topics(id,title,name_source,pinned,recent,empty_target,thread)
                 SELECT id,title,name_source,pinned,recent,empty_target,thread FROM native_topics
+                WHERE id NOT IN (SELECT id FROM deleted_topics)
+                  AND thread NOT IN (SELECT thread FROM deleted_topics WHERE thread IS NOT NULL)
             ''')
             key = self.db.execute('SELECT secret FROM image_authority WHERE singleton=1').fetchone()
             if key is None:
@@ -658,10 +664,11 @@ class Topics:
             with self.db:
                 self.db.executemany('''
                     INSERT INTO topics(id,thread,title,name_source,empty_target,recent)
-                    VALUES('topic-'||lower(hex(randomblob(16))), ?, ?, ?, 'empty-'||lower(hex(randomblob(16))), 0)
+                    SELECT 'topic-'||lower(hex(randomblob(16))), ?, ?, ?, 'empty-'||lower(hex(randomblob(16))), 0
+                    WHERE NOT EXISTS (SELECT 1 FROM deleted_topics WHERE thread=?)
                     ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
-                ''', ((thread, title, source) for thread, (title, source) in index.rows.items()))
+                ''', ((thread, title, source, thread) for thread, (title, source) in index.rows.items()))
                 # Both projections arrive newest first. Count every new event before advancing the watermark.
                 for sid, event, stamp in sorted((*index.cron, *index.replies), key=lambda row: (row[2], row[1])):
                     row = self.db.execute('''
@@ -715,6 +722,8 @@ class Topics:
 
     def create(self, title, request):
         with self.db:
+            if self.db.execute('SELECT 1 FROM deleted_topics WHERE create_request=?', (request,)).fetchone():
+                raise Refusal('topic_not_listed')
             self.db.execute('''
                 INSERT INTO topics(id,title,name_source,recent,empty_target,create_request)
                 VALUES(?,?,'custom',?,?,?) ON CONFLICT(create_request) DO NOTHING
@@ -722,6 +731,19 @@ class Topics:
         root, title, pinned, recent = self.db.execute(
             'SELECT id,title,pinned,recent FROM topics WHERE create_request=?', (request,)).fetchone()
         return dict(session_id=root, title=title, pinned=bool(pinned), last_active_at=recent)
+
+    def delete(self, root):
+        try:
+            with self.db:
+                self.db.execute('INSERT INTO deleted_topics SELECT id,thread,create_request FROM topics WHERE id=?',
+                                (root,))
+                for table in ('segments', 'topic_instructions', 'topic_models', 'topic_emoji', 'scheduled_unread'):
+                    self.db.execute(f'DELETE FROM {table} WHERE topic=?', (root,))
+                for table in ('topics', 'native_topics', 'web_roots', 'picker_updates'):
+                    self.db.execute(f'DELETE FROM {table} WHERE id=?', (root,))
+        except sqlite3.Error as exc:
+            raise Refusal('topic_delete_failed') from exc
+        self.unread_changes.discard(root)
 
     def history(self, root):
         segments = [] if NATIVE.fullmatch(root) else [root]
@@ -752,11 +774,14 @@ class Topics:
                 await self.changed(root)
             await asyncio.sleep(15)
 
-    async def changed(self, root, *, created=False):
+    async def changed(self, root, *, created=False, deleted=False):
         frame = {'jsonrpc': '2.0', 'method': 'topic.changed', 'params': {'session_id': root}}
-        await asyncio.gather(*(p.browser.send_json(frame) for p in self.peers
-                               if p.profile == self.profile and (created or root in p.listed)),
-                             return_exceptions=True)
+        peers = [p for p in self.peers if p.profile == self.profile and (created or root in p.listed)]
+        if deleted:
+            for peer in peers:
+                peer.listed.discard(root)
+                peer.children = {child: parent for child, parent in peer.children.items() if parent != root}
+        await asyncio.gather(*(p.browser.send_json(frame) for p in peers), return_exceptions=True)
 
     def close(self):
         self.db.close()
@@ -781,7 +806,7 @@ class ChannelSocket:
             if 'method' in frame:
                 sid = frame.get('params', {}).get('session_id')
                 if (frame['method'] == 'event' and self.profile == self.topics.profile
-                        and (sid in self.listed or sid in self.children)):
+                        and self.children.get(sid, sid) in self.listed):
                     await self.browser.send_str(msg.data)
             elif self.pending and not self.pending.done() and frame.get('id') == str(self.seq):
                 self.pending.set_result(frame)
@@ -839,6 +864,7 @@ class ChannelSocket:
                 SELECT e.id,MIN(e.created),p.pinned,p.pin_time,p.recent
                 FROM established e LEFT JOIN picker_updates p ON p.id=e.id
                 WHERE NOT EXISTS (SELECT 1 FROM topics t WHERE t.id=e.id)
+                  AND NOT EXISTS (SELECT 1 FROM deleted_topics d WHERE d.id=e.id)
                 GROUP BY e.id
             ''').fetchall():
                 if not LOCAL.fullmatch(root) or topics.hidden(root):
@@ -880,7 +906,10 @@ class ChannelSocket:
             if params.pop('expected_target', None) != active or (
                     method in ACTIVE_BINDING_WRITES and sid != active):
                 raise Refusal('stale_topic')
-            if method == 'topic.metadata':
+            if method == 'topic.delete':
+                topics.delete(root)
+                result = {'session_id': root}
+            elif method == 'topic.metadata':
                 with db:
                     if params['operation'] == 'rename':
                         db.execute("UPDATE topics SET title=?,name_source='custom' WHERE id=?",
@@ -984,7 +1013,7 @@ class ChannelSocket:
                 if method == 'prompt.submit':
                     with db:
                         db.execute('UPDATE topics SET recent=? WHERE id=?', (time.time(), root))
-        await topics.changed(root)
+        await topics.changed(root, deleted=method == 'topic.delete')
         return result
 
     async def dispatch(self, method, params):
@@ -1066,6 +1095,8 @@ class ChannelSocket:
         if 'expected_target' in RPC[method]:
             return await self.update_topic(method, root, sid, params)
         result = await self.call(method, params)
+        if sid and root not in self.listed:
+            raise Refusal('topic_not_listed')
         if method in ('session.resume', 'session.transcript') and result.get('session_id') != sid:
             # Stock can resolve legacy aliases. A licensed Channels segment is not permission
             # to return a different session's snapshot or history.
