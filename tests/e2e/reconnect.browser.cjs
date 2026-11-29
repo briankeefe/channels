@@ -1,20 +1,32 @@
 // Run against a disposable, password-gated Hermes/Channels instance only.
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium, devices} = require(
+  process.env.PLAYWRIGHT_MODULE || 'playwright'
+);
 const origin = process.env.CHANNELS_ORIGIN;
 const screenshots = process.env.CHANNELS_SCREENSHOTS;
-const login = {provider: 'basic', username: process.env.CHANNELS_USER,
-  password: readFileSync(process.env.CHANNELS_PASSWORD_FILE, 'utf8').trim(), next: '/'};
+const login = {
+  provider: 'basic',
+  username: process.env.CHANNELS_USER,
+  password: readFileSync(process.env.CHANNELS_PASSWORD_FILE, 'utf8').trim(),
+  next: '/'
+};
 
 async function check(browser, device, options) {
   const context = await browser.newContext(options);
   try {
-    const response = await context.request.post(`${origin}/auth/password-login`, {headers: {Origin: origin}, data: login});
+    const response = await context.request.post(
+      `${origin}/auth/password-login`,
+      {headers: {Origin: origin}, data: login}
+    );
     assert.equal(response.status(), 200);
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
-    let outage = true, authChecks = 0, prompts = 0, drop;
+    let outage = true,
+      authChecks = 0,
+      prompts = 0,
+      drop;
     await page.route('**/api/auth/me', async route => {
       authChecks++;
       if (outage) await route.abort();
@@ -37,27 +49,45 @@ async function check(browser, device, options) {
     const name = `${device} recovery fixture`;
     const row = page.getByRole('button', {name, exact: true});
     const screenshot = async state => {
-      if (screenshots) await page.screenshot({path: `${screenshots}/${device}-${state}.png`});
+      if (screenshots)
+        await page.screenshot({path: `${screenshots}/${device}-${state}.png`});
     };
     await page.goto(`${origin}/#/topics`);
     await visible(skeleton);
     await page.getByText('Reconnecting…', {exact: true}).first().waitFor();
     await screenshot('skeleton');
     const cold = authChecks;
-    await page.waitForFunction(() => document.querySelector('#topics-rows-state').getAttribute('aria-busy') === 'true');
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('#topics-rows-state')
+          .getAttribute('aria-busy') === 'true'
+    );
     outage = false;
     await hidden(skeleton);
-    assert.ok(authChecks > cold, 'the first list should arrive after an automatic retry');
+    assert.ok(
+      authChecks > cold,
+      'the first list should arrive after an automatic retry'
+    );
     await page.getByRole('button', {name: 'New topic'}).click();
     await page.getByRole('textbox', {name: 'Topic name'}).fill(name);
     await page.getByRole('button', {name: 'Create topic'}).click();
-    await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
+    await page.waitForFunction(
+      () => document.querySelector('#chat-status').textContent === 'Ready'
+    );
     const bookmark = page.url();
-    const prompt = 'Reply OK only. Reconnection regression.\n' + 'Keep the current reading position.\n'.repeat(80);
+    const prompt =
+      'Reply OK only. Reconnection regression.\n' +
+      'Keep the current reading position.\n'.repeat(80);
     await message.fill(prompt);
     await submit.click();
-    await page.getByRole('article', {name: 'Assistant', exact: true}).first().waitFor({timeout: 105000});
-    await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
+    await page
+      .getByRole('article', {name: 'Assistant', exact: true})
+      .first()
+      .waitFor({timeout: 105000});
+    await page.waitForFunction(
+      () => document.querySelector('#chat-status').textContent === 'Ready'
+    );
     await page.goto(`${origin}/#/topics`);
     await visible(row);
     outage = true;
@@ -65,12 +95,17 @@ async function check(browser, device, options) {
     await visible(status.filter({hasText: 'Reconnecting'}));
     await visible(row);
     assert.equal(await skeleton.isVisible(), false);
-    assert.equal(await page.getByRole('button', {name: 'Reconnect', exact: true}).count(), 0);
+    assert.equal(
+      await page.getByRole('button', {name: 'Reconnect', exact: true}).count(),
+      0
+    );
     await screenshot('reconnecting-topics');
     outage = false;
     await hidden(status);
     await row.click();
-    await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
+    await page.waitForFunction(
+      () => document.querySelector('#chat-status').textContent === 'Ready'
+    );
     const feed = page.getByRole('region', {name: 'Message history'});
     const position = await feed.evaluate(node => {
       node.scrollTop = 80;
@@ -80,30 +115,51 @@ async function check(browser, device, options) {
     await message.fill('Keep this unsent draft.');
     await context.setOffline(true);
     await visible(page.locator('#chat-status').filter({hasText: 'Offline'}));
-    await visible(page.getByRole('article', {name: 'User', exact: true}).filter({hasText: 'Reconnection regression.'}));
+    await visible(
+      page
+        .getByRole('article', {name: 'User', exact: true})
+        .filter({hasText: 'Reconnection regression.'})
+    );
     assert.equal(await message.inputValue(), 'Keep this unsent draft.');
     assert.equal(await submit.isEnabled(), false);
     await screenshot('offline-chat');
     await context.setOffline(false);
-    await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
+    await page.waitForFunction(
+      () => document.querySelector('#chat-status').textContent === 'Ready'
+    );
     assert.equal(page.url(), bookmark);
-    assert.equal(await feed.evaluate(node => node.scrollTop), position, 'Reconnect preserves the reading position');
+    assert.equal(
+      await feed.evaluate(node => node.scrollTop),
+      position,
+      'Reconnect preserves the reading position'
+    );
     assert.equal(await message.inputValue(), 'Keep this unsent draft.');
     assert.equal(await submit.isEnabled(), true);
     assert.equal(prompts, 1, 'recovery must never replay a prompt');
     await screenshot('recovered-chat');
-    console.log(`${device}: initial skeleton, automatic retry, retained topics/history/draft, no replay`);
+    console.log(
+      `${device}: initial skeleton, automatic retry, retained topics/history/draft, no replay`
+    );
   } finally {
     await context.close();
   }
 }
 
 (async () => {
-  const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM});
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM
+  });
   try {
-    await check(browser, 'phone', {...devices['Pixel 7'], deviceScaleFactor: 1});
+    await check(browser, 'phone', {
+      ...devices['Pixel 7'],
+      deviceScaleFactor: 1
+    });
     await check(browser, 'desktop', {viewport: {width: 1180, height: 760}});
   } finally {
     await browser.close();
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

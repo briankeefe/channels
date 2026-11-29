@@ -18,10 +18,15 @@ export async function eventually(check, description, timeout = 12_000) {
   assert.fail(description);
 }
 
-export const button = (page, name) => page.getByRole('button', {name, exact: true});
-export const draft = page => page.getByRole('textbox', {name: 'Message', exact: true});
-export const status = (page, text) => eventually(async () => await page.locator('#chat-status').textContent() === text,
-  `Expected conversation status: ${text}`);
+export const button = (page, name) =>
+  page.getByRole('button', {name, exact: true});
+export const draft = page =>
+  page.getByRole('textbox', {name: 'Message', exact: true});
+export const status = (page, text) =>
+  eventually(
+    async () => (await page.locator('#chat-status').textContent()) === text,
+    `Expected conversation status: ${text}`
+  );
 
 export async function trackMessageArrivals(page) {
   await page.addInitScript(() => {
@@ -55,24 +60,43 @@ export async function run(suite, check) {
   const password = process.env.CHANNELS_TEST_PASSWORD;
   const artifacts = process.env.CHANNELS_TEST_ARTIFACTS;
   assert.match(origin ?? '', /^http:\/\/channels\.localhost:\d+$/);
-  assert.ok(password && artifacts && ['phone', 'desktop'].includes(device), 'Run through tests/e2e/run.py');
+  assert.ok(
+    password && artifacts && ['phone', 'desktop'].includes(device),
+    'Run through tests/e2e/run.py'
+  );
   const browser = await chromium.launch({headless: true});
   try {
-    const context = await browser.newContext(device === 'phone'
-      ? {...devices['Pixel 7'], deviceScaleFactor: 1} : {viewport: {width: 1180, height: 760}});
-    assert.equal((await context.request.get(`${origin}/api/auth/me`)).status(), 401);
+    const context = await browser.newContext(
+      device === 'phone'
+        ? {...devices['Pixel 7'], deviceScaleFactor: 1}
+        : {viewport: {width: 1180, height: 760}}
+    );
+    assert.equal(
+      (await context.request.get(`${origin}/api/auth/me`)).status(),
+      401
+    );
     const login = await context.request.post(`${origin}/auth/password-login`, {
-      headers: {Origin: origin}, data: {provider: 'basic', username: 'fixture', password, next: '/'},
+      headers: {Origin: origin},
+      data: {provider: 'basic', username: 'fixture', password, next: '/'}
     });
     assert.equal(login.status(), 200);
-    assert.equal((await context.request.get(`${origin}/api/auth/me`)).status(), 200);
+    assert.equal(
+      (await context.request.get(`${origin}/api/auth/me`)).status(),
+      200
+    );
     const page = await context.newPage();
     page.setDefaultTimeout(12_000);
-    const screenshot = state => page.screenshot({path: join(artifacts, `${suite}-${device}-${state}.png`)});
+    const screenshot = state =>
+      page.screenshot({
+        path: join(artifacts, `${suite}-${device}-${state}.png`)
+      });
     try {
       const evidence = await check({context, page, screenshot});
       const receipt = join(artifacts, `${suite}-${device}.json`);
-      await writeFile(receipt, `${JSON.stringify({suite, device, evidence}, null, 2)}\n`);
+      await writeFile(
+        receipt,
+        `${JSON.stringify({suite, device, evidence}, null, 2)}\n`
+      );
       console.log(`PASS ${suite} ${device}: ${receipt}`);
     } catch (error) {
       await screenshot('failure').catch(() => {});

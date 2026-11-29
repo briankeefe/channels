@@ -1,4 +1,5 @@
 """Serve the static Channels UI and only its stock Webapp routes, on IPv4 loopback."""
+
 import argparse
 import asyncio
 import base64
@@ -17,32 +18,76 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from aiohttp import (ClientError, ClientSession, ClientTimeout, DummyCookieJar, MultipartWriter,
-                     TraceConfig, WSServerHandshakeError, WSMsgType, web)
+from aiohttp import (
+    ClientError,
+    ClientSession,
+    ClientTimeout,
+    DummyCookieJar,
+    MultipartWriter,
+    TraceConfig,
+    WSServerHandshakeError,
+    WSMsgType,
+    web,
+)
 from aiohttp.payload import AsyncIterablePayload
 from multidict import CIMultiDict
 
 ROOT = Path(__file__).resolve().parent
-ICONS = {'channels-icon.svg', 'channels-icon-192.png', 'channels-icon-512.png', 'channels-icon-maskable.png'}
+ICONS = {
+    'channels-icon.svg',
+    'channels-icon-192.png',
+    'channels-icon-512.png',
+    'channels-icon-maskable.png',
+}
 ASSETS = {
-    'index.html', 'ui.js', 'channels-view.js', 'hermes-client.js', 'appearance.js',
-    'reply-markdown.mjs', 'markdown-it.mjs',
-    'push-settings.js', 'push-worker.js',
-    'style.css', 'appearance.css', 'channel-drawer.css', 'dialogs.css', 'margin-notes.css', 'channels-shell.css',
-    'margin-newsreader.woff2', 'margin-commissioner.woff2', 'manifest.webmanifest',
+    'index.html',
+    'ui.js',
+    'channels-view.js',
+    'hermes-client.js',
+    'appearance.js',
+    'reply-markdown.mjs',
+    'markdown-it.mjs',
+    'push-settings.js',
+    'push-worker.js',
+    'style.css',
+    'appearance.css',
+    'channel-drawer.css',
+    'dialogs.css',
+    'margin-notes.css',
+    'channels-shell.css',
+    'margin-newsreader.woff2',
+    'margin-commissioner.woff2',
+    'manifest.webmanifest',
 } | ICONS
 # No wildcard prefix, launch links, native token exchange, settings or filesystem API.
 AUTH = {
-    ('GET', '/login'): {'next'}, ('GET', '/auth/login'): {'provider', 'next'},
-    ('GET', '/auth/callback'): {'code', 'state', 'error', 'error_description', 'iss', 'session_state'},
-    ('POST', '/auth/password-login'): set(), ('POST', '/auth/logout'): set(),
-    ('GET', '/api/auth/me'): set(), ('POST', '/api/auth/ws-ticket'): set(),
+    ('GET', '/login'): {'next'},
+    ('GET', '/auth/login'): {'provider', 'next'},
+    ('GET', '/auth/callback'): {
+        'code',
+        'state',
+        'error',
+        'error_description',
+        'iss',
+        'session_state',
+    },
+    ('POST', '/auth/password-login'): set(),
+    ('POST', '/auth/logout'): set(),
+    ('GET', '/api/auth/me'): set(),
+    ('POST', '/api/auth/ws-ticket'): set(),
 }
-MEDIA = re.compile(r'/media/(?:(images)/([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(?:png|jpe?g|gif|webp))|'
-                   r'(videos)/([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(?:mp4|webm)))')
+MEDIA = re.compile(
+    r'/media/(?:(images)/([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(?:png|jpe?g|gif|webp))|'
+    r'(videos)/([A-Za-z0-9][A-Za-z0-9_.-]{0,160}\.(?:mp4|webm)))'
+)
 IMAGE_BYTES = 5 << 20
 IMAGE_LIMIT = 3
-IMAGE_TYPES = {'png': 'image/png', 'jpg': 'image/jpeg', 'gif': 'image/gif', 'webp': 'image/webp'}
+IMAGE_TYPES = {
+    'png': 'image/png',
+    'jpg': 'image/jpeg',
+    'gif': 'image/gif',
+    'webp': 'image/webp',
+}
 SUBMISSION = r'[a-f0-9]{32}'
 DIGEST = r'[a-f0-9]{64}'
 CHANNEL_IMAGE = rf'dashboard_[0-9]{{8}}_[0-9]{{6}}_[a-f0-9]{{8}}_channels_([01])_({DIGEST})\.(png|jpg|gif|webp)'
@@ -53,10 +98,15 @@ FILE_BYTES = 16 << 20
 FILE_UPLOAD = re.compile(rf'/media/file-uploads/({SUBMISSION})')
 FILE_OUTPUT = re.compile(rf'/media/outputs/({DIGEST})/([^/]+)')
 STOCK_UPLOAD = re.compile(r'web-[a-f0-9]{16}-[A-Za-z0-9_.-]{1,120}')
-VISION_NOTE = re.compile(r"\[The user sent an image(?:~ Here's what I can see| but I couldn't quite see it|"
-                         r" but something went wrong)[\s\S]*?image_url: ([^\r\n\]]+?)(?: ~)?\](?:\n\n|\Z)")
-IMAGE_HEADERS = {'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-                 'X-Content-Type-Options': 'nosniff'}
+VISION_NOTE = re.compile(
+    r"\[The user sent an image(?:~ Here's what I can see| but I couldn't quite see it|"
+    r" but something went wrong)[\s\S]*?image_url: ([^\r\n\]]+?)(?: ~)?\](?:\n\n|\Z)"
+)
+IMAGE_HEADERS = {
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+}
 STAGING = ('cache/images', 'image_cache')
 # The stock socket also accepts terminal/editor/provider controls. Route the small
 # browser dialect, not the whole operator RPC surface or caller-selected profiles.
@@ -70,10 +120,29 @@ RPC = {
     'session.resume': {'session_id', 'omit_messages'},
     'session.events.since': {'session_id', 'last_sequence', 'replay_epoch'},
     'session.transcript': {'session_id', 'order', 'limit', 'cursor'},
-    'prompt.submit': {'topic_id', 'expected_target', 'session_id', 'text', 'submission_id', 'images', 'files'},
+    'prompt.submit': {
+        'topic_id',
+        'expected_target',
+        'session_id',
+        'text',
+        'submission_id',
+        'images',
+        'files',
+    },
     'prompt.receipt': {'session_id', 'admission_id', 'include_result'},
-    'session.interrupt': {'topic_id', 'expected_target', 'session_id', 'execution_generation'},
-    'session.steer': {'topic_id', 'expected_target', 'session_id', 'execution_generation', 'text'},
+    'session.interrupt': {
+        'topic_id',
+        'expected_target',
+        'session_id',
+        'execution_generation',
+    },
+    'session.steer': {
+        'topic_id',
+        'expected_target',
+        'session_id',
+        'execution_generation',
+        'text',
+    },
     'topic.history': {'session_id'},
     'topic.read': {'session_id', 'event'},
     'topic.fresh': {'session_id', 'expected_target'},
@@ -82,11 +151,33 @@ RPC = {
 }
 ACTIVE_BINDING_WRITES = {'prompt.submit', 'session.interrupt', 'session.steer'}
 PROTOCOL = 'hermes-gateway-v1'
-REQUEST_HEADERS = {'host', 'origin', 'cookie', 'content-type', 'range', 'if-range', 'accept',
-                   'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest'}
-RESPONSE_HEADERS = {'content-type', 'content-length', 'content-range', 'accept-ranges', 'location',
-                    'content-disposition', 'set-cookie', 'www-authenticate', 'content-security-policy',
-                    'x-frame-options', 'retry-after', 'last-modified', 'etag'}
+REQUEST_HEADERS = {
+    'host',
+    'origin',
+    'cookie',
+    'content-type',
+    'range',
+    'if-range',
+    'accept',
+    'sec-fetch-site',
+    'sec-fetch-mode',
+    'sec-fetch-dest',
+}
+RESPONSE_HEADERS = {
+    'content-type',
+    'content-length',
+    'content-range',
+    'accept-ranges',
+    'location',
+    'content-disposition',
+    'set-cookie',
+    'www-authenticate',
+    'content-security-policy',
+    'x-frame-options',
+    'retry-after',
+    'last-modified',
+    'etag',
+}
 
 
 def select_headers(source, allowed):
@@ -101,29 +192,51 @@ MATRIX_CHAT = '-1003793107358'
 
 
 def valid_label(text, limit):
-    return (isinstance(text, str) and 0 < len(text) <= limit and bool(text.strip())
-            and not any(unicodedata.category(c) in ('Cc', 'Cs') or unicodedata.bidirectional(c) in
-                        ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI') for c in text))
+    return (
+        isinstance(text, str)
+        and 0 < len(text) <= limit
+        and bool(text.strip())
+        and not any(
+            unicodedata.category(c) in ('Cc', 'Cs')
+            or unicodedata.bidirectional(c)
+            in ('RLE', 'LRE', 'RLO', 'LRO', 'PDF', 'RLI', 'LRI', 'FSI', 'PDI')
+            for c in text
+        )
+    )
 
 
 # Bound one pictograph sequence at the proxy; the browser checks RGI emoji.
-EMOJI_BASE = (r'[©®‼⁉™ℹ↔-↙↩-↪⌚-⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪-▫▶◀◻-◾☀-➿⤴-⤵⬅-⬇⬛-⬜⭐⭕〰〽㊗㊙'
-              r'🀄🃏🅰-🅱🅾-🅿🆎🆑-🆚🈁-🈂🈚🈯🈲-🈺🉐-🉑\U0001f300-\U0001f3fa\U0001f400-\U0001faff]'
-              r'\ufe0f?[\U0001f3fb-\U0001f3ff]?')
+EMOJI_BASE = (
+    r'[©®‼⁉™ℹ↔-↙↩-↪⌚-⌛⌨⏏⏩-⏳⏸-⏺Ⓜ▪-▫▶◀◻-◾☀-➿⤴-⤵⬅-⬇⬛-⬜⭐⭕〰〽㊗㊙'
+    r'🀄🃏🅰-🅱🅾-🅿🆎🆑-🆚🈁-🈂🈚🈯🈲-🈺🉐-🉑\U0001f300-\U0001f3fa\U0001f400-\U0001faff]'
+    r'\ufe0f?[\U0001f3fb-\U0001f3ff]?'
+)
 TOPIC_EMOJI = re.compile(
     rf'(?:{EMOJI_BASE}(?:\u200d{EMOJI_BASE})*|[0-9#*]\ufe0f?\u20e3|'
-    r'[\U0001f3fb-\U0001f3ff]|[\U0001f1e6-\U0001f1ff]{2}|🏴[\U000e0061-\U000e007a]{2,6}\U000e007f)')
+    r'[\U0001f3fb-\U0001f3ff]|[\U0001f1e6-\U0001f1ff]{2}|🏴[\U000e0061-\U000e007a]{2,6}\U000e007f)'
+)
 
 
 def valid_topic_emoji(value):
-    return isinstance(value, str) and len(value) <= 32 and (value == '' or TOPIC_EMOJI.fullmatch(value) is not None)
+    return (
+        isinstance(value, str)
+        and len(value) <= 32
+        and (value == '' or TOPIC_EMOJI.fullmatch(value) is not None)
+    )
 
 
 def valid_file_name(name):
-    return valid_label(name, 160) and name not in ('.', '..') and '/' not in name and '\\' not in name
+    return (
+        valid_label(name, 160)
+        and name not in ('.', '..')
+        and '/' not in name
+        and '\\' not in name
+    )
+
 
 def scheduled_jobs(raw, topics):
     from datetime import datetime
+
     if not isinstance(raw, list):
         raise ValueError('unexpected Hermes job list')
 
@@ -135,17 +248,24 @@ def scheduled_jobs(raw, topics):
             platform = origin.get('platform', '')
             if platform == 'local' and isinstance(origin.get('chat_id'), str):
                 session = origin['chat_id']
-                row = topics.db.execute('''SELECT title FROM topics WHERE id=?
-                    OR id=(SELECT topic FROM segments WHERE segment=?) LIMIT 1''', (session, session)).fetchone()
+                row = topics.db.execute(
+                    '''SELECT title FROM topics WHERE id=?
+                    OR id=(SELECT topic FROM segments WHERE segment=?) LIMIT 1''',
+                    (session, session),
+                ).fetchone()
                 return f'Wings · {row[0]}' if row else 'Original Hermes chat'
         if platform == 'telegram':
             chat, _, thread = address.partition(':')
             if value == 'origin':
-                chat, thread = str(origin.get('chat_id', '')), str(origin.get('thread_id') or '')
+                chat, thread = str(origin.get('chat_id', '')), str(
+                    origin.get('thread_id') or ''
+                )
             elif chat == str(origin.get('chat_id', '')) and not thread:
                 thread = str(origin.get('thread_id') or '')
             if chat == MATRIX_CHAT and re.fullmatch(r'[0-9]{1,10}', thread or '1'):
-                row = topics.db.execute('SELECT title FROM topics WHERE thread=?', (int(thread or '1'),)).fetchone()
+                row = topics.db.execute(
+                    'SELECT title FROM topics WHERE thread=?', (int(thread or '1'),)
+                ).fetchone()
                 if row:
                     return f'Telegram · {row[0]}'
             return 'Telegram'
@@ -153,7 +273,11 @@ def scheduled_jobs(raw, topics):
             return 'Hermes Bot Chat'
         if platform == 'all':
             return 'All configured destinations'
-        if isinstance(platform, str) and re.fullmatch(r'[a-z][a-z0-9_-]{0,24}', platform) and platform != 'origin':
+        if (
+            isinstance(platform, str)
+            and re.fullmatch(r'[a-z][a-z0-9_-]{0,24}', platform)
+            and platform != 'origin'
+        ):
             return platform.replace('-', ' ').title()
         return 'Original destination'
 
@@ -162,9 +286,17 @@ def scheduled_jobs(raw, topics):
         if not isinstance(job, dict) or job.get('hermes_home') != topics.profile:
             continue
         state = job.get('state')
-        enabled = job.get('enabled') is True and state not in ('completed', 'cancelled', 'paused')
+        enabled = job.get('enabled') is True and state not in (
+            'completed',
+            'cancelled',
+            'paused',
+        )
         try:
-            next_run = datetime.fromisoformat(job.get('next_run_at')).isoformat() if enabled else None
+            next_run = (
+                datetime.fromisoformat(job.get('next_run_at')).isoformat()
+                if enabled
+                else None
+            )
         except (TypeError, ValueError):
             next_run = None
         origin = job.get('origin')
@@ -172,34 +304,66 @@ def scheduled_jobs(raw, topics):
         deliver = job.get('deliver')
         targets = (deliver if valid_label(deliver, 1024) else 'local').split(',')
         name, schedule = job.get('name'), job.get('schedule_display')
-        jobs.append(dict(name=name if valid_label(name, 200) else 'Untitled job',
-                         status='Enabled' if enabled else 'Completed' if state == 'completed'
-                         else 'Paused' if state == 'paused' else 'Disabled',
-                         schedule=schedule if valid_label(schedule, 160) else 'Schedule unavailable',
-                         nextRun=next_run, destinations=list(dict.fromkeys(destination(t.strip(), origin) for t in targets))))
+        jobs.append(
+            dict(
+                name=name if valid_label(name, 200) else 'Untitled job',
+                status=(
+                    'Enabled'
+                    if enabled
+                    else (
+                        'Completed'
+                        if state == 'completed'
+                        else 'Paused' if state == 'paused' else 'Disabled'
+                    )
+                ),
+                schedule=(
+                    schedule if valid_label(schedule, 160) else 'Schedule unavailable'
+                ),
+                nextRun=next_run,
+                destinations=list(
+                    dict.fromkeys(destination(t.strip(), origin) for t in targets)
+                ),
+            )
+        )
     return jobs
-
 
 
 class Refusal(Exception):
     def __init__(self, reason):
-        self.error = {'code': -32001, 'message': reason.replace('_', ' '), 'data': {'reason': reason}}
+        self.error = {
+            'code': -32001,
+            'message': reason.replace('_', ' '),
+            'data': {'reason': reason},
+        }
 
 
 def valid_model_settings(payload):
-    return (isinstance(payload, dict) and payload.keys() == {'family', 'effort', 'previous'}
-            and isinstance(payload['previous'], list) and len(payload['previous']) == 2
-            and all(isinstance(value, str) and len(value) <= 24
-                    for value in (payload['family'], payload['effort'], *payload['previous']))
-            and (payload['family'] or not payload['effort']))
+    return (
+        isinstance(payload, dict)
+        and payload.keys() == {'family', 'effort', 'previous'}
+        and isinstance(payload['previous'], list)
+        and len(payload['previous']) == 2
+        and all(
+            isinstance(value, str) and len(value) <= 24
+            for value in (payload['family'], payload['effort'], *payload['previous'])
+        )
+        and (payload['family'] or not payload['effort'])
+    )
 
 
 # Native provider slugs and model names from stock Hermes. Persist the family,
 # not the SKU: stock catalog ordering chooses the first available match.
 EXTRA_MODEL_FAMILIES = {
-    'gemini': ('Gemini', re.compile(
-        r'gemini-\d+(?:\.\d+)*(?:-(pro|flash-lite|flash|neon|hydrogen|carbon|argon))(?:-preview(?:-\d{2}-\d{2})?)?')),
-    'deepseek': ('DeepSeek', re.compile(r'deepseek-(?:v\d+(?:\.\d+)*-)?(pro|flash)(?:-\d{4})?')),
+    'gemini': (
+        'Gemini',
+        re.compile(
+            r'gemini-\d+(?:\.\d+)*(?:-(pro|flash-lite|flash|neon|hydrogen|carbon|argon))(?:-preview(?:-\d{2}-\d{2})?)?'
+        ),
+    ),
+    'deepseek': (
+        'DeepSeek',
+        re.compile(r'deepseek-(?:v\d+(?:\.\d+)*-)?(pro|flash)(?:-\d{4})?'),
+    ),
     'xai': ('xAI', re.compile(r'(grok)-\d+(?:\.\d+)+')),
 }
 
@@ -225,11 +389,16 @@ def model_families(inventory):
             if model in unavailable:
                 continue
             if provider == 'openai-codex':
-                match = re.fullmatch(r'gpt-\d+(?:\.\d+)*(?:-(astra|sol|terra|luna))?', model)
+                match = re.fullmatch(
+                    r'gpt-\d+(?:\.\d+)*(?:-(astra|sol|terra|luna))?', model
+                )
                 family = (match[1] or 'gpt') if match else None
                 brand = 'Codex'
             elif provider == 'anthropic':
-                match = re.fullmatch(r'claude-(opus|sonnet|haiku|fable|mythos)(?:-[0-9][0-9.-]*)?(?:-latest)?', model)
+                match = re.fullmatch(
+                    r'claude-(opus|sonnet|haiku|fable|mythos)(?:-[0-9][0-9.-]*)?(?:-latest)?',
+                    model,
+                )
                 family = match[1] if match else None
                 brand = 'Claude'
             else:
@@ -239,22 +408,43 @@ def model_families(inventory):
             if not family or family in families:
                 continue
             levels = []
-            if not extra and (row.get('capabilities') or {}).get(model, {}).get('reasoning') is not False:
+            if (
+                not extra
+                and (row.get('capabilities') or {}).get(model, {}).get('reasoning')
+                is not False
+            ):
                 if provider == 'openai-codex':
                     levels = list(codex_supported_efforts(model))
                 else:
                     wire_settings = []
                     for level in ('none', 'low', 'medium', 'high', 'xhigh', 'max'):
-                        wire = _thinking_kwargs({'enabled': level != 'none', 'effort': level}, model, 16384)
-                        if wire and (level != 'none' or wire.get('thinking', {}).get('type') == 'disabled'):
-                            if level == 'xhigh' and wire.get('output_config', {}).get('effort') == 'max':
+                        wire = _thinking_kwargs(
+                            {'enabled': level != 'none', 'effort': level}, model, 16384
+                        )
+                        if wire and (
+                            level != 'none'
+                            or wire.get('thinking', {}).get('type') == 'disabled'
+                        ):
+                            if (
+                                level == 'xhigh'
+                                and wire.get('output_config', {}).get('effort') == 'max'
+                            ):
                                 continue  # Show the actual level, not an alias for Max.
                             if wire not in wire_settings:
                                 wire_settings.append(wire)
                                 levels.append(level)
-            label = match[1].title() if extra else family.upper() if family == 'gpt' else family.title()
-            families[family] = {'label': label, 'brand': brand,
-                                'model': model, 'provider': provider, 'levels': levels}
+            label = (
+                match[1].title()
+                if extra
+                else family.upper() if family == 'gpt' else family.title()
+            )
+            families[family] = {
+                'label': label,
+                'brand': brand,
+                'model': model,
+                'provider': provider,
+                'levels': levels,
+            }
     return families
 
 
@@ -275,17 +465,24 @@ def output_image_type(name):
 
 class ImageAttachments:
     """Stock owns bytes, staging and admission. The proxy only issues scoped references."""
+
     def __init__(self, profile, key):
         self.profile, self.key = profile, key
         self.retained = profile / 'cache/documents/native-inputs'
-        self.path = re.compile(re.escape(str(self.retained)) + rf'/({DIGEST})/({CHANNEL_IMAGE})')
+        self.path = re.compile(
+            re.escape(str(self.retained)) + rf'/({DIGEST})/({CHANNEL_IMAGE})'
+        )
 
     def sign(self, value):
         return hmac.digest(self.key, value.encode('ascii'), 'sha256').hex()
 
     def admission(self, uploads, submission, caption):
-        if (not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission) or
-                not isinstance(uploads, list) or not 1 <= len(uploads) <= IMAGE_LIMIT):
+        if (
+            not isinstance(submission, str)
+            or not re.fullmatch(SUBMISSION, submission)
+            or not isinstance(uploads, list)
+            or not 1 <= len(uploads) <= IMAGE_LIMIT
+        ):
             raise Refusal('invalid_images')
         attachments = []
         for upload in uploads:
@@ -293,9 +490,16 @@ class ImageAttachments:
             if not match:
                 raise Refusal('invalid_images')
             layout, name, flag, _, ext, mac = match.groups()
-            if flag != caption or not hmac.compare_digest(mac, self.sign(f'stage:{submission}:{layout}/{name}')):
+            if flag != caption or not hmac.compare_digest(
+                mac, self.sign(f'stage:{submission}:{layout}/{name}')
+            ):
                 raise Refusal('invalid_images')
-            attachments.append({'path': str(self.profile / STAGING[int(layout)] / name), 'mime': IMAGE_TYPES[ext]})
+            attachments.append(
+                {
+                    'path': str(self.profile / STAGING[int(layout)] / name),
+                    'mime': IMAGE_TYPES[ext],
+                }
+            )
         return attachments
 
     async def upload_file(self, req, client, upstream, headers, submission):
@@ -309,40 +513,67 @@ class ImageAttachments:
             raise web.HTTPRequestEntityTooLarge(max_size=FILE_BYTES, actual_size=length)
         # Stock owns the upload spool. Forward only one bounded part, never the browser's multipart fields.
         body = MultipartWriter('form-data')
-        part = body.append_payload(AsyncIterablePayload(req.content.iter_chunked(64 << 10)))
+        part = body.append_payload(
+            AsyncIterablePayload(req.content.iter_chunked(64 << 10))
+        )
         stock_name = re.sub(r'[^A-Za-z0-9_.-]', '-', name)
         part.set_content_disposition('form-data', name='file', filename=stock_name)
         headers = CIMultiDict(headers)
         headers.popall('Content-Type', None)
-        async with client.post(upstream + '/api/chat/file-upload', headers=headers, data=body,
-                               allow_redirects=False, timeout=ClientTimeout(total=55)) as stock:
+        async with client.post(
+            upstream + '/api/chat/file-upload',
+            headers=headers,
+            data=body,
+            allow_redirects=False,
+            timeout=ClientTimeout(total=55),
+        ) as stock:
             if stock.status in (400, 401, 403, 413, 415):
                 return web.Response(status=stock.status, headers=IMAGE_HEADERS)
             if stock.status != 200:
                 raise web.HTTPBadGateway()
             result = await stock.json()
         staged = result.get('staged_upload') if isinstance(result, dict) else None
-        if (not isinstance(staged, dict) or staged.keys() != {'path', 'profile_home', 'install_id'}
-                or staged['profile_home'] != str(self.profile)
-                or not valid_label(staged['install_id'], 128) or not isinstance(staged['path'], str)):
+        if (
+            not isinstance(staged, dict)
+            or staged.keys() != {'path', 'profile_home', 'install_id'}
+            or staged['profile_home'] != str(self.profile)
+            or not valid_label(staged['install_id'], 128)
+            or not isinstance(staged['path'], str)
+        ):
             raise web.HTTPBadGateway()
         path = Path(staged['path'])
-        if path.parent != self.profile / 'uploads' or not STOCK_UPLOAD.fullmatch(path.name) or result.get('size') != length:
+        if (
+            path.parent != self.profile / 'uploads'
+            or not STOCK_UPLOAD.fullmatch(path.name)
+            or result.get('size') != length
+        ):
             raise web.HTTPBadGateway()
-        value = base64.urlsafe_b64encode(json.dumps([staged, name], ensure_ascii=True).encode()).decode()
-        return web.json_response({'upload': value + '.' + self.sign(f'file-stage:{submission}:{value}')},
-                                 headers=IMAGE_HEADERS)
+        value = base64.urlsafe_b64encode(
+            json.dumps([staged, name], ensure_ascii=True).encode()
+        ).decode()
+        return web.json_response(
+            {'upload': value + '.' + self.sign(f'file-stage:{submission}:{value}')},
+            headers=IMAGE_HEADERS,
+        )
 
     def file_admission(self, uploads, submission, remaining):
-        if (not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission) or
-                not isinstance(uploads, list) or not 1 <= len(uploads) <= remaining):
+        if (
+            not isinstance(submission, str)
+            or not re.fullmatch(SUBMISSION, submission)
+            or not isinstance(uploads, list)
+            or not 1 <= len(uploads) <= remaining
+        ):
             raise Refusal('invalid_files')
         files = []
         for token in uploads:
-            if not isinstance(token, str) or not re.fullmatch(rf'[A-Za-z0-9_=-]{{1,4096}}\.{DIGEST}', token):
+            if not isinstance(token, str) or not re.fullmatch(
+                rf'[A-Za-z0-9_=-]{{1,4096}}\.{DIGEST}', token
+            ):
                 raise Refusal('invalid_files')
             value, mac = token.split('.')
-            if not hmac.compare_digest(mac, self.sign(f'file-stage:{submission}:{value}')):
+            if not hmac.compare_digest(
+                mac, self.sign(f'file-stage:{submission}:{value}')
+            ):
                 raise Refusal('invalid_files')
             staged, name = json.loads(base64.urlsafe_b64decode(value))
             files.append((staged, name))
@@ -351,27 +582,47 @@ class ImageAttachments:
     def output_files(self, receipt, session, admission):
         result = receipt.get('result')
         reference = receipt.get('ref')
-        if (receipt.get('status') != 'terminal' or receipt.get('outcome') != 'completed' or
-                receipt.get('admission_id') != admission or not isinstance(reference, dict) or
-                reference.get('session_id') != session or reference.get('profile_id') != str(self.profile) or
-                not isinstance(result, dict) or result.get('session_id') != session):
+        if (
+            receipt.get('status') != 'terminal'
+            or receipt.get('outcome') != 'completed'
+            or receipt.get('admission_id') != admission
+            or not isinstance(reference, dict)
+            or reference.get('session_id') != session
+            or reference.get('profile_id') != str(self.profile)
+            or not isinstance(result, dict)
+            or result.get('session_id') != session
+        ):
             return
         proof, reply = result.get('persisted_turn'), result.get('final_response')
         if not isinstance(proof, dict) or not isinstance(reply, str):
             return
-        user, final, rows = proof.get('user_row_id'), proof.get('final_assistant_row_id'), proof.get('row_ids')
+        user, final, rows = (
+            proof.get('user_row_id'),
+            proof.get('final_assistant_row_id'),
+            proof.get('row_ids'),
+        )
         # Stock's completeness flag covers the whole turn, not the exact committed reply.
-        if (type(user) is not int or type(final) is not int or not 0 < user < final
-                or not isinstance(rows, list) or not rows or rows[0] != user or rows[-1] != final):
+        if (
+            type(user) is not int
+            or type(final) is not int
+            or not 0 < user < final
+            or not isinstance(rows, list)
+            or not rows
+            or rows[0] != user
+            or rows[-1] != final
+        ):
             return
         prefix = str(self.profile / 'cache/generated/files') + '/'
         files = {}
         for match in re.finditer(r'^MEDIA:[ \t]*([^\r\n]+)', reply, re.M):
             path = match[1].rstrip()
-            if path.startswith(prefix) and valid_file_name(name := path[len(prefix):]):
+            if path.startswith(prefix) and valid_file_name(name := path[len(prefix) :]):
                 encoded = quote(name, safe='')
-                files[name] = {'name': name, 'type': output_image_type(name) or 'application/octet-stream',
-                               'url': f'/media/outputs/{self.sign(f"output:{encoded}")}/{encoded}'}
+                files[name] = {
+                    'name': name,
+                    'type': output_image_type(name) or 'application/octet-stream',
+                    'url': f'/media/outputs/{self.sign(f"output:{encoded}")}/{encoded}',
+                }
                 if len(files) == 32:
                     break
         result['channel_files'] = list(files.values())
@@ -384,7 +635,9 @@ class ImageAttachments:
         if length is None or length <= 0:
             raise web.HTTPBadRequest()
         if length > IMAGE_BYTES:
-            raise web.HTTPRequestEntityTooLarge(max_size=IMAGE_BYTES, actual_size=length)
+            raise web.HTTPRequestEntityTooLarge(
+                max_size=IMAGE_BYTES, actual_size=length
+            )
         try:
             async with asyncio.timeout(15):
                 data = await req.content.readexactly(length)
@@ -393,13 +646,24 @@ class ImageAttachments:
         if not image_matches(mime, data):
             raise web.HTTPUnsupportedMediaType()
         digest = hashlib.sha256(data).hexdigest()
-        stem = f'channels_{caption}_{self.sign(f"input:{submission}:{caption}:{digest}")}'
-        payload = {'data_url': 'data:' + mime + ';base64,' + base64.b64encode(data).decode('ascii'),
-                   'filename': stem}
+        stem = (
+            f'channels_{caption}_{self.sign(f"input:{submission}:{caption}:{digest}")}'
+        )
+        payload = {
+            'data_url': 'data:'
+            + mime
+            + ';base64,'
+            + base64.b64encode(data).decode('ascii'),
+            'filename': stem,
+        }
         headers = CIMultiDict(headers)
         headers['Content-Type'] = 'application/json'
-        async with client.post(upstream + '/api/chat/image-upload', headers=headers, json=payload,
-                               allow_redirects=False) as stock:
+        async with client.post(
+            upstream + '/api/chat/image-upload',
+            headers=headers,
+            json=payload,
+            allow_redirects=False,
+        ) as stock:
             if stock.status in (401, 403):
                 return web.Response(status=stock.status, headers=IMAGE_HEADERS)
             if stock.status != 200:
@@ -409,39 +673,68 @@ class ImageAttachments:
             raise web.HTTPBadGateway()
         name = result.get('name')
         match = re.fullmatch(CHANNEL_IMAGE, name) if isinstance(name, str) else None
-        if (result.get('ok') is not True or not match or not name.endswith(f'_{stem}.{match[3]}') or
-                IMAGE_TYPES[match[3]] != mime or result.get('bytes') != length or result.get('mime_type') != mime):
+        if (
+            result.get('ok') is not True
+            or not match
+            or not name.endswith(f'_{stem}.{match[3]}')
+            or IMAGE_TYPES[match[3]] != mime
+            or result.get('bytes') != length
+            or result.get('mime_type') != mime
+        ):
             raise web.HTTPBadGateway()
         for index, directory in enumerate(STAGING):
             if result.get('path') == str(self.profile / directory / name):
                 value = f'{index}/{name}'
                 mac = self.sign(f'stage:{submission}:{value}')
-                return web.json_response({'upload': f'{value}/{mac}'}, headers=IMAGE_HEADERS)
+                return web.json_response(
+                    {'upload': f'{value}/{mac}'}, headers=IMAGE_HEADERS
+                )
         raise web.HTTPBadGateway()
 
     def input_valid(self, submission, digest, flag, mac):
-        return hmac.compare_digest(mac, self.sign(f'input:{submission}:{flag}:{digest}'))
+        return hmac.compare_digest(
+            mac, self.sign(f'input:{submission}:{flag}:{digest}')
+        )
 
     def project(self, result):
         """Show only stock user-row references to bytes staged by Channels for that submission."""
         for row in result['rows']:
             row.pop('channel_images', None)
-            if row.get('role') != 'user' or row.get('row_kind') != 'message' or row.get('truncated'):
+            if (
+                row.get('role') != 'user'
+                or row.get('row_kind') != 'message'
+                or row.get('truncated')
+            ):
                 continue
             metadata = row.get('display_metadata')
-            submission = metadata.get('submission_id') if isinstance(metadata, dict) else None
+            submission = (
+                metadata.get('submission_id') if isinstance(metadata, dict) else None
+            )
             raw = row.get('text')
-            if not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission) or not isinstance(raw, str):
+            if (
+                not isinstance(submission, str)
+                or not re.fullmatch(SUBMISSION, submission)
+                or not isinstance(raw, str)
+            ):
                 continue
+
             def ref(path):
                 m = self.path.fullmatch(path)
                 if m and self.input_valid(submission, m[1], m[3], m[4]):
                     return m
                 return None
+
             paths = []
             # Native vision: the stock projection keeps either @image lines or the
             # native hint suffix and one [screenshot] stand-in per stored image.
-            if not any(tag in raw for tag in ('@image:', '[Image attached at: ', '[The user sent an image')):
+            if not any(
+                tag in raw
+                for tag in (
+                    '@image:',
+                    '[Image attached at: ',
+                    '[The user sent an image',
+                )
+            ):
                 continue
             lines = raw.split('\n')
             end = len(lines)
@@ -469,29 +762,47 @@ class ImageAttachments:
             else:
                 # Stock's text-mode vision prepends descriptions instead of native parts.
                 paths, caption = [], raw
-                while len(paths) <= IMAGE_LIMIT and (note := VISION_NOTE.match(caption)):
+                while len(paths) <= IMAGE_LIMIT and (
+                    note := VISION_NOTE.match(caption)
+                ):
                     match = ref(note[1])
                     if not match:
                         break
                     paths.append(match)
-                    caption = caption[note.end():]
-            if 1 <= len(paths) <= IMAGE_LIMIT and all(m[3] == paths[0][3] for m in paths):
+                    caption = caption[note.end() :]
+            if 1 <= len(paths) <= IMAGE_LIMIT and all(
+                m[3] == paths[0][3] for m in paths
+            ):
                 row['text'] = caption if paths[0][3] == '1' else ''
                 row['channel_images'] = [
-                    {'url': f'/media/inputs/{submission}/{m[1]}/{m[2]}',
-                     'name': f'Attached image {i}', 'type': IMAGE_TYPES[m[5]]}
+                    {
+                        'url': f'/media/inputs/{submission}/{m[1]}/{m[2]}',
+                        'name': f'Attached image {i}',
+                        'type': IMAGE_TYPES[m[5]],
+                    }
                     for i, m in enumerate(paths, 1)
                 ]
 
-    async def read(self, client, upstream, headers, submission, digest, name, flag, mac, ext):
+    async def read(
+        self, client, upstream, headers, submission, digest, name, flag, mac, ext
+    ):
         if not self.input_valid(submission, digest, flag, mac):
             raise web.HTTPNotFound()
         path = str(self.retained / digest / name)
-        async with client.get(upstream + '/api/media', params={'path': path}, headers=headers,
-                              allow_redirects=False) as stock:
+        async with client.get(
+            upstream + '/api/media',
+            params={'path': path},
+            headers=headers,
+            allow_redirects=False,
+        ) as stock:
             if stock.status in (401, 403, 404):
                 return web.Response(status=stock.status, headers=IMAGE_HEADERS)
-            if stock.status != 200 or not 0 < (stock.content_length or 0) <= ((IMAGE_BYTES + 2) // 3) * 4 + 128:
+            if (
+                stock.status != 200
+                or not 0
+                < (stock.content_length or 0)
+                <= ((IMAGE_BYTES + 2) // 3) * 4 + 128
+            ):
                 raise web.HTTPBadGateway()
             body = await stock.json()
         mime = IMAGE_TYPES[ext]
@@ -500,17 +811,21 @@ class ImageAttachments:
         if not isinstance(payload, str) or not payload.startswith(prefix):
             raise web.HTTPBadGateway()
         try:
-            raw = base64.b64decode(payload[len(prefix):], validate=True)
+            raw = base64.b64decode(payload[len(prefix) :], validate=True)
         except binascii.Error:
             raise web.HTTPBadGateway() from None
-        if (not 0 < len(raw) <= IMAGE_BYTES or not image_matches(mime, raw) or
-                hashlib.sha256(raw).hexdigest() != digest):
+        if (
+            not 0 < len(raw) <= IMAGE_BYTES
+            or not image_matches(mime, raw)
+            or hashlib.sha256(raw).hexdigest() != digest
+        ):
             raise web.HTTPBadGateway()
         return web.Response(body=raw, content_type=mime, headers=IMAGE_HEADERS)
 
 
 class MatrixIndex:
     """Read only the atomically published, restricted index; never open a Hermes store here."""
+
     def __init__(self, path, profile):
         self.profile = profile
         self.path = path
@@ -533,8 +848,13 @@ class MatrixIndex:
                 if info.st_size > 1 << 20:
                     return False
                 data = json.loads(self.path.read_bytes())
-                if (data['version'] != 2 or data['chat_id'] != MATRIX_CHAT or data['profile_id'] != self.profile
-                        or not isinstance(data['local'], list) or not isinstance(data['topics'], list)):
+                if (
+                    data['version'] != 2
+                    or data['chat_id'] != MATRIX_CHAT
+                    or data['profile_id'] != self.profile
+                    or not isinstance(data['local'], list)
+                    or not isinstance(data['topics'], list)
+                ):
                     return False
                 local = frozenset(data['local'])
                 if not all(LOCAL.fullmatch(sid) for sid in local):
@@ -543,35 +863,69 @@ class MatrixIndex:
                 if not pins <= local:
                     return False
                 recent = data.get('recent', {})
-                if not isinstance(recent, dict) or not recent.keys() <= local or not all(
-                        type(t) in (int, float) and t >= 0 for t in recent.values()):
+                if (
+                    not isinstance(recent, dict)
+                    or not recent.keys() <= local
+                    or not all(
+                        type(t) in (int, float) and t >= 0 for t in recent.values()
+                    )
+                ):
                     return False
                 rows = {}
                 for row in data['topics']:
                     thread, name = row['thread'], row['name']
-                    if (row.keys() != {'thread', 'name'} or type(thread) is not int or not 0 < thread < 2**31
-                            or thread in rows or not valid_label(name, 256)):
+                    if (
+                        row.keys() != {'thread', 'name'}
+                        or type(thread) is not int
+                        or not 0 < thread < 2**31
+                        or thread in rows
+                        or not valid_label(name, 256)
+                    ):
                         return False
                     # channel_directory._session_entry_name emits "<chat> / topic <id>"
                     # when the actual topic name is unknown. Aliases can be plain names.
                     label = name.removeprefix('The Matrix / ').strip()
-                    generic = name.rsplit(' / ', 1)[-1].strip().casefold() == f'topic {thread}'
-                    rows[thread] = ((f'Topic {thread}', 'fallback') if not label or generic
-                                    else (label, 'directory'))
+                    generic = (
+                        name.rsplit(' / ', 1)[-1].strip().casefold()
+                        == f'topic {thread}'
+                    )
+                    rows[thread] = (
+                        (f'Topic {thread}', 'fallback')
+                        if not label or generic
+                        else (label, 'directory')
+                    )
                 cron = data.get('cron', [])
-                if not isinstance(cron, list) or len(cron) > 512 or not all(
-                        isinstance(row, list) and len(row) == 3 and isinstance(row[0], str)
-                        and LOCAL.fullmatch(row[0]) and isinstance(row[1], str)
-                        and re.fullmatch(SUBMISSION, row[1]) and type(row[2]) in (float, int)
-                        for row in cron):
+                if (
+                    not isinstance(cron, list)
+                    or len(cron) > 512
+                    or not all(
+                        isinstance(row, list)
+                        and len(row) == 3
+                        and isinstance(row[0], str)
+                        and LOCAL.fullmatch(row[0])
+                        and isinstance(row[1], str)
+                        and re.fullmatch(SUBMISSION, row[1])
+                        and type(row[2]) in (float, int)
+                        for row in cron
+                    )
+                ):
                     return False
                 self.cron = cron
                 replies = data.get('replies', [])
-                if not isinstance(replies, list) or len(replies) > 512 or not all(
-                        isinstance(row, list) and len(row) == 3 and isinstance(row[0], str)
-                        and LOCAL.fullmatch(row[0]) and isinstance(row[1], str)
-                        and re.fullmatch(r'reply:[1-9][0-9]{0,18}', row[1]) and type(row[2]) in (float, int)
-                        for row in replies):
+                if (
+                    not isinstance(replies, list)
+                    or len(replies) > 512
+                    or not all(
+                        isinstance(row, list)
+                        and len(row) == 3
+                        and isinstance(row[0], str)
+                        and LOCAL.fullmatch(row[0])
+                        and isinstance(row[1], str)
+                        and re.fullmatch(r'reply:[1-9][0-9]{0,18}', row[1])
+                        and type(row[2]) in (float, int)
+                        for row in replies
+                    )
+                ):
                     return False
                 self.replies = replies
                 self.generated = float(data['generated_at'])
@@ -585,12 +939,15 @@ class MatrixIndex:
 
 class Topics:
     """Private metadata and links, never message content. Stock owns every execution."""
+
     def __init__(self, path, matrix, profile):
         self.profile = str(profile)
         self.matrix = MatrixIndex(matrix, self.profile)
         self.imported_stamp = None
         self.file = os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), 'r+b')
-        fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)  # one serving proxy per registry
+        fcntl.flock(
+            self.file, fcntl.LOCK_EX | fcntl.LOCK_NB
+        )  # one serving proxy per registry
         self.db = sqlite3.connect(path)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS segments (
@@ -634,11 +991,20 @@ class Topics:
             );
         ''')
         with self.db:
-            if not any(column[1] == 'unread_count' for column in self.db.execute('PRAGMA table_info(scheduled_unread)')):
+            if not any(
+                column[1] == 'unread_count'
+                for column in self.db.execute('PRAGMA table_info(scheduled_unread)')
+            ):
                 # The previous schema retained only the latest event, not its unread predecessors.
-                self.db.execute('ALTER TABLE scheduled_unread ADD COLUMN unread_count INTEGER NOT NULL DEFAULT 1')
-            self.db.execute('INSERT OR IGNORE INTO registry_owner VALUES(1,?)', (self.profile,))
-            if self.db.execute('SELECT profile FROM registry_owner WHERE singleton=1').fetchone() != (self.profile,):
+                self.db.execute(
+                    'ALTER TABLE scheduled_unread ADD COLUMN unread_count INTEGER NOT NULL DEFAULT 1'
+                )
+            self.db.execute(
+                'INSERT OR IGNORE INTO registry_owner VALUES(1,?)', (self.profile,)
+            )
+            if self.db.execute(
+                'SELECT profile FROM registry_owner WHERE singleton=1'
+            ).fetchone() != (self.profile,):
                 raise ValueError('topic registry belongs to another profile')
             self.db.execute('''
                 INSERT OR IGNORE INTO topics(id,title,name_source,pinned,recent,empty_target,thread)
@@ -646,7 +1012,9 @@ class Topics:
                 WHERE id NOT IN (SELECT id FROM deleted_topics)
                   AND thread NOT IN (SELECT thread FROM deleted_topics WHERE thread IS NOT NULL)
             ''')
-            key = self.db.execute('SELECT secret FROM image_authority WHERE singleton=1').fetchone()
+            key = self.db.execute(
+                'SELECT secret FROM image_authority WHERE singleton=1'
+            ).fetchone()
             if key is None:
                 key = (secrets.token_bytes(32),)
                 self.db.execute('INSERT INTO image_authority VALUES(1,?)', key)
@@ -662,16 +1030,25 @@ class Topics:
             return False
         if index.stamp != self.imported_stamp:
             with self.db:
-                self.db.executemany('''
+                self.db.executemany(
+                    '''
                     INSERT INTO topics(id,thread,title,name_source,empty_target,recent)
                     SELECT 'topic-'||lower(hex(randomblob(16))), ?, ?, ?, 'empty-'||lower(hex(randomblob(16))), 0
                     WHERE NOT EXISTS (SELECT 1 FROM deleted_topics WHERE thread=?)
                     ON CONFLICT(thread) DO UPDATE SET title=excluded.title,name_source=excluded.name_source
                     WHERE name_source!='custom' AND (title!=excluded.title OR name_source!=excluded.name_source)
-                ''', ((thread, title, source, thread) for thread, (title, source) in index.rows.items()))
+                ''',
+                    (
+                        (thread, title, source, thread)
+                        for thread, (title, source) in index.rows.items()
+                    ),
+                )
                 # Both projections arrive newest first. Count every new event before advancing the watermark.
-                for sid, event, stamp in sorted((*index.cron, *index.replies), key=lambda row: (row[2], row[1])):
-                    row = self.db.execute('''
+                for sid, event, stamp in sorted(
+                    (*index.cron, *index.replies), key=lambda row: (row[2], row[1])
+                ):
+                    row = self.db.execute(
+                        '''
                         INSERT INTO scheduled_unread(topic,event,stamp,seen)
                         SELECT t.id, ?, ?, 0 FROM topics t
                         WHERE t.id=coalesce((SELECT topic FROM segments WHERE segment=?),?)
@@ -680,17 +1057,32 @@ class Topics:
                         WHERE (excluded.stamp,excluded.event)>(scheduled_unread.stamp,scheduled_unread.event)
                             AND excluded.event!=scheduled_unread.event
                         RETURNING topic
-                    ''', (event, stamp, sid, sid)).fetchone()
+                    ''',
+                        (event, stamp, sid, sid),
+                    ).fetchone()
                     if row:
                         self.unread_changes.add(row[0])
             self.imported_stamp = index.stamp
         return True
 
     def rows(self, running=frozenset()):
-        return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
-                     last_active_at=recent, unread=event, unread_count=count, instructions=instructions,
-                     model_family=family, reasoning_effort=effort, emoji=emoji, running=target in running)
-                for root, title, source, pin, recent, event, count, instructions, family, effort, emoji, target in self.db.execute('''
+        return [
+            dict(
+                session_id=root,
+                title=title,
+                name_source=source,
+                pinned=bool(pin),
+                last_active_at=recent,
+                unread=event,
+                unread_count=count,
+                instructions=instructions,
+                model_family=family,
+                reasoning_effort=effort,
+                emoji=emoji,
+                running=target in running,
+            )
+            for root, title, source, pin, recent, event, count, instructions, family, effort, emoji, target in self.db.execute(
+                '''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
                         CASE WHEN u.seen=0 THEN u.event END,
@@ -702,7 +1094,9 @@ class Topics:
                     LEFT JOIN topic_instructions i ON i.topic=t.id
                     LEFT JOIN topic_models m ON m.topic=t.id
                     LEFT JOIN topic_emoji e ON e.topic=t.id
-                ''')]
+                '''
+            )
+        ]
 
     def unread_count(self):
         self.refresh()
@@ -712,34 +1106,61 @@ class Topics:
         ''').fetchone()[0]
 
     async def mark_read(self, root, event):
-        if not isinstance(event, str) or not re.fullmatch(r'(?:[a-f0-9]{32}|reply:[1-9][0-9]{0,18})', event):
+        if not isinstance(event, str) or not re.fullmatch(
+            r'(?:[a-f0-9]{32}|reply:[1-9][0-9]{0,18})', event
+        ):
             raise ValueError('invalid unread event')
         self.refresh()
         with self.db:
             updated = self.db.execute(
                 'UPDATE scheduled_unread SET seen=1 WHERE topic=? AND event=? AND seen=0 '
-                'AND EXISTS (SELECT 1 FROM topics WHERE id=?)', (root, event, root))
+                'AND EXISTS (SELECT 1 FROM topics WHERE id=?)',
+                (root, event, root),
+            )
         if updated.rowcount:
             await self.changed(root)
 
     def create(self, title, request):
         with self.db:
-            if self.db.execute('SELECT 1 FROM deleted_topics WHERE create_request=?', (request,)).fetchone():
+            if self.db.execute(
+                'SELECT 1 FROM deleted_topics WHERE create_request=?', (request,)
+            ).fetchone():
                 raise Refusal('topic_not_listed')
-            self.db.execute('''
+            self.db.execute(
+                '''
                 INSERT INTO topics(id,title,name_source,recent,empty_target,create_request)
                 VALUES(?,?,'custom',?,?,?) ON CONFLICT(create_request) DO NOTHING
-            ''', ('topic-' + secrets.token_hex(16), title, time.time(), 'empty-' + secrets.token_hex(16), request))
+            ''',
+                (
+                    'topic-' + secrets.token_hex(16),
+                    title,
+                    time.time(),
+                    'empty-' + secrets.token_hex(16),
+                    request,
+                ),
+            )
         root, title, pinned, recent = self.db.execute(
-            'SELECT id,title,pinned,recent FROM topics WHERE create_request=?', (request,)).fetchone()
-        return dict(session_id=root, title=title, pinned=bool(pinned), last_active_at=recent)
+            'SELECT id,title,pinned,recent FROM topics WHERE create_request=?',
+            (request,),
+        ).fetchone()
+        return dict(
+            session_id=root, title=title, pinned=bool(pinned), last_active_at=recent
+        )
 
     def delete(self, root):
         try:
             with self.db:
-                self.db.execute('INSERT INTO deleted_topics SELECT id,thread,create_request FROM topics WHERE id=?',
-                                (root,))
-                for table in ('segments', 'topic_instructions', 'topic_models', 'topic_emoji', 'scheduled_unread'):
+                self.db.execute(
+                    'INSERT INTO deleted_topics SELECT id,thread,create_request FROM topics WHERE id=?',
+                    (root,),
+                )
+                for table in (
+                    'segments',
+                    'topic_instructions',
+                    'topic_models',
+                    'topic_emoji',
+                    'scheduled_unread',
+                ):
                     self.db.execute(f'DELETE FROM {table} WHERE topic=?', (root,))
                 for table in ('topics', 'native_topics', 'web_roots', 'picker_updates'):
                     self.db.execute(f'DELETE FROM {table} WHERE id=?', (root,))
@@ -749,24 +1170,38 @@ class Topics:
 
     def history(self, root):
         segments = [] if NATIVE.fullmatch(root) else [root]
-        segments.extend(r[0] for r in self.db.execute(
-            'SELECT segment FROM segments WHERE topic=? ORDER BY rowid', (root,)))
+        segments.extend(
+            r[0]
+            for r in self.db.execute(
+                'SELECT segment FROM segments WHERE topic=? ORDER BY rowid', (root,)
+            )
+        )
         return segments
 
     def current(self, root):
-        row = self.db.execute('SELECT segment FROM segments WHERE topic=? ORDER BY rowid DESC LIMIT 1', (root,)).fetchone()
+        row = self.db.execute(
+            'SELECT segment FROM segments WHERE topic=? ORDER BY rowid DESC LIMIT 1',
+            (root,),
+        ).fetchone()
         if row:
             return row[0]
-        row = self.db.execute('SELECT empty_target FROM topics WHERE id=?', (root,)).fetchone()
+        row = self.db.execute(
+            'SELECT empty_target FROM topics WHERE id=?', (root,)
+        ).fetchone()
         if row is None:
             raise Refusal('topic_not_listed')
         return row[0]
 
     def model_settings(self, root):
-        return self.db.execute('SELECT family,effort FROM topic_models WHERE topic=?', (root,)).fetchone() or ('', '')
+        return self.db.execute(
+            'SELECT family,effort FROM topic_models WHERE topic=?', (root,)
+        ).fetchone() or ('', '')
 
     def hidden(self, sid):
-        return self.db.execute('SELECT 1 FROM segments WHERE segment=?', (sid,)).fetchone() is not None
+        return (
+            self.db.execute('SELECT 1 FROM segments WHERE segment=?', (sid,)).fetchone()
+            is not None
+        )
 
     async def watch_unread(self):
         while True:
@@ -777,13 +1212,27 @@ class Topics:
             await asyncio.sleep(15)
 
     async def changed(self, root, *, created=False, deleted=False):
-        frame = {'jsonrpc': '2.0', 'method': 'topic.changed', 'params': {'session_id': root}}
-        peers = [p for p in self.peers if p.profile == self.profile and (created or root in p.listed)]
+        frame = {
+            'jsonrpc': '2.0',
+            'method': 'topic.changed',
+            'params': {'session_id': root},
+        }
+        peers = [
+            p
+            for p in self.peers
+            if p.profile == self.profile and (created or root in p.listed)
+        ]
         if deleted:
             for peer in peers:
                 peer.listed.discard(root)
-                peer.children = {child: parent for child, parent in peer.children.items() if parent != root}
-        await asyncio.gather(*(p.browser.send_json(frame) for p in peers), return_exceptions=True)
+                peer.children = {
+                    child: parent
+                    for child, parent in peer.children.items()
+                    if parent != root
+                }
+        await asyncio.gather(
+            *(p.browser.send_json(frame) for p in peers), return_exceptions=True
+        )
 
     def close(self):
         self.db.close()
@@ -792,6 +1241,7 @@ class Topics:
 
 class ChannelSocket:
     """One ticketed stock socket. Events pass through while a bounded request is in flight."""
+
     def __init__(self, browser, stock, topics):
         self.browser, self.stock, self.topics = browser, stock, topics
         self.listed = set()
@@ -807,16 +1257,25 @@ class ChannelSocket:
             frame = json.loads(msg.data)
             if 'method' in frame:
                 sid = frame.get('params', {}).get('session_id')
-                if (frame['method'] == 'event' and self.profile == self.topics.profile
-                        and self.children.get(sid, sid) in self.listed):
+                if (
+                    frame['method'] == 'event'
+                    and self.profile == self.topics.profile
+                    and self.children.get(sid, sid) in self.listed
+                ):
                     await self.browser.send_str(msg.data)
-            elif self.pending and not self.pending.done() and frame.get('id') == str(self.seq):
+            elif (
+                self.pending
+                and not self.pending.done()
+                and frame.get('id') == str(self.seq)
+            ):
                 self.pending.set_result(frame)
 
     async def call(self, method, params):
         self.seq += 1
         self.pending = asyncio.get_running_loop().create_future()
-        await self.stock.send_json({'jsonrpc': '2.0', 'id': str(self.seq), 'method': method, 'params': params})
+        await self.stock.send_json(
+            {'jsonrpc': '2.0', 'id': str(self.seq), 'method': method, 'params': params}
+        )
         frame = await asyncio.wait_for(self.pending, 25)
         if 'error' in frame:
             exc = Refusal('stock_refused')
@@ -826,8 +1285,16 @@ class ChannelSocket:
 
     async def available_families(self):
         try:
-            return model_families(await self.call('model.options', {'explicit_only': True}))
-        except (ImportError, AttributeError, KeyError, Refusal, asyncio.TimeoutError) as exc:
+            return model_families(
+                await self.call('model.options', {'explicit_only': True})
+            )
+        except (
+            ImportError,
+            AttributeError,
+            KeyError,
+            Refusal,
+            asyncio.TimeoutError,
+        ) as exc:
             raise Refusal('model_options_unavailable') from exc
 
     async def model_override(self, family, effort):
@@ -836,8 +1303,11 @@ class ChannelSocket:
         choice = (await self.available_families()).get(family)
         if not choice or (effort and effort not in choice['levels']):
             raise Refusal('topic_model_unavailable')
-        return {'model': choice['model'], 'provider': choice['provider'],
-                **({'reasoning': effort} if effort else {})}
+        return {
+            'model': choice['model'],
+            'provider': choice['provider'],
+            **({'reasoning': effort} if effort else {}),
+        }
 
     async def save_model_settings(self, root, payload):
         topics = self.topics
@@ -847,9 +1317,11 @@ class ChannelSocket:
         await self.model_override(family, effort)
         with topics.db:
             if family:
-                topics.db.execute('INSERT INTO topic_models VALUES (?,?,?) ON CONFLICT(topic) '
-                                  'DO UPDATE SET family=excluded.family, effort=excluded.effort',
-                                  (root, family, effort))
+                topics.db.execute(
+                    'INSERT INTO topic_models VALUES (?,?,?) ON CONFLICT(topic) '
+                    'DO UPDATE SET family=excluded.family, effort=excluded.effort',
+                    (root, family, effort),
+                )
             else:
                 topics.db.execute('DELETE FROM topic_models WHERE topic=?', (root,))
 
@@ -874,29 +1346,64 @@ class ChannelSocket:
                 try:
                     info = await self.call('session.info', {'session_id': root})
                 except Refusal as exc:
-                    if exc.error.get('data', {}).get('reason') not in ('not_found', 'permission_denied'):
+                    if exc.error.get('data', {}).get('reason') not in (
+                        'not_found',
+                        'permission_denied',
+                    ):
                         raise
                     info = {}
                 index = topics.matrix
-                pinned = (bool(pin) if pin is not None and ((pin_time or 0) > index.generated or root not in index.local)
-                          else root in index.pins or info.get('pinned') is True)
+                pinned = (
+                    bool(pin)
+                    if pin is not None
+                    and ((pin_time or 0) > index.generated or root not in index.local)
+                    else root in index.pins or info.get('pinned') is True
+                )
                 with db:
-                    db.execute('''
+                    db.execute(
+                        '''
                         INSERT INTO topics(id,title,name_source,pinned,recent,empty_target)
                         VALUES(?,?,'custom',?,?,?)
-                    ''', (root, info.get('title') or 'Untitled', pinned,
-                          max(created, recent or 0, info.get('last_active_at') or 0, index.recent.get(root, 0)), root))
+                    ''',
+                        (
+                            root,
+                            info.get('title') or 'Untitled',
+                            pinned,
+                            max(
+                                created,
+                                recent or 0,
+                                info.get('last_active_at') or 0,
+                                index.recent.get(root, 0),
+                            ),
+                            root,
+                        ),
+                    )
 
     async def add_segment(self, root, active):
         # Lost create reply or crash before INSERT retries the identical hidden binding.
-        fresh = await self.call('session.create', {'source': 'gui', 'hidden': True,
-                                'request_id': 'channels-fresh:' + root + ':' + active})
+        fresh = await self.call(
+            'session.create',
+            {
+                'source': 'gui',
+                'hidden': True,
+                'request_id': 'channels-fresh:' + root + ':' + active,
+            },
+        )
         child = fresh['session_id']
-        if (not LOCAL.fullmatch(child) or child != fresh['stored_session_id'] or child == active
-                or fresh['message_count'] or fresh['pending'] or fresh['running'] or self.topics.hidden(child)):
+        if (
+            not LOCAL.fullmatch(child)
+            or child != fresh['stored_session_id']
+            or child == active
+            or fresh['message_count']
+            or fresh['pending']
+            or fresh['running']
+            or self.topics.hidden(child)
+        ):
             raise Refusal('fresh_context_unconfirmed')
         with self.topics.db:
-            self.topics.db.execute('INSERT INTO segments VALUES(?,?,?)', (root, child, time.time()))
+            self.topics.db.execute(
+                'INSERT INTO segments VALUES(?,?,?)', (root, child, time.time())
+            )
         self.children[child] = root
         return {'target': child}
 
@@ -906,7 +1413,8 @@ class ChannelSocket:
         async with topics.lock:
             active = topics.current(root)
             if params.pop('expected_target', None) != active or (
-                    method in ACTIVE_BINDING_WRITES and sid != active):
+                method in ACTIVE_BINDING_WRITES and sid != active
+            ):
                 raise Refusal('stale_topic')
             if method == 'topic.delete':
                 topics.delete(root)
@@ -914,33 +1422,50 @@ class ChannelSocket:
             elif method == 'topic.metadata':
                 with db:
                     if params['operation'] == 'rename':
-                        db.execute("UPDATE topics SET title=?,name_source='custom' WHERE id=?",
-                                   (params['payload']['title'].strip(), root))
+                        db.execute(
+                            "UPDATE topics SET title=?,name_source='custom' WHERE id=?",
+                            (params['payload']['title'].strip(), root),
+                        )
                     elif params['operation'] == 'instructions':
                         payload = params['payload']
-                        previous = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
+                        previous = db.execute(
+                            'SELECT text FROM topic_instructions WHERE topic=?', (root,)
+                        ).fetchone()
                         if payload['previous'] != (previous[0] if previous else ''):
                             raise Refusal('stale_topic')
                         instructions = payload['text'].strip()
                         if instructions:
-                            db.execute('INSERT INTO topic_instructions VALUES (?,?) ON CONFLICT(topic) '
-                                       'DO UPDATE SET text=excluded.text', (root, instructions))
+                            db.execute(
+                                'INSERT INTO topic_instructions VALUES (?,?) ON CONFLICT(topic) '
+                                'DO UPDATE SET text=excluded.text',
+                                (root, instructions),
+                            )
                         else:
-                            db.execute('DELETE FROM topic_instructions WHERE topic=?', (root,))
+                            db.execute(
+                                'DELETE FROM topic_instructions WHERE topic=?', (root,)
+                            )
                     elif params['operation'] == 'emoji':
                         payload = params['payload']
-                        previous = db.execute('SELECT emoji FROM topic_emoji WHERE topic=?', (root,)).fetchone()
+                        previous = db.execute(
+                            'SELECT emoji FROM topic_emoji WHERE topic=?', (root,)
+                        ).fetchone()
                         if payload['previous'] != (previous[0] if previous else ''):
                             raise Refusal('stale_topic')
                         if payload['emoji']:
-                            db.execute('INSERT INTO topic_emoji VALUES (?,?) ON CONFLICT(topic) '
-                                       'DO UPDATE SET emoji=excluded.emoji', (root, payload['emoji']))
+                            db.execute(
+                                'INSERT INTO topic_emoji VALUES (?,?) ON CONFLICT(topic) '
+                                'DO UPDATE SET emoji=excluded.emoji',
+                                (root, payload['emoji']),
+                            )
                         else:
                             db.execute('DELETE FROM topic_emoji WHERE topic=?', (root,))
                     elif params['operation'] == 'model':
                         await self.save_model_settings(root, params['payload'])
                     else:
-                        db.execute('UPDATE topics SET pinned=? WHERE id=?', (params['payload']['pinned'], root))
+                        db.execute(
+                            'UPDATE topics SET pinned=? WHERE id=?',
+                            (params['payload']['pinned'], root),
+                        )
                 result = {'session_id': root}
             elif method == 'topic.initialize':
                 if not EMPTY.fullmatch(active):
@@ -951,13 +1476,20 @@ class ChannelSocket:
                     # No old conversation to preserve. Invalidate stale mounts without creating any stock session.
                     target = 'empty-' + secrets.token_hex(16)
                     with db:
-                        db.execute('UPDATE topics SET empty_target=?,recent=? WHERE id=?',
-                                   (target, time.time(), root))
+                        db.execute(
+                            'UPDATE topics SET empty_target=?,recent=? WHERE id=?',
+                            (target, time.time(), root),
+                        )
                     result = {'target': target}
                 else:
-                    snap = await self.call('session.resume', {'session_id': active, 'omit_messages': True})
-                    if snap['session_id'] != active or snap['running'] or any(
-                            p['status'] != 'terminal' for p in snap['pending']):
+                    snap = await self.call(
+                        'session.resume', {'session_id': active, 'omit_messages': True}
+                    )
+                    if (
+                        snap['session_id'] != active
+                        or snap['running']
+                        or any(p['status'] != 'terminal' for p in snap['pending'])
+                    ):
                         raise Refusal('topic_busy')
                     result = await self.add_segment(root, active)
             else:
@@ -968,37 +1500,71 @@ class ChannelSocket:
                     has_caption = bool(text.strip())
                     preference = topics.model_settings(root)
                     if not preference[0]:
-                        preference = topics.model_settings('')  # App default, never a topic ID.
+                        preference = topics.model_settings(
+                            ''
+                        )  # App default, never a topic ID.
                     override = await self.model_override(*preference)
                     if override:
                         params['model_override'] = override
                     if 'images' in params:
                         params['attachments'] = topics.images.admission(
-                            params.pop('images'), params.get('submission_id'), '1' if has_caption else '0')
+                            params.pop('images'),
+                            params.get('submission_id'),
+                            '1' if has_caption else '0',
+                        )
                     uploads = ()
                     if 'files' in params:
-                        remaining_slots = IMAGE_LIMIT - len(params.get('attachments', ()))
+                        remaining_slots = IMAGE_LIMIT - len(
+                            params.get('attachments', ())
+                        )
                         uploads = topics.images.file_admission(
-                            params.pop('files'), params.get('submission_id'), remaining_slots)
+                            params.pop('files'),
+                            params.get('submission_id'),
+                            remaining_slots,
+                        )
                     refs = {}
                     for staged, name in uploads:
                         try:
-                            attached = await self.call('file.attach', {'session_id': sid, 'name': name,
-                                                      'staged_upload': staged})
+                            attached = await self.call(
+                                'file.attach',
+                                {
+                                    'session_id': sid,
+                                    'name': name,
+                                    'staged_upload': staged,
+                                },
+                            )
                         except Refusal:
                             raise Refusal('invalid_files') from None
                         ref = attached.get('ref_text')
-                        if (attached.get('attached') is not True or not isinstance(ref, str)
-                                or not ref.startswith('@file:') or '\n' in ref or '\r' in ref):
+                        if (
+                            attached.get('attached') is not True
+                            or not isinstance(ref, str)
+                            or not ref.startswith('@file:')
+                            or '\n' in ref
+                            or '\r' in ref
+                        ):
                             raise Refusal('invalid_files')
                         refs[ref] = name
-                    instructions = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
-                    if instructions and (has_caption or uploads or params.get('attachments')):
-                        message = text if has_caption else (
-                            'Please review the attached files.' if uploads else 'Please look at the attached image(s).')
+                    instructions = db.execute(
+                        'SELECT text FROM topic_instructions WHERE topic=?', (root,)
+                    ).fetchone()
+                    if instructions and (
+                        has_caption or uploads or params.get('attachments')
+                    ):
+                        message = (
+                            text
+                            if has_caption
+                            else (
+                                'Please review the attached files.'
+                                if uploads
+                                else 'Please look at the attached image(s).'
+                            )
+                        )
                         text = f'Topic instructions:\n{instructions[0]}\n\nMessage:\n{message}'
                     if refs:
-                        text = '\n\n'.join(part for part in ('\n'.join(refs), text) if part)
+                        text = '\n\n'.join(
+                            part for part in ('\n'.join(refs), text) if part
+                        )
                     params['text'] = text
                     if text.strip() and not params.get('attachments'):
                         # Stock's model-only text leaves the admitted transcript and submission ID intact.
@@ -1011,20 +1577,29 @@ class ChannelSocket:
                             f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted, for each file. '
                             'Do not use ::preview, HTML previews, or paths outside the managed directory. '
                             'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n\n'
-                            + text)
+                            + text
+                        )
                     if refs:
                         with db:
-                            db.execute('INSERT OR IGNORE INTO file_inputs VALUES (?,?,?)',
-                                       (sid, params['submission_id'], json.dumps(refs)))
+                            db.execute(
+                                'INSERT OR IGNORE INTO file_inputs VALUES (?,?,?)',
+                                (sid, params['submission_id'], json.dumps(refs)),
+                            )
                 result = await self.call(method, params)
                 if method == 'prompt.submit':
                     with db:
-                        db.execute('UPDATE topics SET recent=? WHERE id=?', (time.time(), root))
+                        db.execute(
+                            'UPDATE topics SET recent=? WHERE id=?', (time.time(), root)
+                        )
         await topics.changed(root, deleted=method == 'topic.delete')
         return result
 
     async def dispatch(self, method, params):
-        if method not in RPC or not isinstance(params, dict) or params.keys() - RPC[method]:
+        if (
+            method not in RPC
+            or not isinstance(params, dict)
+            or params.keys() - RPC[method]
+        ):
             raise Refusal('invalid_params')
         if method == 'runtime.describe':
             result = await self.call(method, params)
@@ -1036,9 +1611,18 @@ class ChannelSocket:
             raise Refusal('profile_mismatch')
         if method == 'topic.model-options':
             families = await self.available_families()
-            return {'families': [{'id': key, 'label': choice['label'], 'brand': choice['brand'], 'levels': choice['levels']}
-                                 for key, choice in families.items()],
-                    'app_default': self.topics.model_settings('')}
+            return {
+                'families': [
+                    {
+                        'id': key,
+                        'label': choice['label'],
+                        'brand': choice['brand'],
+                        'levels': choice['levels'],
+                    }
+                    for key, choice in families.items()
+                ],
+                'app_default': self.topics.model_settings(''),
+            }
         if method == 'app.model-default':
             if not params:
                 return {'app_default': self.topics.model_settings('')}
@@ -1052,44 +1636,80 @@ class ChannelSocket:
             await self.import_web_topics()
             active = await self.call('session.active_list', {})
             # Stock distinguishes started executions (including waits for input) from queued admissions.
-            running = {row['id'] for row in active['sessions'] if row['status'] in ('working', 'waiting')}
+            running = {
+                row['id']
+                for row in active['sessions']
+                if row['status'] in ('working', 'waiting')
+            }
             rows = self.topics.rows(running)
             self.listed = {row['session_id'] for row in rows}
             return {'topics': rows}
         if method == 'topic.create':
             title, request = params.get('title'), params.get('request_id')
-            if (not isinstance(title, str) or not valid_label(title, 100)
-                    or not isinstance(request, str) or not re.fullmatch(SUBMISSION, request)):
+            if (
+                not isinstance(title, str)
+                or not valid_label(title, 100)
+                or not isinstance(request, str)
+                or not re.fullmatch(SUBMISSION, request)
+            ):
                 raise Refusal('invalid_params')
             row = self.topics.create(title.strip(), request)
             self.listed.add(row['session_id'])
             await self.topics.changed(row['session_id'], created=True)
             return row
         sid = params.get('session_id')
-        if 'session_id' in RPC[method] and (not isinstance(sid, str) or not (
-                LOCAL.fullmatch(sid) or method.startswith('topic.') and NATIVE.fullmatch(sid))):
+        if 'session_id' in RPC[method] and (
+            not isinstance(sid, str)
+            or not (
+                LOCAL.fullmatch(sid)
+                or method.startswith('topic.')
+                and NATIVE.fullmatch(sid)
+            )
+        ):
             raise Refusal('invalid_params')
         if sid:
             # A hidden segment is never a root. The per-socket map is populated only
             # by a listed topic's history, initialize or fresh, never by its stock shape.
             root = self.children.get(sid, sid)
-            if (root not in self.listed
-                    or method.startswith('topic.') and sid != root
-                    or method in ACTIVE_BINDING_WRITES and params.pop('topic_id', sid) != root):
+            if (
+                root not in self.listed
+                or method.startswith('topic.')
+                and sid != root
+                or method in ACTIVE_BINDING_WRITES
+                and params.pop('topic_id', sid) != root
+            ):
                 raise Refusal('topic_not_listed')
         if method == 'topic.metadata':
             payload = params.get('payload')
             op = params.get('operation')
             if not isinstance(payload, dict) or not (
-                op == 'rename' and payload.keys() == {'title'} and valid_label(payload['title'], 100)
-                or op == 'sidebar' and payload.keys() == {'pinned'} and type(payload['pinned']) is bool
-                or op == 'model' and valid_model_settings(payload)
-                or op == 'emoji' and payload.keys() == {'emoji', 'previous'} and all(
-                    valid_topic_emoji(value) for value in payload.values())
-                or op == 'instructions' and payload.keys() == {'text', 'previous'} and all(
-                    isinstance(value, str) and len(value) <= 2000 and
-                    (not value.strip() or valid_label(value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' '), 2000))
-                    for value in payload.values())
+                op == 'rename'
+                and payload.keys() == {'title'}
+                and valid_label(payload['title'], 100)
+                or op == 'sidebar'
+                and payload.keys() == {'pinned'}
+                and type(payload['pinned']) is bool
+                or op == 'model'
+                and valid_model_settings(payload)
+                or op == 'emoji'
+                and payload.keys() == {'emoji', 'previous'}
+                and all(valid_topic_emoji(value) for value in payload.values())
+                or op == 'instructions'
+                and payload.keys() == {'text', 'previous'}
+                and all(
+                    isinstance(value, str)
+                    and len(value) <= 2000
+                    and (
+                        not value.strip()
+                        or valid_label(
+                            value.replace('\n', ' ')
+                            .replace('\r', ' ')
+                            .replace('\t', ' '),
+                            2000,
+                        )
+                    )
+                    for value in payload.values()
+                )
             ):
                 raise Refusal('invalid_params')
         if method == 'topic.read':
@@ -1107,7 +1727,10 @@ class ChannelSocket:
         result = await self.call(method, params)
         if sid and root not in self.listed:
             raise Refusal('topic_not_listed')
-        if method in ('session.resume', 'session.transcript') and result.get('session_id') != sid:
+        if (
+            method in ('session.resume', 'session.transcript')
+            and result.get('session_id') != sid
+        ):
             # Stock can resolve legacy aliases. A licensed Channels segment is not permission
             # to return a different session's snapshot or history.
             raise Refusal('binding_changed')
@@ -1115,14 +1738,26 @@ class ChannelSocket:
             self.topics.images.project(result)
             for row in result['rows']:
                 row.pop('channel_file_names', None)
-                if row.get('role') != 'user' or row.get('row_kind') != 'message' or row.get('truncated'):
+                if (
+                    row.get('role') != 'user'
+                    or row.get('row_kind') != 'message'
+                    or row.get('truncated')
+                ):
                     continue
                 metadata = row.get('display_metadata')
-                submission = metadata.get('submission_id') if isinstance(metadata, dict) else None
-                if not isinstance(submission, str) or not re.fullmatch(SUBMISSION, submission):
+                submission = (
+                    metadata.get('submission_id')
+                    if isinstance(metadata, dict)
+                    else None
+                )
+                if not isinstance(submission, str) or not re.fullmatch(
+                    SUBMISSION, submission
+                ):
                     continue
-                files = self.topics.db.execute('SELECT refs FROM file_inputs WHERE session=? AND submission=?',
-                                              (sid, submission)).fetchone()
+                files = self.topics.db.execute(
+                    'SELECT refs FROM file_inputs WHERE session=? AND submission=?',
+                    (sid, submission),
+                ).fetchone()
                 if files and isinstance(row.get('text'), str):
                     refs = json.loads(files[0])
                     row['channel_file_names'] = list(refs.values())
@@ -1130,7 +1765,7 @@ class ChannelSocket:
                     if row['text'] == prefix:
                         row['text'] = ''
                     elif row['text'].startswith(prefix + '\n\n'):
-                        row['text'] = row['text'][len(prefix) + 2:]
+                        row['text'] = row['text'][len(prefix) + 2 :]
         if method == 'prompt.receipt':
             self.topics.images.output_files(result, sid, params.get('admission_id'))
         return result
@@ -1138,7 +1773,9 @@ class ChannelSocket:
     async def reply(self, frame):
         answer = {'jsonrpc': '2.0', 'id': frame['id']}
         try:
-            answer['result'] = await self.dispatch(frame['method'], frame.get('params', {}))
+            answer['result'] = await self.dispatch(
+                frame['method'], frame.get('params', {})
+            )
         except Refusal as exc:
             answer['error'] = exc.error
         await self.browser.send_json(answer)
@@ -1151,31 +1788,53 @@ class ChannelSocket:
                 frame = json.loads(msg.data)
             except (ValueError, RecursionError):
                 break
-            if (not isinstance(frame, dict) or frame.get('jsonrpc') != '2.0'
-                    or not isinstance(frame.get('method'), str) or not isinstance(frame.get('id'), (str, int))):
+            if (
+                not isinstance(frame, dict)
+                or frame.get('jsonrpc') != '2.0'
+                or not isinstance(frame.get('method'), str)
+                or not isinstance(frame.get('id'), (str, int))
+            ):
                 break
             await self.reply(frame)
 
 
 async def websocket(request, client, upstream, headers, topics):
-    if request.method != 'GET' or request.query_string not in ('', 'native_dial=browser'):
+    if request.method != 'GET' or request.query_string not in (
+        '',
+        'native_dial=browser',
+    ):
         raise web.HTTPBadRequest()
-    protocols = [p.strip() for p in request.headers.get('Sec-WebSocket-Protocol', '').split(',')]
-    if len(protocols) != 2 or PROTOCOL not in protocols or not any(
-            re.fullmatch(r'hermes-gateway-ticket\.[A-Za-z0-9_-]{1,128}', p) for p in protocols):
+    protocols = [
+        p.strip() for p in request.headers.get('Sec-WebSocket-Protocol', '').split(',')
+    ]
+    if (
+        len(protocols) != 2
+        or PROTOCOL not in protocols
+        or not any(
+            re.fullmatch(r'hermes-gateway-ticket\.[A-Za-z0-9_-]{1,128}', p)
+            for p in protocols
+        )
+    ):
         raise web.HTTPForbidden()
     ws = web.WebSocketResponse(protocols=[PROTOCOL], max_msg_size=1 << 20)
     if not ws.can_prepare(request).ok:
         raise web.HTTPBadRequest()
     # The credential is presented upstream, never selected downstream or recorded in a log.
-    async with client.ws_connect(upstream + '/api/ws?native_dial=browser', protocols=protocols,
-                                 headers=headers, max_msg_size=32 << 20) as stock:
+    async with client.ws_connect(
+        upstream + '/api/ws?native_dial=browser',
+        protocols=protocols,
+        headers=headers,
+        max_msg_size=32 << 20,
+    ) as stock:
         if stock.protocol != PROTOCOL:
             raise web.HTTPBadGateway()
         await ws.prepare(request)
         peer = ChannelSocket(ws, stock, topics)
         topics.peers.add(peer)
-        pumps = [asyncio.create_task(peer.read_browser()), asyncio.create_task(peer.read_stock())]
+        pumps = [
+            asyncio.create_task(peer.read_browser()),
+            asyncio.create_task(peer.read_stock()),
+        ]
         try:
             await asyncio.wait(pumps, return_when=asyncio.FIRST_COMPLETED)
         finally:
@@ -1187,8 +1846,12 @@ async def websocket(request, client, upstream, headers, topics):
         return ws
 
 
-def application(upstream_port, profile_home, origin, state, matrix=None, push_config=None):
-    app = web.Application(client_max_size=32 << 10, handler_args={'auto_decompress': False})
+def application(
+    upstream_port, profile_home, origin, state, matrix=None, push_config=None
+):
+    app = web.Application(
+        client_max_size=32 << 10, handler_args={'auto_decompress': False}
+    )
     upstream = f'http://127.0.0.1:{upstream_port}'
     public = urlsplit(origin)
 
@@ -1199,14 +1862,21 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
         nonlocal client, topics, notifications
         topics = Topics(state, matrix, profile_home)
         if push_config:
-            sys.path.insert(0, str(ROOT))  # The read-only release is trusted; -I still ignores user paths.
+            sys.path.insert(
+                0, str(ROOT)
+            )  # The read-only release is trusted; -I still ignores user paths.
             from channels_push import Push
+
             notifications = Push(topics, json.loads(push_config.read_bytes()))
         trace = TraceConfig()
         trace.on_request_redirect.append(no_redirect)
-        async with ClientSession(cookie_jar=DummyCookieJar(), auto_decompress=False,
-                                 skip_auto_headers={'Accept-Encoding'}, timeout=ClientTimeout(total=None, sock_connect=5, sock_read=60),
-                                 trace_configs=[trace]) as client:
+        async with ClientSession(
+            cookie_jar=DummyCookieJar(),
+            auto_decompress=False,
+            skip_auto_headers={'Accept-Encoding'},
+            timeout=ClientTimeout(total=None, sock_connect=5, sock_read=60),
+            trace_configs=[trace],
+        ) as client:
             tasks = [asyncio.create_task(topics.watch_unread())] if matrix else []
             if notifications:
                 tasks.append(asyncio.create_task(notifications.run()))
@@ -1217,6 +1887,7 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                     task.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
                 topics.close()
+
     client = topics = notifications = None
     app.cleanup_ctx.append(clients)
 
@@ -1232,10 +1903,14 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
         # Installed Chromium apps skip icon downloads if the manifest entries are unchanged.
         static_query = not query or (asset in ICONS and query == 'v=compact-stack')
         if req.method in ('GET', 'HEAD') and asset in ASSETS and static_query:
-            return web.FileResponse(ROOT / asset, headers={
-                'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
-                'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-            })
+            return web.FileResponse(
+                ROOT / asset,
+                headers={
+                    'Cache-Control': 'no-cache',
+                    'X-Content-Type-Options': 'nosniff',
+                    'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                },
+            )
         headers = select_headers(req.headers, REQUEST_HEADERS)
         # The externally configured scheme, never a caller-supplied forwarding header.
         headers['X-Forwarded-Proto'] = public.scheme
@@ -1245,11 +1920,18 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                 return await websocket(req, client, upstream, headers, topics)
             if not params and not req.query_string:
                 if req.method == 'GET' and path == '/api/scheduled-jobs':
-                    async with client.get(upstream + '/api/cron/jobs', headers=headers, allow_redirects=False,
-                                          timeout=ClientTimeout(total=10)) as stock:
+                    async with client.get(
+                        upstream + '/api/cron/jobs',
+                        headers=headers,
+                        allow_redirects=False,
+                        timeout=ClientTimeout(total=10),
+                    ) as stock:
                         if stock.status in (401, 403):
                             raise web.HTTPUnauthorized()
-                        if stock.status != 200 or stock.content_type != 'application/json':
+                        if (
+                            stock.status != 200
+                            or stock.content_type != 'application/json'
+                        ):
                             raise web.HTTPBadGateway()
                         data = bytearray()
                         async for chunk in stock.content.iter_chunked(65536):
@@ -1260,48 +1942,87 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                         jobs = scheduled_jobs(json.loads(data), topics)
                     except (ValueError, RecursionError):
                         raise web.HTTPBadGateway() from None
-                    return web.json_response(jobs, headers={'Cache-Control': 'no-store'})
+                    return web.json_response(
+                        jobs, headers={'Cache-Control': 'no-store'}
+                    )
                 if req.method == 'POST' and path == '/api/notifications':
                     if not notifications:
                         raise web.HTTPNotFound()
-                    async with client.get(upstream + '/api/auth/me', headers=headers, allow_redirects=False) as auth:
+                    async with client.get(
+                        upstream + '/api/auth/me',
+                        headers=headers,
+                        allow_redirects=False,
+                    ) as auth:
                         if auth.status != 200 or not (await auth.json()).get('user_id'):
                             raise web.HTTPUnauthorized()
                     return await notifications.handle(req)
                 if req.method == 'POST' and (upload := IMAGE_UPLOAD.fullmatch(path)):
-                    return await topics.images.upload(req, client, upstream, headers, *upload.groups())
+                    return await topics.images.upload(
+                        req, client, upstream, headers, *upload.groups()
+                    )
                 if req.method == 'POST' and (upload := FILE_UPLOAD.fullmatch(path)):
-                    return await topics.images.upload_file(req, client, upstream, headers, upload[1])
+                    return await topics.images.upload_file(
+                        req, client, upstream, headers, upload[1]
+                    )
                 if req.method == 'GET' and (image := IMAGE_INPUT.fullmatch(path)):
-                    return await topics.images.read(client, upstream, headers, *image.groups())
+                    return await topics.images.read(
+                        client, upstream, headers, *image.groups()
+                    )
             match = MEDIA.fullmatch(path)
             output = FILE_OUTPUT.fullmatch(unquote(path))
             if output and req.method in ('GET', 'HEAD') and not params:
                 mac, name = output.groups()
                 if not valid_file_name(name) or not hmac.compare_digest(
-                        mac, topics.images.sign(f'output:{quote(name, safe="")}')):
+                    mac, topics.images.sign(f'output:{quote(name, safe="")}')
+                ):
                     raise web.HTTPNotFound()
                 path = '/api/files/download'
                 params = {'path': str(profile_home / 'cache/generated/files' / name)}
             elif match and req.method in ('GET', 'HEAD') and not params:
                 images, image, videos, video = match.groups()
                 path = '/api/files/download' if image else '/api/files/stream'
-                params = {'path': str(profile_home / 'cache/generated' / (images or videos) / (image or video))}
+                params = {
+                    'path': str(
+                        profile_home
+                        / 'cache/generated'
+                        / (images or videos)
+                        / (image or video)
+                    )
+                }
             else:
                 allowed = AUTH.get((req.method, path))
-                if allowed is None or any(key not in allowed or len(params.getall(key)) != 1 for key in params):
+                if allowed is None or any(
+                    key not in allowed or len(params.getall(key)) != 1 for key in params
+                ):
                     raise web.HTTPNotFound()
             data = await req.read() if req.method == 'POST' else None
-            async with client.request(req.method, upstream + path, params=params, headers=headers,
-                                      data=data, allow_redirects=False) as stock:
+            async with client.request(
+                req.method,
+                upstream + path,
+                params=params,
+                headers=headers,
+                data=data,
+                allow_redirects=False,
+            ) as stock:
                 outgoing = select_headers(stock.headers, RESPONSE_HEADERS)
-                outgoing.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-                                 'X-Content-Type-Options': 'nosniff'})
+                outgoing.update(
+                    {
+                        'Cache-Control': 'no-store',
+                        'Referrer-Policy': 'no-referrer',
+                        'X-Content-Type-Options': 'nosniff',
+                    }
+                )
                 if output and stock.status in (200, 206):
                     name = output[2]
                     mime = output_image_type(name)
-                    outgoing['Content-Type'] = mime if mime == stock.content_type else 'application/octet-stream'
-                    outgoing['Content-Disposition'] = f"attachment; filename*=UTF-8''{quote(name, safe='')}"
+                    outgoing['Content-Type'] = (
+                        mime
+                        if mime == stock.content_type
+                        else 'application/octet-stream'
+                    )
+                    outgoing['Content-Disposition'] = (
+                        f"attachment; filename*=UTF-8''{quote(name, safe='')}"
+                    )
                 response = web.StreamResponse(status=stock.status, headers=outgoing)
                 await response.prepare(req)
                 async for chunk in stock.content.iter_chunked(64 << 10):
@@ -1310,7 +2031,9 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
                 return response
         except WSServerHandshakeError as error:
             if error.status in (401, 403):
-                raise web.HTTPForbidden(text='Stock Webapp refused this ticket.') from None
+                raise web.HTTPForbidden(
+                    text='Stock Webapp refused this ticket.'
+                ) from None
             raise web.HTTPBadGateway(text='Stock Webapp upgrade failed.') from None
         except (ClientError, TimeoutError):
             raise web.HTTPBadGateway(text='Stock Webapp unavailable.') from None
@@ -1322,21 +2045,63 @@ def application(upstream_port, profile_home, origin, state, matrix=None, push_co
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, required=True)
-    parser.add_argument('--upstream-port', type=int, required=True, help='Fixed stock Webapp port on 127.0.0.1')
-    parser.add_argument('--topic-state', required=True, type=Path, help='Private durable topic-link SQLite path')
-    parser.add_argument('--matrix-index', type=Path, help='Private, read-only Matrix projection (not a Hermes store)')
-    parser.add_argument('--push-config', type=Path, help='Private Web Push key/contact JSON; requires a Matrix projection')
-    parser.add_argument('--profile-home', type=Path, required=True, help='Absolute stock profile path, used only in upstream media URLs')
-    parser.add_argument('--public-origin', help='Exact external origin (default: http://127.0.0.1:PORT)')
+    parser.add_argument(
+        '--upstream-port',
+        type=int,
+        required=True,
+        help='Fixed stock Webapp port on 127.0.0.1',
+    )
+    parser.add_argument(
+        '--topic-state',
+        required=True,
+        type=Path,
+        help='Private durable topic-link SQLite path',
+    )
+    parser.add_argument(
+        '--matrix-index',
+        type=Path,
+        help='Private, read-only Matrix projection (not a Hermes store)',
+    )
+    parser.add_argument(
+        '--push-config',
+        type=Path,
+        help='Private Web Push key/contact JSON; requires a Matrix projection',
+    )
+    parser.add_argument(
+        '--profile-home',
+        type=Path,
+        required=True,
+        help='Absolute stock profile path, used only in upstream media URLs',
+    )
+    parser.add_argument(
+        '--public-origin', help='Exact external origin (default: http://127.0.0.1:PORT)'
+    )
     args = parser.parse_args()
     if args.push_config and not args.matrix_index:
         parser.error('--push-config requires --matrix-index')
     origin = args.public_origin or f'http://127.0.0.1:{args.port}'
-    if not (0 < args.port <= 65535 and 0 < args.upstream_port <= 65535 and args.port != args.upstream_port
-            and args.profile_home.is_absolute() and '..' not in args.profile_home.parts
-            and args.topic_state.is_absolute()
-            and re.fullmatch(r'https?://[A-Za-z0-9.-]+(:[0-9]+)?', origin)):
-        parser.error('Expected distinct listener ports, absolute profile and state paths, and an exact HTTP(S) origin')
-    web.run_app(application(args.upstream_port, args.profile_home, origin, args.topic_state,
-                            args.matrix_index, args.push_config), host='127.0.0.1', port=args.port,
-                access_log=None)
+    if not (
+        0 < args.port <= 65535
+        and 0 < args.upstream_port <= 65535
+        and args.port != args.upstream_port
+        and args.profile_home.is_absolute()
+        and '..' not in args.profile_home.parts
+        and args.topic_state.is_absolute()
+        and re.fullmatch(r'https?://[A-Za-z0-9.-]+(:[0-9]+)?', origin)
+    ):
+        parser.error(
+            'Expected distinct listener ports, absolute profile and state paths, and an exact HTTP(S) origin'
+        )
+    web.run_app(
+        application(
+            args.upstream_port,
+            args.profile_home,
+            origin,
+            args.topic_state,
+            args.matrix_index,
+            args.push_config,
+        ),
+        host='127.0.0.1',
+        port=args.port,
+        access_log=None,
+    )

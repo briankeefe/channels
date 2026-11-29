@@ -2,14 +2,26 @@ import assert from 'node:assert/strict';
 import {readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
+import {
+  button,
+  createTopic,
+  draft,
+  eventually,
+  origin,
+  run,
+  status
+} from './browser.mjs';
 
 await run('topic-delete', async ({context, page, screenshot}) => {
   const fixture = process.env.CHANNELS_TEST_FIXTURE;
   const registry = new DatabaseSync(join(fixture, 'topics.sqlite'));
-  const stock = new DatabaseSync(join(fixture, 'profile/state.db'), {readOnly: true});
-  const row = title => registry.prepare('SELECT * FROM topics WHERE title=?').get(title);
-  const related = (table, id) => registry.prepare(`SELECT * FROM ${table} WHERE topic=?`).all(id);
+  const stock = new DatabaseSync(join(fixture, 'profile/state.db'), {
+    readOnly: true
+  });
+  const row = title =>
+    registry.prepare('SELECT * FROM topics WHERE title=?').get(title);
+  const related = (table, id) =>
+    registry.prepare(`SELECT * FROM ${table} WHERE topic=?`).all(id);
   const listing = () => page.waitForURL(`${origin}/#/topics`);
   const openSettings = async () => {
     await status(page, 'Ready');
@@ -20,32 +32,57 @@ await run('topic-delete', async ({context, page, screenshot}) => {
   const confirm = () => button(page, 'Confirm').click();
   const caption = 'Keep this Hermes transcript and image';
   await createTopic(page, 'Disposable topic');
-  const bookmark = page.url(), {id} = row('Disposable topic');
+  const bookmark = page.url(),
+    {id} = row('Disposable topic');
   const other = row('Fixture Matrix topic');
   const importedBookmark = `${origin}/#/chat/${other.id}`;
-  registry.prepare("INSERT INTO scheduled_unread(topic,event,stamp,seen) VALUES (?, 'reply:4', 1, 0), (?, 'reply:5', 1, 0)").run(id, other.id);
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRkcAAAAASUVORK5CYII=', 'base64');
+  registry
+    .prepare(
+      "INSERT INTO scheduled_unread(topic,event,stamp,seen) VALUES (?, 'reply:4', 1, 0), (?, 'reply:5', 1, 0)"
+    )
+    .run(id, other.id);
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRkcAAAAASUVORK5CYII=',
+    'base64'
+  );
   await draft(page).fill(caption);
   const picker = page.waitForEvent('filechooser');
   await button(page, 'Attach files').click();
-  await (await picker).setFiles({name: 'kept.png', mimeType: 'image/png', buffer: png});
+  await (
+    await picker
+  ).setFiles({name: 'kept.png', mimeType: 'image/png', buffer: png});
   await button(page, 'Send').click();
   const image = page.locator('#thread article[data-role=user] img');
-  await eventually(() => image.evaluateAll(images => images[0]?.naturalWidth), 'The sent image should load');
+  await eventually(
+    () => image.evaluateAll(images => images[0]?.naturalWidth),
+    'The sent image should load'
+  );
   const media = await image.evaluate(el => el.src);
   await status(page, 'Ready');
   const [{segment}] = related('segments', id);
-  const transcript = () => stock.prepare('SELECT * FROM messages WHERE session_id=? ORDER BY id').all(segment);
+  const transcript = () =>
+    stock
+      .prepare('SELECT * FROM messages WHERE session_id=? ORDER BY id')
+      .all(segment);
   const messages = transcript();
-  assert.ok(messages.some(message => message.role === 'user' && message.content.includes(caption)));
+  assert.ok(
+    messages.some(
+      message => message.role === 'user' && message.content.includes(caption)
+    )
+  );
   const peer = await context.newPage();
   await peer.goto(bookmark);
   await status(peer, 'Ready');
 
   await openSettings();
-  await page.getByRole('textbox', {name: 'Instructions'}).fill('Keep fixture notes.');
+  await page
+    .getByRole('textbox', {name: 'Instructions'})
+    .fill('Keep fixture notes.');
   await page.getByRole('heading', {name: 'Topic settings'}).click();
-  await eventually(() => related('topic_instructions', id).length === 1, 'Instructions autosaved');
+  await eventually(
+    () => related('topic_instructions', id).length === 1,
+    'Instructions autosaved'
+  );
   const deleteButton = button(page, 'Delete topic');
   await deleteButton.scrollIntoViewIfNeeded();
   const destructiveButton = await deleteButton.elementHandle();
@@ -58,39 +95,68 @@ await run('topic-delete', async ({context, page, screenshot}) => {
   await openDelete();
   await button(page, 'Confirm').waitFor();
   assert.equal(await destructiveButton.textContent(), 'Confirm');
-  assert.equal(await destructiveButton.evaluate(el => getComputedStyle(el).backgroundColor), outline);
+  assert.equal(
+    await destructiveButton.evaluate(
+      el => getComputedStyle(el).backgroundColor
+    ),
+    outline
+  );
   await screenshot('filled');
-  assert.match(await page.locator('#delete-topic-note').textContent(), /Disposable topic.*Hermes conversations, transcripts, and files stay intact/);
-  assert.equal(await button(page, 'Cancel').evaluate(el => el === document.activeElement), true);
+  assert.match(
+    await page.locator('#delete-topic-note').textContent(),
+    /Disposable topic.*Hermes conversations, transcripts, and files stay intact/
+  );
+  assert.equal(
+    await button(page, 'Cancel').evaluate(el => el === document.activeElement),
+    true
+  );
   await button(page, 'Cancel').click();
   assert.equal(await page.locator('#delete-topic-details').isVisible(), false);
-  assert.equal(await deleteButton.evaluate(el => el === document.activeElement), true);
+  assert.equal(
+    await deleteButton.evaluate(el => el === document.activeElement),
+    true
+  );
   assert.equal(await page.locator('#topic-settings').isVisible(), true);
   assert.equal(page.url(), bookmark);
   assert.equal(row('Disposable topic').id, id);
   await deleteButton.dblclick();
   await button(page, 'Confirm').waitFor();
-  assert.equal(row('Disposable topic').id, id, 'A double-click must not confirm deletion');
+  assert.equal(
+    row('Disposable topic').id,
+    id,
+    'A double-click must not confirm deletion'
+  );
   await button(page, 'Cancel').click();
 
   registry.exec(`CREATE TRIGGER fail_delete BEFORE DELETE ON topics WHEN old.id='${id}'
     BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END`);
   await openDelete();
   await confirm();
-  await page.getByText('Couldn’t delete this topic. Try again.', {exact: true}).waitFor();
+  await page
+    .getByText('Couldn’t delete this topic. Try again.', {exact: true})
+    .waitFor();
   await screenshot('failure-message');
   assert.equal(page.url(), bookmark);
   assert.equal(related('segments', id).length, 1);
   assert.equal(related('scheduled_unread', id).length, 1);
   assert.equal(related('topic_instructions', id).length, 1);
-  assert.equal(registry.prepare('SELECT id FROM deleted_topics WHERE id=?').get(id), undefined);
+  assert.equal(
+    registry.prepare('SELECT id FROM deleted_topics WHERE id=?').get(id),
+    undefined
+  );
   registry.exec('DROP TRIGGER fail_delete');
 
   await confirm();
   await listing();
   await peer.waitForURL(`${origin}/#/topics`);
   assert.equal(row('Disposable topic'), undefined);
-  for (const table of ['segments', 'topic_instructions', 'topic_models', 'topic_emoji', 'scheduled_unread']) {
+  for (const table of [
+    'segments',
+    'topic_instructions',
+    'topic_models',
+    'topic_emoji',
+    'scheduled_unread'
+  ]) {
     assert.deepEqual(related(table, id), []);
   }
   assert.deepEqual(row('Fixture Matrix topic'), other);
@@ -118,10 +184,17 @@ await run('topic-delete', async ({context, page, screenshot}) => {
   await page.goto(importedBookmark);
   await listing();
   await page.getByText('New projected topic', {exact: true}).waitFor();
-  assert.equal(registry.prepare('SELECT id FROM topics WHERE thread=8').get(), undefined);
+  assert.equal(
+    registry.prepare('SELECT id FROM topics WHERE thread=8').get(),
+    undefined
+  );
   assert.equal(related('scheduled_unread', other.id).length, 0);
   registry.close();
   stock.close();
-  return {cancel: 'Settings and topic retained', failure: 'Real SQLite failure rolled back; retry succeeded',
-    persistence: 'Peer, old bookmarks, and updated import checked', ownership: 'Hermes session, transcript and image preserved'};
+  return {
+    cancel: 'Settings and topic retained',
+    failure: 'Real SQLite failure rolled back; retry succeeded',
+    persistence: 'Peer, old bookmarks, and updated import checked',
+    ownership: 'Hermes session, transcript and image preserved'
+  };
 });

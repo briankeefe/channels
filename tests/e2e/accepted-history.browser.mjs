@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import {button, createTopic, draft, eventually, origin, run, status, trackMessageArrivals} from './browser.mjs';
+import {
+  button,
+  createTopic,
+  draft,
+  eventually,
+  origin,
+  run,
+  status,
+  trackMessageArrivals
+} from './browser.mjs';
 
 // A separate authenticated socket never sees the browser-side fault injection.
 async function verifyStock(page, attempt) {
@@ -7,42 +16,61 @@ async function verifyStock(page, attempt) {
     const response = await fetch('/api/auth/ws-ticket', {method: 'POST'});
     if (!response.ok) throw new Error(`Independent ticket: ${response.status}`);
     const {ticket} = await response.json();
-    const socket = new WebSocket(`ws://${location.host}/api/ws?native_dial=browser`,
-      ['hermes-gateway-v1', `hermes-gateway-ticket.${ticket}`]);
+    const socket = new WebSocket(
+      `ws://${location.host}/api/ws?native_dial=browser`,
+      ['hermes-gateway-v1', `hermes-gateway-ticket.${ticket}`]
+    );
     let id = 0;
-    const rpc = (method, params) => new Promise((resolve, reject) => {
-      const requestId = String(++id);
-      const timer = setTimeout(() => {
-        socket.removeEventListener('message', receive);
-        reject(new Error(`Independent RPC timed out: ${method}`));
-      }, 5000);
-      function receive({data}) {
-        const frame = JSON.parse(data);
-        if (frame.id !== requestId) return;
-        clearTimeout(timer);
-        socket.removeEventListener('message', receive);
-        if (frame.error) reject(new Error(`${method}: ${frame.error.message}`));
-        else resolve(frame.result);
-      }
-      socket.addEventListener('message', receive);
-      socket.send(JSON.stringify({jsonrpc: '2.0', id: requestId, method, params}));
-    });
+    const rpc = (method, params) =>
+      new Promise((resolve, reject) => {
+        const requestId = String(++id);
+        const timer = setTimeout(() => {
+          socket.removeEventListener('message', receive);
+          reject(new Error(`Independent RPC timed out: ${method}`));
+        }, 5000);
+        function receive({data}) {
+          const frame = JSON.parse(data);
+          if (frame.id !== requestId) return;
+          clearTimeout(timer);
+          socket.removeEventListener('message', receive);
+          if (frame.error)
+            reject(new Error(`${method}: ${frame.error.message}`));
+          else resolve(frame.result);
+        }
+        socket.addEventListener('message', receive);
+        socket.send(
+          JSON.stringify({jsonrpc: '2.0', id: requestId, method, params})
+        );
+      });
     try {
       await Promise.race([
         new Promise((resolve, reject) => {
           socket.onopen = resolve;
-          socket.onerror = () => reject(new Error('Independent socket failed to connect'));
+          socket.onerror = () =>
+            reject(new Error('Independent socket failed to connect'));
         }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Independent socket did not open')), 5000)),
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error('Independent socket did not open')),
+            5000
+          )
+        )
       ]);
       await rpc('topic.list', {});
       await rpc('topic.history', {session_id: params.topic_id});
       const deadline = Date.now() + 10_000;
       do {
-        const receipt = await rpc('prompt.receipt', {session_id: params.session_id,
-          admission_id: admission, include_result: true});
+        const receipt = await rpc('prompt.receipt', {
+          session_id: params.session_id,
+          admission_id: admission,
+          include_result: true
+        });
         if (receipt.status === 'terminal') {
-          const transcript = await rpc('session.transcript', {session_id: params.session_id, order: 'latest', limit: 100});
+          const transcript = await rpc('session.transcript', {
+            session_id: params.session_id,
+            order: 'latest',
+            limit: 100
+          });
           return {receipt, rows: transcript.rows};
         }
         await new Promise(resolve => setTimeout(resolve, 100));
@@ -68,8 +96,19 @@ await run('accepted-history', async ({context, page, screenshot}) => {
         if (refuse) {
           const respond = refuse;
           refuse = null;
-          respond(() => browser.send(JSON.stringify({jsonrpc: '2.0', id: frame.id,
-            error: {code: -32000, message: 'Fixture refusal', data: {reason: 'topic_model_unavailable'}}})));
+          respond(() =>
+            browser.send(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: frame.id,
+                error: {
+                  code: -32000,
+                  message: 'Fixture refusal',
+                  data: {reason: 'topic_model_unavailable'}
+                }
+              })
+            )
+          );
           return;
         }
         const attempt = {params: frame.params, fault};
@@ -85,18 +124,36 @@ await run('accepted-history', async ({context, page, screenshot}) => {
         pending.delete(frame.id);
         attempt.admission = frame.result?.admission_id;
         if (attempt.fault.dropAck) {
-          void browser.close({code: 1011, reason: 'fixture dropped admission acknowledgment'});
+          void browser.close({
+            code: 1011,
+            reason: 'fixture dropped admission acknowledgment'
+          });
           return;
         }
       }
       if (fault && fault.mode !== 'pass' && frame.method) return;
       if (fault && fault.mode !== 'pass' && Array.isArray(frame.result?.rows)) {
-        const submission = attempts.find(entry => entry.fault === fault)?.params.submission_id;
+        const submission = attempts.find(entry => entry.fault === fault)?.params
+          .submission_id;
         frame.result.rows = frame.result.rows.flatMap(row => {
-          if (!submission || row.role !== 'user' || row.display_metadata?.submission_id !== submission) return [row];
+          if (
+            !submission ||
+            row.role !== 'user' ||
+            row.display_metadata?.submission_id !== submission
+          )
+            return [row];
           fault.filtered++;
           // Same text and row ID must not acknowledge a different submission.
-          if (fault.mode === 'decoy') return [{...row, display_metadata: {...row.display_metadata, submission_id: 'f'.repeat(32)}}];
+          if (fault.mode === 'decoy')
+            return [
+              {
+                ...row,
+                display_metadata: {
+                  ...row.display_metadata,
+                  submission_id: 'f'.repeat(32)
+                }
+              }
+            ];
           return [];
         });
         browser.send(JSON.stringify(frame));
@@ -109,15 +166,20 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   const resume = button(page, 'Resume sending');
   const notice = page.locator('#notice');
   const user = page.getByRole('article', {name: 'User', exact: true});
-  const pending = page.getByRole('article', {name: 'Unconfirmed user message', exact: true});
+  const pending = page.getByRole('article', {
+    name: 'Unconfirmed user message',
+    exact: true
+  });
 
   async function submit(title, text, dropAck = false) {
     fault = {mode: 'hide', dropAck, filtered: 0};
     await createTopic(page, title);
     await draft(page).fill(text);
     await send.click();
-    const attempt = await eventually(() => attempts.find(entry => entry.fault === fault && entry.admission),
-      `Stock must acknowledge ${title}`);
+    const attempt = await eventually(
+      () => attempts.find(entry => entry.fault === fault && entry.admission),
+      `Stock must acknowledge ${title}`
+    );
     return attempt;
   }
 
@@ -128,11 +190,27 @@ await run('accepted-history', async ({context, page, screenshot}) => {
     assert.equal(receipt.outcome, 'completed');
     assert.equal(turn?.complete, true);
     assert.equal(receipt.ref.session_id, attempt.params.session_id);
-    const submitted = rows.filter(row => row.role === 'user' && row.display_metadata?.submission_id === attempt.params.submission_id);
-    assert.deepEqual(submitted.map(row => [row.row_id, row.text]), [[turn.user_row_id, attempt.params.text]]);
-    assert.ok(rows.some(row => row.role === 'assistant' && row.row_id === turn.final_assistant_row_id));
-    return {submission: attempt.params.submission_id, admission: receipt.admission_id, userRow: turn.user_row_id,
-      replyRow: turn.final_assistant_row_id};
+    const submitted = rows.filter(
+      row =>
+        row.role === 'user' &&
+        row.display_metadata?.submission_id === attempt.params.submission_id
+    );
+    assert.deepEqual(
+      submitted.map(row => [row.row_id, row.text]),
+      [[turn.user_row_id, attempt.params.text]]
+    );
+    assert.ok(
+      rows.some(
+        row =>
+          row.role === 'assistant' && row.row_id === turn.final_assistant_row_id
+      )
+    );
+    return {
+      submission: attempt.params.submission_id,
+      admission: receipt.admission_id,
+      userRow: turn.user_row_id,
+      replyRow: turn.final_assistant_row_id
+    };
   }
 
   async function reconnect() {
@@ -142,24 +220,40 @@ await run('accepted-history', async ({context, page, screenshot}) => {
     await status(page, 'Ready');
   }
 
-  const delayed = await submit('Accepted delayed history', 'Accepted turn with delayed history');
+  const delayed = await submit(
+    'Accepted delayed history',
+    'Accepted turn with delayed history'
+  );
   await status(page, 'Waiting for history…');
   assert.equal(await notice.textContent(), '');
   assert.equal(await resume.isVisible(), false);
   assert.equal(await user.count(), 0);
-  assert.match(await pending.textContent(), /Accepted turn with delayed history/);
+  assert.match(
+    await pending.textContent(),
+    /Accepted turn with delayed history/
+  );
   await resume.waitFor();
   const delayedProof = await evidence(delayed);
   await reconnect();
-  assert.ok(fault.filtered > 0, 'A persisted user row was hidden from the browser');
+  assert.ok(
+    fault.filtered > 0,
+    'A persisted user row was hidden from the browser'
+  );
   assert.equal(await user.count(), 0);
   const beforeCatchup = await arrivals();
   fault.mode = 'decoy';
   await reconnect();
   await user.getByText(delayed.params.text, {exact: true}).waitFor();
-  assert.equal(await pending.count(), 1, 'Same text with a different submission ID cannot settle the bubble');
+  assert.equal(
+    await pending.count(),
+    1,
+    'Same text with a different submission ID cannot settle the bubble'
+  );
   await resume.waitFor();
-  assert.match(await notice.textContent(), /Hermes accepted the message, but it isn’t in history/);
+  assert.match(
+    await notice.textContent(),
+    /Hermes accepted the message, but it isn’t in history/
+  );
   await draft(page).fill('Do not replay this next draft');
   assert.equal(await send.isEnabled(), false);
   await screenshot('accepted-missing');
@@ -172,9 +266,17 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await draft(page).inputValue(), 'Do not replay this next draft');
   assert.equal(await send.isEnabled(), true);
   assert.equal(attempts.length, 1);
-  assert.deepEqual(await arrivals(), beforeCatchup, 'Rows recovered during reconnect do not animate');
+  assert.deepEqual(
+    await arrivals(),
+    beforeCatchup,
+    'Rows recovered during reconnect do not animate'
+  );
 
-  const uncertain = await submit('Lost admission acknowledgment', 'Accepted turn with lost acknowledgment', true);
+  const uncertain = await submit(
+    'Lost admission acknowledgment',
+    'Accepted turn with lost acknowledgment',
+    true
+  );
   await resume.waitFor();
   assert.match(await notice.textContent(), /Delivery wasn’t confirmed/);
   assert.equal(await draft(page).inputValue(), uncertain.params.text);
@@ -187,17 +289,26 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await pending.count(), 0);
   // The first send initialized a new binding. The retained draft still
   // belongs to the prior empty fence and needs a separate context review.
-  assert.match(await notice.textContent(), /This draft was written in an earlier context/);
+  assert.match(
+    await notice.textContent(),
+    /This draft was written in an earlier context/
+  );
   assert.equal(await send.isEnabled(), false);
   await button(page, 'Use draft in this context').click();
   assert.equal(await notice.textContent(), '');
   assert.equal(await draft(page).inputValue(), uncertain.params.text);
   assert.equal(await send.isEnabled(), true);
-  assert.equal(attempts.length, 2, 'Reconnect and Resume sending must not submit either prompt again');
+  assert.equal(
+    attempts.length,
+    2,
+    'Reconnect and Resume sending must not submit either prompt again'
+  );
 
   fault.mode = 'pass';
   await createTopic(page, 'Definite non-submission');
-  const rejected = new Promise(resolve => { refuse = resolve; });
+  const rejected = new Promise(resolve => {
+    refuse = resolve;
+  });
   await draft(page).fill('Keep this unsent draft');
   await send.click();
   await pending.waitFor();
@@ -209,7 +320,10 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await spinner.evaluate(icon => icon.getAnimations().length), 1);
   await screenshot('sending-spinner');
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await eventually(() => spinner.evaluate(icon => icon.getAnimations().length === 0), 'Reduced motion keeps the spinner still');
+  await eventually(
+    () => spinner.evaluate(icon => icon.getAnimations().length === 0),
+    'Reduced motion keeps the spinner still'
+  );
   assert.equal(await spinner.isVisible(), true);
   (await rejected)();
   await pending.waitFor({state: 'detached'});
@@ -218,5 +332,9 @@ await run('accepted-history', async ({context, page, screenshot}) => {
   assert.equal(await draft(page).inputValue(), 'Keep this unsent draft');
   assert.match(await notice.textContent(), /Not sent/);
   assert.equal(await user.count(), 0);
-  return {delayed: delayedProof, uncertain: uncertainProof, submittedFrames: attempts.length};
+  return {
+    delayed: delayedProof,
+    uncertain: uncertainProof,
+    submittedFrames: attempts.length
+  };
 });
