@@ -217,7 +217,7 @@ function controls() {
   send.toggleAttribute('data-sending', sending);
   const sendLabel = sending ? 'Sending message' : steering ? 'Steer' : 'Send';
   send.setAttribute('aria-label', sendLabel);
-  send.title = !sending && steering ? 'Steer this reply. Late guidance can start a follow-up.' :
+  send.title = !sending && steering ? 'Steer this reply (text only)' :
     reply && busy ? 'Send when Hermes is idle' : sendLabel;
   if (!sending && steering) send.setAttribute('aria-describedby', 'steer-hint');
   else send.removeAttribute('aria-describedby');
