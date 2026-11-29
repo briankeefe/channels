@@ -581,44 +581,31 @@ function setSendRoom(height) {
   if (height) feed.style.setProperty('--send-room', `${height}px`);
   else feed.style.removeProperty('--send-room');
 }
-function stopSendAnchor(room = 0) {
+function stopSendAnchor() {
   sendAnchor = undefined;
   feed.removeAttribute('data-anchor-send');
-  setSendRoom(room);
-  if (!room) sendObserver.disconnect();
+  setSendRoom(0);
+  sendObserver.disconnect();
 }
 function updateSendAnchor() {
   const height = feed.clientHeight;
-  if (!height) return;
-  const end = thread.offsetHeight - height;
-  if (sendAnchor) {
-    const {row, top} = sendAnchor;
-    if (!row?.isConnected) return;
-    if (
-      top !== undefined &&
-      Math.abs(feed.scrollTop - Math.min(top, feed.scrollHeight - height)) > 1
-    ) {
-      // Give the reader control without clamping them out of the short turn.
-      // Keep only the room required by their current position, and let layout consume it.
-      const position = feed.scrollTop;
-      stopSendAnchor(
-        Math.min(sendRoom, Math.max(0, Math.ceil(position - Math.max(0, end))))
-      );
-      if (!sendRoom && position > top && bottomGap() <= 1) followBottom();
-    } else {
-      // offsetTop is relative to #feed and ignores the arrival animation's translate.
-      const target = row.offsetTop - 8;
-      setSendRoom(Math.max(0, target - end));
-      feed.scrollTop = target;
-      sendAnchor.top = feed.scrollTop;
-    }
-  } else if (sendRoom) {
-    stopSendAnchor(
-      Math.min(
-        sendRoom,
-        Math.max(0, Math.ceil(feed.scrollTop - Math.max(0, end)))
-      )
-    );
+  const {row, top, manual} = sendAnchor ?? {};
+  if (!height || !row?.isConnected) return;
+  if (
+    !manual &&
+    top !== undefined &&
+    Math.abs(feed.scrollTop - Math.min(top, feed.scrollHeight - height)) > 1
+  ) {
+    sendAnchor.manual = true;
+    feed.removeAttribute('data-anchor-send');
+  }
+  // Keep the last sent message reachable at the top even after manual scrolling.
+  // offsetTop ignores the arrival animation's translate.
+  const target = row.offsetTop - 8;
+  setSendRoom(Math.max(0, target - (thread.offsetHeight - height)));
+  if (!sendAnchor.manual) {
+    feed.scrollTop = target;
+    sendAnchor.top = feed.scrollTop;
   }
 }
 const sendObserver = new ResizeObserver(updateSendAnchor);
@@ -635,8 +622,8 @@ function followBottom() {
 }
 feed.addEventListener('scroll', () => {
   if (!feed.clientHeight) return;
-  if (sendAnchor || sendRoom) {
-    updateSendAnchor();
+  if (sendAnchor) {
+    if (!sendAnchor.manual) updateSendAnchor();
     return;
   }
   if (bottomPosition !== undefined && movedUp()) stopBottom(true);
@@ -946,7 +933,7 @@ export function renderMessages(messages, live, pending, sent = false) {
     const first =
       live &&
       !sent &&
-      !sendAnchor &&
+      (!sendAnchor || sendAnchor.manual) &&
       bottomPosition === undefined &&
       feed.clientHeight &&
       thread.firstElementChild;
@@ -980,10 +967,10 @@ export function renderMessages(messages, live, pending, sent = false) {
   loaded = true;
   restorePosition();
   if (sendAnchor && !sendAnchor.row) {
-    const {before} = sendAnchor;
+    const {before, manual} = sendAnchor;
     stopSendAnchor();
-    feed.scrollTop = before;
-  } else if (sendAnchor || sendRoom) updateSendAnchor();
+    if (!manual) feed.scrollTop = before;
+  } else if (sendAnchor) updateSendAnchor();
   if (
     follow &&
     changed &&
