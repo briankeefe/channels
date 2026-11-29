@@ -8,6 +8,12 @@ Wings is a browser app for [Hermes](https://github.com/NousResearch/hermes-agent
 
 Stock Hermes handles sign-in, runs the model, and stores transcripts and media. Wings serves the browser UI through a Python proxy and stores topic metadata and session bindings in SQLite. It uses one Hermes profile with no separate account or model key.
 
+## Read-only demo
+
+The standalone demo in [`public-demo/`](public-demo/) contains two fictional topics and no live Hermes connection. Preview it with `python3 -m http.server 8700 --bind 127.0.0.1 --directory public-demo`, then open <http://127.0.0.1:8700/>.
+
+For public hosting, publish only `public-demo/` from reviewed `main` on a dedicated static site. Bind `wings.briankeefe.dev` only through the domain owner's approved hosting and DNS setup. Do not publish the repository root, `src/`, or any proxy or private Wings deployment.
+
 ## Run locally
 
 Already running Hermes on Linux? [Use your existing profile](#use-an-existing-hermes-install).

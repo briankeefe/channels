@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Explore Wings, a self-hosted workspace for Hermes conversations, with two read-only sample topics.">
+  <title>Wings · Read-only demo</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #222220;
+      --panel: #1b1b1a;
+      --field: #2b2b28;
+      --divider: #4c4943;
+      --text: #e6e1d9;
+      --heading: #f4eee5;
+      --muted: #bbb4aa;
+      --accent: #f3aa89;
+      font: 100%/1.5 system-ui, sans-serif;
+      background: var(--canvas);
+      color: var(--text);
+    }
+    * { box-sizing: border-box; }
+    body { min-height: 100svh; margin: 0; display: flex; flex-direction: column; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { color: var(--heading); }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .masthead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .25rem 1rem;
+      padding: .75rem clamp(1rem, 4vw, 2.5rem);
+      border-bottom: 1px solid var(--divider);
+    }
+    .brand { display: flex; align-items: center; gap: .55rem; font-size: 1.3rem; }
+    .brand svg { width: 1.55rem; height: 1.55rem; color: var(--accent); }
+    .masthead a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .875rem; }
+    .workspace { flex: 1; display: grid; grid-template-columns: 17rem minmax(0, 1fr); }
+    .sidebar { background: var(--panel); border-inline-end: 1px solid var(--divider); }
+    .intro { padding: 1.5rem 1.25rem; }
+    .eyebrow { color: var(--accent); font-size: .75rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+    .intro p + p { margin-top: .5rem; color: var(--muted); font-size: .875rem; }
+    nav h2 { padding: 0 1.25rem .5rem; color: var(--muted); font-size: .875rem; }
+    nav a {
+      display: flex;
+      align-items: center;
+      gap: .625rem;
+      min-height: 2.75rem;
+      padding: .5rem 1.25rem;
+      border-top: 1px solid var(--divider);
+      color: var(--text);
+      text-decoration: none;
+    }
+    nav a:last-child { border-bottom: 1px solid var(--divider); }
+    nav a:focus-visible { outline-offset: -3px; }
+    nav a:hover { background: var(--field); text-decoration: underline; }
+    .workspace:not(:has(#book-swap:target)) a[href="#balcony-garden"],
+    .workspace:has(#book-swap:target) a[href="#book-swap"] {
+      background: var(--field);
+      color: var(--accent);
+      text-decoration: underline;
+    }
+    #book-swap:not(:target), main:has(#book-swap:target) #balcony-garden { display: none; }
+    .topic-header { border-bottom: 1px solid var(--divider); padding: .875rem 1.25rem; text-align: center; }
+    .topic-header h2 { font-size: 1.375rem; }
+    .transcript { max-width: 43rem; margin-inline: auto; padding: 2rem clamp(1rem, 4vw, 2rem) 3rem; }
+    .message { margin-block: 1.35rem; }
+    .prompt { width: fit-content; max-width: 85%; margin-inline-start: auto; padding: .7rem 1rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--field); }
+    .reply { font: 1.2rem/1.55 Georgia, serif; }
+    .reply ul { padding-inline-start: 1.35rem; margin-block: .65rem; }
+    .reply li + li { margin-top: .3rem; }
+    .separator { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .8125rem; }
+    .separator::before, .separator::after { content: ''; height: 1px; flex: 1; background: var(--divider); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 45rem) {
+      .workspace { display: block; }
+      .sidebar { border-inline-end: 0; }
+      .intro { padding: 1rem; }
+      nav h2 { padding-inline: 1rem; }
+      nav .topic-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      nav a { padding-inline: .75rem; border-bottom: 1px solid var(--divider); }
+      nav a + a { border-inline-start: 1px solid var(--divider); }
+      .topic-header h2 { font-size: 1.25rem; }
+      .transcript { padding-top: .75rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <h1 class="brand">
+      <svg aria-hidden="true" viewBox="-3.1 -.35 40 40" fill="currentColor"><path d="M5 16.75 Q5 16.5 5.25 16.38 L28.8 4.6 C27.37 10.98 23.56 13.18 5.25 22.2 Q5 22.4 5 21.95Z M5 24.25 Q5 24 5.25 23.88 L23.4 15.1 C22.3 20 19.35 21.83 5.25 29 Q5 29.2 5 28.75Z M5 32.05 Q5 30.7 6.35 30.01 L17.2 24.5 C16.47 28.01 14.52 29.4 6.35 34.7 Q5 34.9 5 33.35Z"/></svg>
+      Wings
+    </h1>
+    <a href="https://github.com/briankeefe/wings#run-locally">Install from GitHub</a>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="intro">
+        <p class="eyebrow">Read-only demo</p>
+        <p>Wings is a self-hosted workspace for Hermes conversations. These topics are fictional and aren’t connected to a live agent.</p>
+      </div>
+      <nav aria-labelledby="topics-heading">
+        <h2 id="topics-heading">Sample topics</h2>
+        <div class="topic-links">
+          <a href="#balcony-garden"><span aria-hidden="true">🌱</span> Balcony garden</a>
+          <a href="#book-swap"><span aria-hidden="true">📚</span> Book swap</a>
+        </div>
+      </nav>
+    </aside>
+    <main>
+      <section id="balcony-garden" tabindex="-1" aria-labelledby="garden-heading">
+        <header class="topic-header"><h2 id="garden-heading"><span aria-hidden="true">🌱</span> Balcony garden</h2></header>
+        <div class="transcript">
+          <div class="message prompt"><h3 class="sr-only">You</h3><p>I have two window boxes and morning sun. What should I plant?</p></div>
+          <div class="message reply"><h3 class="sr-only">Hermes</h3>
+            <p>Start with plants you’ll pick often. Keep the boxes close enough to the door that you remember to water them.</p>
+            <ul>
+              <li><strong>Salad box:</strong> Loose-leaf lettuce and radishes. Sow a little at a time so everything doesn’t mature in the same week.</li>
+              <li><strong>Herb box:</strong> Parsley, chives, and cilantro. Give mint its own pot so it doesn’t crowd the others.</li>
+            </ul>
+          </div>
+          <p class="separator">Fresh context</p>
+          <div class="message prompt"><h3 class="sr-only">You</h3><p>The radishes are up. When should I thin them?</p></div>
+          <div class="message reply"><h3 class="sr-only">Hermes</h3><p>Wait for the first true leaves, then snip the extra seedlings at soil level. Leave the spacing on the seed packet; that gives each root room to swell.</p></div>
+        </div>
+      </section>
+      <section id="book-swap" tabindex="-1" aria-labelledby="swap-heading">
+        <header class="topic-header"><h2 id="swap-heading"><span aria-hidden="true">📚</span> Book swap</h2></header>
+        <div class="transcript">
+          <div class="message prompt"><h3 class="sr-only">You</h3><p>Help me plan a small book swap in the library courtyard.</p></div>
+          <div class="message reply"><h3 class="sr-only">Hermes</h3>
+            <p>Keep it drop-in. Set out three tables for fiction, nonfiction, and kids’ books, plus a small box for unsorted arrivals.</p>
+            <ul>
+              <li>Invite people to bring up to three books, but let anyone take one.</li>
+              <li>Ask the library about rain space and leftover donations before posting the time.</li>
+            </ul>
+          </div>
+          <div class="message prompt"><h3 class="sr-only">You</h3><p>Write the one-line sign for the entrance.</p></div>
+          <div class="message reply"><h3 class="sr-only">Hermes</h3><p>Bring a book if you can, take one you’d love to read.</p></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
