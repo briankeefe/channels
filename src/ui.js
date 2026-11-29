@@ -171,7 +171,7 @@ function renderDraftImages() {
     name.textContent = item.file.name;
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = '×';
+    remove.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
     remove.setAttribute('aria-label', `Remove ${item.file.name}`);
     remove.onclick = () => {
       if (current !== owner || draft.readOnly) return;
