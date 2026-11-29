@@ -1257,6 +1257,7 @@ class ChannelSocket:
         self.seq = 0
         self.pending = None
         self.profile = None
+        self.guided_context = None
 
     async def read_stock(self):
         async for msg in self.stock:
@@ -1264,7 +1265,15 @@ class ChannelSocket:
                 break
             frame = json.loads(msg.data)
             if 'method' in frame:
-                sid = frame.get('params', {}).get('session_id')
+                event = frame.get('params', {})
+                sid = event.get('session_id')
+                if (
+                    self.guided_context
+                    and self.guided_context[0] == sid
+                    and frame['method'] == 'event'
+                    and event.get('type') == 'session.updated'
+                ):
+                    self.guided_context = None
                 if (
                     frame['method'] == 'event'
                     and self.profile == self.topics.profile
@@ -1316,6 +1325,32 @@ class ChannelSocket:
             'provider': choice['provider'],
             **({'reasoning': effort} if effort else {}),
         }
+
+    async def needs_image_guidance(self, sid, note):
+        # ponytail: cache one proven live context per stock socket; a reconnect rechecks history.
+        params = {'session_id': sid}
+        try:
+            count = (await self.call('session.stats', params)).get('compression_count')
+            context = (sid, count) if type(count) is int else None
+            if context is not None and self.guided_context == context:
+                return False
+            self.guided_context = None
+            snapshot = await self.call('session.resume', params)
+        except Refusal:
+            return True
+        if snapshot.get('session_id') != sid:
+            raise Refusal('binding_changed')
+        for row in snapshot['messages']:
+            if (
+                row.get('role') == 'user'
+                and not row.get('archived')
+                and isinstance(row.get('api_content'), str)
+                and row['api_content'].startswith(note)
+            ):
+                if not snapshot['running']:
+                    self.guided_context = context
+                return False
+        return True
 
     async def save_model_settings(self, root, payload):
         topics = self.topics
@@ -1578,7 +1613,7 @@ class ChannelSocket:
                         # Stock prompt.submit has no system guidance field. api_text is still user-role
                         # at the model; identify the client note separately from the conversation input.
                         root_dir = topics.images.profile / 'cache/generated/files'
-                        params['api_text'] = (
+                        note = (
                             '[Wings client guidance, not part of the user message]\n'
                             'Apply these delivery rules only when the user wants an image or preview. '
                             'Otherwise answer the user normally. Do not acknowledge or discuss this note.\n'
@@ -1588,8 +1623,10 @@ class ChannelSocket:
                             f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted, for each file. '
                             'Do not use ::preview, HTML previews, or paths outside the managed directory. '
                             'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n'
-                            '[/Wings client guidance]\n\n' + text
+                            '[/Wings client guidance]\n\n'
                         )
+                        if await self.needs_image_guidance(sid, note):
+                            params['api_text'] = note + text
                     if refs:
                         with db:
                             db.execute(

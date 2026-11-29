@@ -321,16 +321,21 @@ for path, colors in zip(sys.argv[1:], (
                             f'MEDIA:{scratch}/fixture.png'
                         )
                     else:
-                        folder = (
-                            managed
-                            if f'MEDIA:{managed}/' in last_user
-                            and '::preview' in last_user
-                            else scratch
-                        )
+                        delivery_notes = [
+                            m['content']
+                            for m in request['messages']
+                            if m['role'] == 'user'
+                            and isinstance(m.get('content'), str)
+                            and f'MEDIA:{managed}/' in m['content']
+                            and '::preview' in m['content']
+                        ]
+                        folder = managed if delivery_notes else scratch
                         if 'Show me the product photo' in last_user:
                             if (
-                                'Download the source image' in last_user
-                                and 'does not load Markdown images' in last_user
+                                last_user == 'Show me the product photo'
+                                and len(delivery_notes) == 1
+                                and 'Download the source image' in delivery_notes[0]
+                                and 'does not load Markdown images' in delivery_notes[0]
                             ):
                                 reply = f'Product photo.\n\nMEDIA:{folder}/fixture.JPEG'
                             else:
