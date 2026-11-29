@@ -14,7 +14,7 @@ Already running Hermes? [Use your existing profile](#use-an-existing-hermes-inst
 
 You need Linux, Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), a current browser, and a model Hermes can access. The setup uses Hermes `v0.23.4`. Ports 8500 and 8501 must be free. The `sms` extra supplies `aiohttp` for the Wings proxy.
 
-### 1. Install a fresh copy of Wings and Hermes
+### 1. Install fresh copies with Git and uv
 
 Run steps 1 through 3 in the same shell. Leave any existing Hermes gateway alone.
 
@@ -105,31 +105,34 @@ Open [http://wings.localhost:8500/](http://wings.localhost:8500/) and sign in as
 
 ## Use an existing Hermes install
 
-This path uses stock Hermes `v0.23.4` on Linux with a working model and a single-profile gateway. Use the existing Git checkout's Python environment with the `web` and `sms` extras. `sms` supplies `aiohttp` for Wings. See [runtime and profile notes](docs/operations.md#existing-hermes-runtime-and-profile) for dependency checks and test coverage.
+These commands use the [stock Hermes Linux source installer](https://hermes-agent.nousresearch.com/docs/getting-started/installation#linux--macos--wsl2) layout. Tested with Hermes `v0.23.4`; keep your installed version. You need a working model and a gateway for one profile.
 
-Run Wings on the gateway host. Use the gateway's absolute profile path and Python environment. Check the version, imports, and config file before continuing. Keep the Webapp's current port (`9120` by default) and pick a free port for Wings.
+Run Wings on the gateway host. Use the profile's absolute path and the `Install directory` reported by `hermes --version`. Keep the Webapp's current port (`9120` by default) and pick a free port for Wings.
 
 ```sh
 export HERMES_HOME="$HOME/.hermes"
-HERMES_BIN_DIR="$HOME/.hermes/hermes-agent/.venv/bin"  # use your existing venv's bin directory
+HERMES_INSTALL="$HOME/.hermes/hermes-agent"  # set to the Install directory
 WEBAPP_PORT=9120
 WINGS_PORT=8500
 WINGS_ORIGIN="http://wings.localhost:$WINGS_PORT"
-"$HERMES_BIN_DIR/hermes" --version
-"$HERMES_BIN_DIR/python" -IB -c 'import aiohttp, fastapi, uvicorn'
+hermes --version
+"$HERMES_INSTALL/scripts/run-in-hermes-env" python -PsB -c \
+  'import aiohttp; from agent import anthropic_adapter, reasoning_effort'
 test -f "$HERMES_HOME/config.yaml"
 ```
+
+Stop if the config check or imports fail. The Hermes helper selects the matching Python and may sync managed dependencies; see the [runtime notes](docs/operations.md#existing-hermes-runtime-and-profile).
 
 If you already have a password-gated Webapp on `127.0.0.1` with `webapp.public_url` set to `$WINGS_ORIGIN`, keep the sign-in and skip to the Wings commands. Otherwise, back up the profile and run only the commands for keys that need to change. These settings are for the gateway's Webapp, not `hermes dashboard`.
 
 ```sh
-"$HERMES_BIN_DIR/hermes" config set webapp.enabled true
-"$HERMES_BIN_DIR/hermes" config set webapp.host 127.0.0.1
-"$HERMES_BIN_DIR/hermes" config set webapp.port "$WEBAPP_PORT"
-"$HERMES_BIN_DIR/hermes" config set webapp.public_url "$WINGS_ORIGIN"
+hermes config set webapp.enabled true
+hermes config set webapp.host 127.0.0.1
+hermes config set webapp.port "$WEBAPP_PORT"
+hermes config set webapp.public_url "$WINGS_ORIGIN"
 ```
 
-If the profile has no password credentials, run `"$HERMES_BIN_DIR/hermes" dashboard password --username owner` and choose a password. Skip that command if credentials are already configured. Restart a running gateway through its usual service manager or launcher. For a stopped gateway, run `"$HERMES_BIN_DIR/hermes" gateway run --no-supervise` in a second shell after setting the same `HERMES_HOME` and `HERMES_BIN_DIR`. Run only one gateway for the profile.
+If the profile has no password credentials, run `hermes dashboard password --username owner` and choose a password. Skip that command if credentials are already configured. Restart a running gateway through its usual service manager or launcher. For a stopped gateway, run `hermes gateway run --no-supervise` in a second shell with the same `HERMES_HOME`. Run only one gateway for the profile.
 
 Clone Wings only if you don't have a checkout. Set `WINGS_STATE` to a private directory for this profile, or reuse the directory containing its existing `links.sqlite`.
 
@@ -139,13 +142,13 @@ WINGS_STATE="$HOME/.local/state/wings"
 git clone https://github.com/briankeefe/wings.git "$WINGS_CHECKOUT"  # skip for an existing checkout
 umask 077
 mkdir -p -m 700 "$WINGS_STATE"
-"$HERMES_BIN_DIR/python" -IB "$WINGS_CHECKOUT/src/proxy.py" \
+"$HERMES_INSTALL/scripts/run-in-hermes-env" python -PsB "$WINGS_CHECKOUT/src/proxy.py" \
   --port "$WINGS_PORT" --upstream-port "$WEBAPP_PORT" \
   --profile-home "$HERMES_HOME" --topic-state "$WINGS_STATE/links.sqlite" \
   --public-origin "$WINGS_ORIGIN"
 ```
 
-Open `$WINGS_ORIGIN` and sign in on Hermes's `/login` page. Create a topic, send a message, then reload its URL. Open `wings.localhost` on the host itself: bare `localhost` or `127.0.0.1` can skip Hermes sign-in and do not match Wings's configured origin. For another device, use [Tailscale HTTPS](#private-access-over-tailscale).
+Open `$WINGS_ORIGIN` and sign in on Hermes's `/login` page. Create a topic, open the model picker in Topic settings, send a message, then reload its URL. Open `wings.localhost` on the host itself: bare `localhost` or `127.0.0.1` can skip Hermes sign-in and do not match Wings's configured origin. For another device, use [Tailscale HTTPS](#private-access-over-tailscale).
 
 ## Private access over Tailscale
 
