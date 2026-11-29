@@ -193,24 +193,28 @@
   --screen-divider:0;
 }
 #app[data-page=chat]:has(#topics-toggle[aria-expanded=false]:not([hidden]))>:is(.identity,#topics){display:none}
-#topics-toggle{display:grid;place-items:center;flex:0 0 44px;border-radius:7px;color:var(--muted)}
+#topics-toggle{display:grid;place-items:center;border-radius:7px;color:var(--muted)}
 #topics-toggle:is(:hover,:active){background:var(--selected);color:var(--accent)}
 #topics-toggle:focus-visible{outline-offset:-2px}
 
 @media(min-width:741px) and (min-height:601px), (min-width:741px) and (orientation:portrait){
-  #app{--chat-gutter:max(32px,calc((100% - var(--workspace-measure))/2))}
   #app[data-page=topics] .screen>*{display:none}
   #app .identity{--navigation-start-space:12px;--navigation-end-space:8px;gap:4px}
   #app .identity .brand-mark{width:24px;height:24px}
   #app .channel-item{min-height:44px}
   #app .topic-copy{font-size:.875rem}
   #app .chat-head{
+    --chat-header-padding:32px;
+    --chat-gutter:max(var(--chat-header-padding),calc((100% - var(--workspace-measure))/2));
     --navigation-start-space:var(--chat-gutter);
     --navigation-end-space:var(--chat-gutter);
+    position:relative;
     display:grid;grid-template-columns:minmax(0,1fr) repeat(3,44px);gap:3px;align-items:center;
     width:auto;margin:0;padding-inline:var(--navigation-inline-start) var(--navigation-inline-end);
   }
-  #app .chat-head>div{display:flex;align-items:center;min-width:0;gap:8px}
+  #app .chat-head #topics-toggle{position:absolute;inset-inline-start:max(var(--chat-header-padding),env(safe-area-inset-left))}
+  /* Keep the title in its original column and clear of the 44px toggle at narrow desktop widths. */
+  #app .chat-head>div{display:flex;align-items:center;min-width:0;gap:8px;padding-inline-start:52px}
   #app .chat-head #heading-emoji{flex:none;color:var(--accent);font:700 .875rem/1.5 var(--sans)}
   #app .chat-head #title{
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 1px 0;

@@ -328,6 +328,23 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     const toggle = page.locator('#topics-toggle');
     const screen = page.getByRole('main');
     const stream = page.locator('#thread');
+    const assertToggleLayout = async expanded => {
+      const header = page.locator('.chat-head');
+      const box = await header.boundingBox();
+      const railBox = expanded ? await rail.boundingBox() : null;
+      const target = await toggle.boundingBox();
+      const glyph = await page.locator('#heading-emoji').boundingBox();
+      const title = await heading.boundingBox();
+      const action = await search.boundingBox();
+      assert.equal(box.x, expanded ? railBox.x + railBox.width + 1 : 0);
+      assert.equal(box.y, 0, 'Chat header stays pinned to the top');
+      assert.deepEqual([target.x - box.x, target.width, target.height], [32, 44, 44]);
+      assert.ok(Math.abs(target.y - action.y) < 0.05, 'Toggle and actions share a vertical center');
+      const gutter = await header.evaluate(el => Number.parseFloat(getComputedStyle(el).paddingInlineStart));
+      assert.equal(glyph.x - box.x, gutter + 52, 'The glyph stays in its original title column');
+      assert.ok(target.x + target.width < glyph.x && title.x + title.width < action.x,
+        'Toggle, title, and actions do not overlap');
+    };
     await feed.evaluate(el => { el.scrollTop = 80; });
     const position = await scrollTop();
     assert.ok(position > 0, 'Collapse is exercised while reading earlier messages');
@@ -338,8 +355,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await rail.getByRole('button').last().focus();
     await page.keyboard.press('Tab');
     await eventually(() => hideTopics.evaluate(el => el.matches(':focus-visible')), 'Tab reaches the visible Topics toggle');
-    const target = await hideTopics.boundingBox();
-    assert.deepEqual([target.width, target.height], [44, 44]);
+    await assertToggleLayout(true);
     assert.equal(await toggle.getAttribute('aria-controls'), 'topics');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await toggle.getAttribute('title'), 'Hide Topics');
@@ -350,6 +366,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(await rail.isVisible(), false);
     assert.equal(await button(page, 'New topic').isVisible(), false);
     assert.equal(await button(page, 'App settings').isVisible(), false);
+    await assertToggleLayout(false);
     assert.equal(await screen.evaluate(el => getComputedStyle(el).borderInlineStartWidth), '0px');
     assert.deepEqual(await screen.boundingBox(), {x: 0, y: 0, ...viewport});
     assert.equal((await stream.boundingBox()).width, measure);
@@ -397,6 +414,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     await page.reload();
     await hideTopics.waitFor();
     assert.equal(await rail.isVisible(), true);
+    await page.setViewportSize({width: 741, height: viewport.height});
+    await assertToggleLayout(true);
+    await hideTopics.click();
+    await assertToggleLayout(false);
+    await page.setViewportSize({width: 740, height: viewport.height});
+    await back.waitFor();
+    await toggle.waitFor({state: 'hidden'});
   } else {
     assert.equal(await hideTopics.isVisible(), false);
     assert.equal(await showTopics.isVisible(), false);
