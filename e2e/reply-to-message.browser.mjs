@@ -25,7 +25,24 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   const followup = 'Use it in a sentence.';
   const original = assistant.filter({hasText: definition});
   const actions = button(original, 'Message actions'), reply = button(original, 'Reply');
-  const openActions = () => process.argv[2] === 'phone' ? actions.tap() : actions.click();
+  const phone = process.argv[2] === 'phone';
+  const touch = phone ? await context.newCDPSession(page) : null;
+  async function hold({move = false, select = false, duration = 650} = {}) {
+    const box = await original.boundingBox();
+    const start = {x: Math.round(box.x + box.width - 12), y: Math.round(box.y + 14)};
+    await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [start]});
+    if (move) await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{x: start.x - 45, y: start.y}],
+    });
+    await new Promise(resolve => setTimeout(resolve, duration));
+    if (select) await original.locator('.reply-copy p').first().evaluate(el => getSelection().selectAllChildren(el));
+    await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+  }
+  const openActions = async () => {
+    if (phone) await hold();
+    else await actions.click();
+    await reply.waitFor();
+  };
   const selectReply = async () => { await openActions(); await reply.click(); };
   await message.fill(question);
   await send.click();
@@ -39,7 +56,7 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   const copy = button(original, 'Copy');
   assert.equal(await copy.count(), 0, 'Closed actions are not exposed');
   const opacity = () => actions.evaluate(el => getComputedStyle(el).opacity);
-  if (process.argv[2] === 'desktop') {
+  if (!phone) {
     assert.equal(await opacity(), '0');
     await original.hover();
     assert.equal(await opacity(), '1');
@@ -55,7 +72,16 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
     assert.equal(await copy.count(), 0);
     assert.ok(await actions.evaluate(el => el === document.activeElement));
   } else {
-    assert.equal(await opacity(), '1');
+    assert.equal(await opacity(), '0');
+    await hold({duration: 50});
+    assert.equal(await copy.count(), 0, 'A tap does not open actions');
+    await hold({move: true});
+    assert.equal(await copy.count(), 0, 'A drag does not open actions');
+    // Headless touch does not expose the OS selection UI. Establish the selection before release.
+    await hold({select: true});
+    assert.match(await page.evaluate(() => getSelection().toString()), /Laconic/, 'The gesture leaves selection intact');
+    assert.equal(await copy.count(), 0, 'Text selection takes precedence');
+    await page.getByRole('heading', {name: 'Vocabulary fixture'}).tap();
     await openActions();
     await page.getByRole('heading', {name: 'Vocabulary fixture'}).tap();
     assert.equal(await copy.count(), 0, 'Tapping outside closes actions');
@@ -146,6 +172,22 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
   assert.equal(await original.locator('.reply-copy').textContent(), originalText, 'Reply did not edit the historical message');
   assert.equal(await excerpt.isVisible(), false);
   assert.equal(await message.inputValue(), '');
+  if (phone) await button(page, 'Back to Topics').click();
+  await button(page, 'App settings').click();
+  const always = page.getByRole('switch', {name: 'Always show Copy and Reply'});
+  assert.equal(await always.isChecked(), false);
+  await always.click();
+  const settings = page.getByRole('dialog').filter({has: always});
+  await button(settings, 'Back').click();
+  if (phone) await button(page, 'Vocabulary fixture').click();
+  await copy.waitFor();
+  assert.equal(await actions.count(), 0, 'Direct actions replace the ellipsis');
+  await page.reload();
+  await copy.waitFor();
+  assert.equal(await actions.count(), 0, 'Direct actions persist after reload');
+  await reply.click();
+  assert.equal(await excerpt.textContent(), definition, 'Direct Reply selects the same quote');
+  await screenshot('always-show');
   return {stockModelReceivedExactQuote: true, persistedPage: true, freshContext: true,
     cancelKeptText: true, uploadFailureKeptQuote: true, topicScopedDraft: true, noSteeringOrAutosend: true};
 });

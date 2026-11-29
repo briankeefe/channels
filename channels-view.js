@@ -201,20 +201,45 @@ function addMessageActions(article, message) {
   trigger.popoverTargetElement = popup;
   const status = node('span', 'message-copy-status');
   status.setAttribute('role', 'status');
-  const copy = button('', 'Copy', () => {
-    popup.hidePopover();
-    void copyText(safe, status);
-  });
+  function action(label, icon, run) {
+    const control = button('', label, run);
+    control.insertAdjacentHTML('afterbegin', `<svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg>`);
+    return control;
+  }
+  const doCopy = () => void copyText(safe, status);
+  const doReply = () => article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
+  const copy = action('Copy', 'i-copy', () => { popup.hidePopover(); doCopy(); });
   copy.autofocus = true;
-  copy.insertAdjacentHTML('afterbegin', '<svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>');
-  const reply = button('', 'Reply', () => {
-    popup.hidePopover();
-    article.dispatchEvent(new CustomEvent('message-reply', {bubbles: true, detail: excerpt}));
-  });
-  reply.insertAdjacentHTML('afterbegin', '<svg class="icon" aria-hidden="true"><use href="#i-reply"/></svg>');
-  popup.append(copy, reply);
-  actions.append(trigger, popup, status);
+  popup.append(copy, action('Reply', 'i-reply', () => { popup.hidePopover(); doReply(); }));
+  const inline = node('div', 'message-actions-inline');
+  inline.append(action('Copy', 'i-copy', doCopy), action('Reply', 'i-reply', doReply));
+  actions.append(trigger, popup, inline, status);
   article.append(actions);
+
+  // Observe without capturing the pointer or canceling native scrolling, links or text selection.
+  let press;
+  article.addEventListener('pointerdown', event => {
+    press = undefined;
+    if (event.pointerType !== 'touch' || !event.isPrimary ||
+        trigger.getClientRects().length === 0 || event.target.closest('button,a,video,audio,pre')) return;
+    press = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp};
+  });
+  article.addEventListener('pointermove', event => {
+    if (press?.id === event.pointerId &&
+        Math.hypot(press.x - event.clientX, press.y - event.clientY) > 10) press = undefined;
+  });
+  article.addEventListener('pointercancel', () => { press = undefined; });
+  article.addEventListener('pointerup', event => {
+    if (press?.id !== event.pointerId) return;
+    const held = event.timeStamp - press.time;
+    press = undefined;
+    if (held < 500 || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+    // Open after the touch-generated click so it cannot light-dismiss its own popover.
+    requestAnimationFrame(() => {
+      if (trigger.checkVisibility() && !document.documentElement.hasAttribute('data-always-show-message-actions') &&
+          getSelection()?.isCollapsed !== false && !popup.matches(':popover-open')) popup.showPopover({source: trigger});
+    });
+  });
 }
 
 function messageRow(message, id) {

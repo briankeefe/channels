@@ -9,6 +9,8 @@
   const darkPreference = 'channels.dark-palette';
   const underlinePreference = 'channels.underline-message-links';
   const monochromePreference = 'channels.monochrome-topic-emoji';
+  const actionsPreference = 'channels.always-show-message-actions';
+  const actionsAttribute = 'data-always-show-message-actions';
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   let selected = 'electric', followSystem = false, lightPalette = 'mist', darkPalette = 'electric';
   try {
@@ -21,6 +23,7 @@
     followSystem = localStorage.getItem(systemPreference) === 'true';
     document.documentElement.toggleAttribute('data-underline-links', localStorage.getItem(underlinePreference) === 'true');
     document.documentElement.toggleAttribute('data-monochrome-topic-emoji', localStorage.getItem(monochromePreference) === 'true');
+    document.documentElement.toggleAttribute(actionsAttribute, localStorage.getItem(actionsPreference) === 'true');
   } catch {} // Storage is optional (for example in private browsing).
   function applyPalette() {
     document.documentElement.dataset.palette = followSystem ? (scheme.matches ? darkPalette : lightPalette) : selected;
@@ -59,6 +62,18 @@
       const enabled = document.documentElement.toggleAttribute(monochromeAttribute);
       monochrome.setAttribute('aria-checked', String(enabled));
       save(monochromePreference, String(enabled));
+    });
+    const actions = document.getElementById('always-show-message-actions');
+    actions.setAttribute('aria-checked', String(document.documentElement.hasAttribute(actionsAttribute)));
+    actions.addEventListener('click', () => {
+      const enabled = document.documentElement.toggleAttribute(actionsAttribute);
+      actions.setAttribute('aria-checked', String(enabled));
+      try {
+        localStorage.setItem(actionsPreference, String(enabled));
+        document.getElementById('message-actions-status').textContent = '';
+      } catch {
+        document.getElementById('message-actions-status').textContent = 'Could not save this setting in this browser.';
+      }
     });
     function showMode() {
       system.setAttribute('aria-checked', String(followSystem));

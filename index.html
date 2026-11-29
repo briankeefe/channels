@@ -247,6 +247,13 @@
         <div><h3>Message links</h3></div>
         <div><button type="button" class="appearance-toggle" id="underline-message-links" role="switch" aria-checked="false">Underline message links<span aria-hidden="true"></span></button></div>
       </section>
+      <section class="settings-row">
+        <div><h3>Message actions</h3><p id="message-actions-help">By default, touch and hold a Hermes reply to open its actions. If text selection opens instead, hold beside the text.</p></div>
+        <div>
+          <button type="button" class="appearance-toggle" id="always-show-message-actions" role="switch" aria-checked="false" aria-describedby="message-actions-help message-actions-status">Always show Copy and Reply<span aria-hidden="true"></span></button>
+          <p id="message-actions-status" role="status"></p>
+        </div>
+      </section>
       <section class="settings-row" id="notifications" aria-labelledby="notifications-title" hidden>
         <div class="notification-heading"><h3 id="notifications-title">Notifications</h3><p id="notification-note">Alerts don’t include message or report text.</p></div>
         <span id="notification-scheduled-label" class="notification-label">Scheduled results</span>
