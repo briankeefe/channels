@@ -944,13 +944,18 @@ class Topics:
         self.profile = str(profile)
         self.matrix = MatrixIndex(matrix, self.profile)
         self.imported_stamp = None
+        path = Path(path).resolve()
         os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
         # One serving proxy per registry. Lock a sidecar: on macOS, flock on the
         # database file itself conflicts with SQLite's own fcntl locks.
         self.file = os.fdopen(
             os.open(f'{path}.lock', os.O_RDWR | os.O_CREAT, 0o600), 'r+b'
         )
-        fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.file.close()
+            raise
         self.db = sqlite3.connect(path)
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS segments (

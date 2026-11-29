@@ -10,14 +10,17 @@ class TopicRegistryLockTest(unittest.TestCase):
         with TemporaryDirectory() as directory:
             profile = Path(directory)
             state = profile / 'links.sqlite'
+            alias = profile / 'alias.sqlite'
+            alias.symlink_to(state)
             topics = Topics(state, None, profile)
             try:
                 self.assertEqual(state.stat().st_mode & 0o777, 0o600)
-                with self.assertRaises(BlockingIOError):
-                    Topics(state, None, profile)
+                for path in (state, alias):
+                    with self.subTest(path=path), self.assertRaises(BlockingIOError):
+                        Topics(path, None, profile)
             finally:
                 topics.close()
-            Topics(state, None, profile).close()
+            Topics(alias, None, profile).close()
 
 
 if __name__ == '__main__':
