@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {button, createTopic, draft, origin, run, status} from './browser.mjs';
+import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
 
 await run('topic-running', async ({context, page, screenshot}) => {
   const phone = process.argv[2] === 'phone';
@@ -49,7 +49,33 @@ await run('topic-running', async ({context, page, screenshot}) => {
   await indicator.waitFor();
   await page.getByRole('button', {name: /Fixture Matrix topic.*Hermes reply in progress.*unread.*Pinned/i}).waitFor();
   assert.deepEqual(await geometry(), idle, 'Showing the indicator moves neither the title nor the other markers');
+  const dots = indicator.locator('.typing-dots > span');
+  const animations = () => dots.evaluateAll(items => items.map(dot => getComputedStyle(dot).animationName));
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  assert.deepEqual(await animations(), Array(3).fill('typing-bounce'));
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  assert.deepEqual(await animations(), Array(3).fill('none'));
+  await page.emulateMedia({reducedMotion: 'no-preference'});
   await screenshot('working-with-unread-and-pin');
+
+  if (phone) await other.click();
+  await status(page, 'Ready');
+  await draft(page).fill('Hold the second reply');
+  await button(page, 'Send').click();
+  await status(page, 'Receiving reply');
+  if (phone) await back();
+  const second = page.locator('#topic-rows button').filter({hasText: 'Other conversation'}).locator('.running-mark');
+  await second.waitFor();
+  await eventually(() => page.evaluate(expected => {
+    const groups = [...document.querySelectorAll('#topic-rows .running-mark:not([hidden]) .typing-dots, #typing-indicator:not([hidden])')];
+    const times = groups.map(group => [...group.children].map(dot => dot.getAnimations()[0]?.currentTime));
+    return times.length === expected && times[0].every(time => typeof time === 'number' && time > 0) &&
+      times.every(group => group.every((time, i) => time === times[0][i]));
+  }, phone ? 2 : 3), 'The later topic joins the first topic and visible composer on the same beat');
+  await page.emulateMedia({reducedMotion: null});
+  await release('release-tool');
+  await second.waitFor({state: 'hidden'});
+  assert.equal(await indicator.isVisible(), true);
 
   // Reconnect on a route that never mounts the running topic's session.
   await page.reload();

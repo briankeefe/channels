@@ -119,6 +119,9 @@ for path, colors in zip(sys.argv[1:], (
                         self.wfile.write(f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode())
                     return
                 last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
+                if suite == 'topic-running' and 'Hold the second reply' in last_user and not release_tool.wait(25):
+                    self.send_error(504, 'Browser did not release the second topic reply')
+                    return
                 tool_turn = (('Steering tool turn' in last_user or
                               (suite == 'reply-attachments' and 'Show the color variants' in last_user))
                              and not any(m.get('role') == 'tool' for m in request['messages']))

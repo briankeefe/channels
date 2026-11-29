@@ -11,6 +11,15 @@ const title = $('#title'), topicsBack = $('#topics-back'), topicRows = $('#topic
 const topicsToggle = $('#topics-toggle');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
 const skeletonRow = topicsSkeleton.firstElementChild;
+app.addEventListener('animationstart', event => {
+  if (event.animationName !== 'typing-bounce') return;
+  // Every indicator joins the document timeline without restarting the visible ones.
+  for (const dot of event.target.parentElement.children) {
+    for (const animation of dot.getAnimations()) {
+      if (animation.animationName === event.animationName && animation.startTime !== 0) animation.startTime = 0;
+    }
+  }
+});
 new ResizeObserver(([{contentRect: {height}}]) => {
   if (!height) return;
   // Include the separator after the first row, and clip any partial last row.
