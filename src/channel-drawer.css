@@ -156,7 +156,8 @@ dialog .scope-bar button:not(.primary){display:flex;align-items:center;gap:8px;f
 .archive-meta{font-variant-numeric:tabular-nums}
 .topic-row+.topic-row{border-top:1px solid var(--divider)}
 button.channel-item:is(:hover,:active){background:var(--hover)}
-#topics :is(.channel-item,#recent-topics):focus-visible{outline-offset:-2px}
+#topics :is(.channel-item,#recent-topics):focus-visible,
+#topic-rows[data-keyboard-switch] .channel-item:focus{outline:2px solid var(--focus);outline-offset:-2px}
 #recent-archive .archive-icon{
   display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;
   background:var(--canvas);border:1px solid var(--divider);border-radius:6px;

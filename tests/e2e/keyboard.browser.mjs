@@ -50,6 +50,27 @@ await run('keyboard', async ({page}) => {
     assert.equal(await message.inputValue(), 'Draft on phone');
     return ['Compact shortcuts and help are off; tap navigation and drafts are unchanged'];
   }
+  const outlined = target => target.evaluate(el => {
+    const {outlineStyle, outlineWidth} = getComputedStyle(el);
+    return outlineStyle === 'solid' && parseFloat(outlineWidth) >= 2;
+  });
+  const message = draft(page);
+  const feed = page.getByRole('region', {name: 'Message history'});
+  await middle.click();
+  await status(page, 'Ready');
+  await message.click();
+  await press('Escape');
+  assert.equal(await focused(middle), true, 'The first Escape from the composer focuses the current topic');
+  assert.equal(await outlined(middle), true, 'The first Escape paints a keyboard outline');
+  await press('Escape');
+  assert.equal(await focused(message), true);
+  // Exercise an Escape that does not change the browser's pointer modality.
+  await feed.click();
+  await feed.dispatchEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true});
+  assert.equal(await focused(middle), true);
+  assert.equal(await outlined(middle), true, 'Escape paints an outline even without native keyboard modality');
+  await page.goto(`${origin}/#/topics`);
+
   await gear.focus();
   for (const [key, target] of [
     ['Tab', first], ['Tab', middle], ['Shift+Tab', first], ['ArrowUp', first],
@@ -98,7 +119,6 @@ await run('keyboard', async ({page}) => {
   assert.equal(await keyword.isVisible(), false, 'Search handles Escape before Chat');
   assert.equal(await focused(search), true);
 
-  const message = draft(page);
   const source = page.url();
   await message.fill('Original draft');
   const chooser = page.waitForEvent('filechooser');
@@ -108,7 +128,6 @@ await run('keyboard', async ({page}) => {
   await attachment.waitFor();
   await message.focus();
   assert.equal(await page.getByText('Esc: switch topic', {exact: true}).isVisible(), false);
-  const feed = page.getByRole('region', {name: 'Message history'});
   for (const [label, target] of [['transcript', feed], ['header', search], ['page body', page.locator('body')]]) {
     if (label === 'page body') await message.evaluate(el => el.blur());
     else await target.focus();
@@ -157,9 +176,12 @@ await run('keyboard', async ({page}) => {
   const hideTopics = button(page, 'Hide Topics');
   const showTopics = button(page, 'Show Topics');
   await hideTopics.click();
-  await feed.focus();
+  await message.click();
   await press('Escape');
-  assert.equal(await focused(middle), true, 'Escape from the transcript reveals the hidden sidebar');
+  assert.equal(await focused(middle), true, 'Escape from the composer reveals the hidden sidebar');
+  assert.equal(await outlined(middle), true, 'The first Escape outlines the topic in the revealed sidebar');
+  assert.equal(await middle.getAttribute('aria-current'), 'true');
+  assert.equal(await page.evaluate(() => localStorage.getItem('channels.topics-collapsed')), 'true');
   await press('Escape');
   assert.equal(await focused(message), true);
   assert.equal(await showTopics.isVisible(), true, 'Cancel restores the hidden sidebar');
