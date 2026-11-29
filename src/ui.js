@@ -365,6 +365,7 @@ let switchingTopic = false;
 function setTopicSwitch(active) {
   if (switchingTopic === active) return;
   switchingTopic = active;
+  topicRows.toggleAttribute('data-keyboard-switch', active);
   renderTopicsSidebar();
 }
 function isPlainEscape(event) {
