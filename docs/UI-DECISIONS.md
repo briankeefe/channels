@@ -30,6 +30,10 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 
 - Search uses a dedicated view scoped to the open topic. Show the topic name once, a compact search field, the match count, and highlighted excerpts. Selecting a result returns to the conversation and focuses the matching message.
 
+## Files
+
+- Topic Files shows uncropped image thumbnails in slots up to 128 × 96 CSS px in the desktop split panel and 96 × 72 CSS px in the compact view. Image filenames use up to two visible lines; the full name remains available to assistive technology and in the image preview.
+
 ## Timeline
 
 - When keyboard focus is on the scrollable transcript, show a short focus line centered below the header, not an outline around the pane. Keep keyboard scrolling and focus indicators on individual messages and controls.

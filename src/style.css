@@ -138,8 +138,6 @@ select{max-width:100%}
 #find[hidden]+#work-content #results,#find[hidden]+#work-content #results>.section-label:first-child{margin-top:0}
 .resource,.result{width:100%;display:block;padding:14px 0;border-block-start:1px solid var(--divider);text-align:left}
 .resource{display:flex;align-items:center;gap:12px}
-.file-icon{align-self:flex-start;display:grid;place-items:center;flex:none;width:34px;height:34px;overflow:hidden;border:1px solid var(--border);border-radius:4px;color:var(--accent)}
-.file-icon img{width:100%;height:100%;object-fit:cover}
 .item-copy{flex:1;min-width:0}
 .item-title{display:block;font:23px/1.25 var(--serif);letter-spacing:-.4px;color:var(--heading)}
 .meta{display:block;margin-bottom:4px}
