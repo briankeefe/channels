@@ -47,7 +47,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 - Active tool text can carry a gentle wave of the current palette accent. Keep the dot steady, settled activity still, and disable the wave for reduced motion.
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
-- Show Wings image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
+- Show Wings image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. For assistant images, place a separate **Download** link under each preview that saves the original filename and bytes. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
 
 ## Composer
 

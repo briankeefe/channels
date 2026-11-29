@@ -30,7 +30,7 @@ python3 -B tests/e2e/run.py /tmp/channels-e2e-hermes --artifacts "$(mktemp -d)/r
 
 Use the stock revision pinned in `tests/e2e/run.py`. If Chromium can't start because of missing system libraries, install the ones Playwright reports. Use `--suite native-timeline` (or another name from `tests/e2e/run.py --help`) and `--device phone|desktop` to limit the run.
 
-Use [`--suite reply-attachments`](../tests/e2e/reply-attachments.browser.mjs) to check exported PNG bytes, preview, reload, and Files Jump through an authenticated stock receipt. The suite also checks that scratch paths and Desktop preview directives don't attach files.
+Use [`--suite reply-attachments`](../tests/e2e/reply-attachments.browser.mjs) to check exported JPEG and PNG previews, original download names and bytes, reload, and Files Jump through an authenticated stock receipt. The suite also checks ordinary links and file downloads, and that Markdown images, scratch paths, and Desktop preview directives don't become attachments.
 
 On Linux x86-64, if Playwright downloads Chromium but stalls extracting it, unpack the pinned [Chrome Headless Shell archive](https://cdn.playwright.dev/builds/cft/147.0.7727.15/linux64/chrome-headless-shell-linux64.zip) with `unzip -o <archive> -d "$PLAYWRIGHT_BROWSERS_PATH/chromium_headless_shell-1217"` and rerun the Python command.
 
