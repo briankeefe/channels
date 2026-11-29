@@ -9,8 +9,9 @@ await run('tool-labels', async ({page, screenshot}) => {
     assert.equal(await trace.getAttribute('open'), null);
     await trace.locator('summary').click();
     assert.deepEqual((await trace.getByRole('listitem').allTextContents()).map(text => text.trim()), labels);
-    assert.equal(await trace.getByText(labels.length === 1 ? '1 call' : '4 calls', {exact: true}).isVisible(), true);
-    assert.deepEqual(await trace.locator('.tool-failed').allTextContents(), labels.length === 1 ? ['1 failed'] : []);
+    const summary = trace.locator('summary');
+    assert.equal(await summary.getByText(labels.length === 1 ? '1 call' : '4 calls', {exact: true}).isVisible(), true);
+    assert.doesNotMatch(await summary.innerText(), /\bfailed\b/i);
   };
   const scenarios = [
     ['Check the image', 'Analyzing an image…', ['Analyze image'], 'vision'],

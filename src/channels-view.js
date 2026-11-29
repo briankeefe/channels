@@ -177,11 +177,9 @@ function activityRow(message) {
     return status;
   }
   const trace = node('details', 'tool-trace');
-  const failed = calls.filter(call => call.state === 'failed').length;
   const summary = node('summary');
   summary.append(node('span', 'tool-title', 'Tool activity'),
     node('span', 'tool-count', `${calls.length} ${calls.length === 1 ? 'call' : 'calls'}`));
-  if (failed) summary.append(node('span', 'tool-count tool-failed', `${failed} failed`));
   const list = node('ol');
   list.setAttribute('role', 'list');
   for (let i = 0; i < calls.length;) {
