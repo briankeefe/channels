@@ -63,7 +63,8 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 #feed,.work{overflow:auto;flex:1;min-height:0}
 /* Keep the transcript's screen-reader status inside the scroll container, including under a modal. */
 #feed{position:relative}
-#feed[data-follow-bottom]{overflow-anchor:none}
+#feed[data-follow-bottom],#feed[data-anchor-send]{overflow-anchor:none}
+#feed::after{content:'';display:block;height:var(--send-room,0px)}
 .screen[data-split]{grid-template-columns:60% minmax(0,1fr)}
 .screen[data-split] .conversation{--measure:min(640px,calc(100% - 40px))}
 .screen[data-split] #workspace{grid-area:2/2;--measure:calc(100% - 32px);border-inline-start:1px solid var(--divider)}

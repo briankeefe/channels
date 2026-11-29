@@ -17,6 +17,7 @@ reducedMotion.addEventListener('change', () => {
 let page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
 let bottomPosition, followPaused = false, newestRow = 0;
 let pendingRow;
+let sendAnchor, sendRoom = 0;
 
 function node(tag, className, text) {
   const element = document.createElement(tag);
@@ -394,6 +395,44 @@ function stopBottom(paused = false) {
   bottomPosition = undefined;
   followPaused = paused;
 }
+// The spacer is outside #thread so measuring the transcript never counts its own spacer.
+function setSendRoom(height) {
+  if (height === sendRoom) return;
+  sendRoom = height;
+  if (height) feed.style.setProperty('--send-room', `${height}px`);
+  else feed.style.removeProperty('--send-room');
+}
+function stopSendAnchor(room = 0) {
+  sendAnchor = undefined;
+  feed.removeAttribute('data-anchor-send');
+  setSendRoom(room);
+  if (!room) sendObserver.disconnect();
+}
+function updateSendAnchor() {
+  const height = feed.clientHeight;
+  if (!height) return;
+  const end = thread.offsetHeight - height;
+  if (sendAnchor) {
+    const {row, top} = sendAnchor;
+    if (!row?.isConnected) return;
+    if (top !== undefined && Math.abs(feed.scrollTop - Math.min(top, feed.scrollHeight - height)) > 1) {
+      // Give the reader control without clamping them out of the short turn.
+      // Keep only the room required by their current position, and let layout consume it.
+      const position = feed.scrollTop;
+      stopSendAnchor(Math.min(sendRoom, Math.max(0, Math.ceil(position - Math.max(0, end)))));
+      if (!sendRoom && position > top && bottomGap() <= 1) followBottom();
+    } else {
+      // offsetTop is relative to #feed and ignores the arrival animation's translate.
+      const target = row.offsetTop - 8;
+      setSendRoom(Math.max(0, target - end));
+      feed.scrollTop = target;
+      sendAnchor.top = feed.scrollTop;
+    }
+  } else if (sendRoom) {
+    stopSendAnchor(Math.min(sendRoom, Math.max(0, Math.ceil(feed.scrollTop - Math.max(0, end)))));
+  }
+}
+const sendObserver = new ResizeObserver(updateSendAnchor);
 function followBottom() {
   if (!feed.clientHeight) return;
   if (bottomPosition === undefined) {
@@ -407,6 +446,10 @@ function followBottom() {
 }
 feed.addEventListener('scroll', () => {
   if (!feed.clientHeight) return;
+  if (sendAnchor || sendRoom) {
+    updateSendAnchor();
+    return;
+  }
   if (bottomPosition !== undefined && movedUp()) stopBottom(true);
   else if (followPaused && bottomGap() <= 1) followBottom();
 });
@@ -415,6 +458,7 @@ function jump(id) {
   const row = rows.get(id)?.element;
   if (!row) return;
   if (page === 'search' || !wide.matches) setWorkspace(null);
+  stopSendAnchor();
   stopBottom();
   clearMatch();
   match = row;
@@ -424,6 +468,7 @@ function jump(id) {
 }
 export function revealScheduled(messages, event) {
   setWorkspace(null);
+  stopSendAnchor();
   stopBottom();
   clearMatch();
   if (document.activeElement === feed) feed.blur();
@@ -532,6 +577,7 @@ find.onsubmit = event => {
 };
 export function clearView() {
   stopBottom();
+  stopSendAnchor();
   if (preview.open) preview.close();
   imageContent.replaceChildren();
   clearMatch();
@@ -564,13 +610,22 @@ export function renderMessages(messages, live, pending, sent = false) {
     if (!live && !sent) stopBottom();
     else if (movedUp()) stopBottom(true);
   }
-  const follow = live && loaded && !followPaused && feed.clientHeight && bottomGap() < 36;
+  if (sent && pending) {
+    stopBottom(true);
+    sendAnchor = {id: pending.submissionId, before: feed.scrollTop};
+    feed.setAttribute('data-anchor-send', '');
+    sendObserver.observe(thread);
+    sendObserver.observe(feed);
+  }
+  const atTail = live && loaded && feed.clientHeight && bottomGap() < 36;
+  let follow = atTail && !sendAnchor && !sendRoom && !followPaused;
   const previousTail = follow ? thread.lastElementChild : null;
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(messages.map(message => [String(message.id), message]));
   const next = new Map();
   let changed = !loaded || unique.size !== rows.size;
   const former = rows.keys();
+  let anchoredRow, nextSend = false;
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
@@ -598,6 +653,10 @@ export function renderMessages(messages, live, pending, sent = false) {
       next.set(id, {message, element});
       changed = true;
     }
+    if (sendAnchor && message.role === 'user' && message.submissionId) {
+      if (message.submissionId === sendAnchor.id) anchoredRow = next.get(id).element;
+      else if (anchoredRow) nextSend = true;
+    }
   }
   if (pendingRow?.message !== pending) {
     pendingRow = undefined;
@@ -608,9 +667,18 @@ export function renderMessages(messages, live, pending, sent = false) {
       pendingRow = {message: pending, element};
     }
   }
+  if (sendAnchor) {
+    if (nextSend) {
+      stopSendAnchor();
+      followPaused = !atTail;
+      follow = atTail;
+    } else {
+      sendAnchor.row = anchoredRow ?? pendingRow?.element;
+    }
+  }
   if (changed) {
     // A prepended page must keep the mounted rows in place even if the browser anchors the whole thread.
-    const first = live && !sent && bottomPosition === undefined && feed.clientHeight && thread.firstElementChild;
+    const first = live && !sent && !sendAnchor && bottomPosition === undefined && feed.clientHeight && thread.firstElementChild;
     const anchor = first && next.get(first.dataset.id)?.element === first &&
       next.values().next().value.element !== first ? first : null;
     const before = anchor?.getBoundingClientRect().top;
@@ -630,7 +698,12 @@ export function renderMessages(messages, live, pending, sent = false) {
   }
   loaded = true;
   restorePosition();
-  if (sent || (follow && changed && (steerArrived || thread.lastElementChild !== previousTail))) followBottom();
+  if (sendAnchor && !sendAnchor.row) {
+    const {before} = sendAnchor;
+    stopSendAnchor();
+    feed.scrollTop = before;
+  } else if (sendAnchor || sendRoom) updateSendAnchor();
+  if (follow && changed && (steerArrived || thread.lastElementChild !== previousTail)) followBottom();
   if (motion && sent && pendingRow) animateArrival(pendingRow.element, true);
   if (arrivals) for (const element of arrivals) animateArrival(element);
 }

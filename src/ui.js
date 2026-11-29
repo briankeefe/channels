@@ -1373,7 +1373,8 @@ async function chatAction(action) {
       if (account === actor) {
         if (marker(id)?.submissionId === submissionId) markDelivery(id, admitted ? submissionId : null, admitted);
         if (!admitted && current?.id === id) renderMessages(current.snapshot.messages, false);
-        if (!admitted && reply) notices.set(key, 'Hermes didn’t accept the reply. Your draft is intact.');
+        if (!admitted) notices.set(key, reply ?
+          'Hermes didn’t accept the reply. Your draft is intact.' : 'Hermes didn’t accept the message. Your draft is intact.');
         else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
@@ -1419,6 +1420,10 @@ async function chatAction(action) {
   }
 }
 $('#composer').onsubmit = event => { event.preventDefault(); void chatAction(send.dataset.action); };
+// Tapping Send while typing must not take focus from the draft.
+send.addEventListener('mousedown', event => {
+  if (send.dataset.action === 'send' && document.activeElement === draft) event.preventDefault();
+});
 $('#thread').addEventListener('message-reply', event => {
   if (!current?.snapshot || draft.readOnly) return;
   const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
