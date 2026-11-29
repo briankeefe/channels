@@ -6,6 +6,16 @@ Keep `links.sqlite` and its private state directory paired with exactly one stoc
 
 The registry upgrade preserves Matrix topics, app-created topics, and roots explicitly rotated through the registry. Standalone stock sessions from the old picker are neither adopted nor deleted. An older single-session UI cannot reconstruct linked topics; rolling back code alone won't show new topics or metadata changes. No historical Channels chat-store import is needed. The Node release (`298cc02`) uses a different architecture.
 
+## Existing Hermes runtime and profile
+
+The [existing-install setup](../README.md#use-an-existing-hermes-install) was checked on Linux with the stock Hermes `v0.23.4` Git checkout, Python 3.14, and the `web` and `sms` extras. The smoke test used an isolated profile with an existing model config and transcript, a local model fixture, and disposable Wings state. It covered enabling Webapp sign-in and reusing that running Webapp and registry after restarting Wings. Other Hermes versions, installer layouts, Docker, named or multiplexed gateways, service-manager restarts, OAuth sign-in, and Tailscale Serve were not exercised in this check.
+
+Use the absolute profile directory the gateway actually runs with, including any `HERMES_HOME` override in its service environment. `--profile-home` tells Wings where that profile's media lives; it does not select a profile on the gateway. `--upstream-port` is the port of that same gateway's Webapp on `127.0.0.1`. Wings does not discover profiles or turn existing standalone Hermes conversations into topics. Keep each profile paired with its own Wings registry; never point a second profile at an existing `links.sqlite`.
+
+If your runtime lacks the imports in the README check, use that install's dependency manager before continuing. In an existing Git checkout already managed by `uv`, the documented extras command is `uv sync --project /path/to/hermes-agent --locked --inexact --extra web --extra sms`. Include any other extras your installation uses. Do not run the clean-install profile generator against an existing profile.
+
+For general reply files, the verified gateway used `HERMES_DASHBOARD_FILES_ROOT="$HERMES_HOME/cache/generated"` in its process environment. Keep an existing compatible root. If you set one, apply it to the Hermes gateway, not Wings. This setting also restricts what the stock Webapp's file browser can open. Restrict writes under the generated directory to the operator and trusted processes.
+
 ## Deploy verified `main` to private Poseidon
 
 After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
