@@ -106,7 +106,7 @@
 #thread .thumb{display:block;max-width:100%;text-align:start;border-radius:6px}
 #thread .thumb img{border-radius:6px}
 #thread video{display:block;width:min(100%,24rem);max-height:55vh;margin-block:8px}
-.attachment-link{display:block;width:fit-content;max-width:100%;padding-block:8px;color:var(--link);overflow-wrap:anywhere}
+.attachment-link{display:block;width:fit-content;max-width:100%;padding-block:8px}
 .attachment-item{padding:10px 0;border-block-start:1px solid var(--divider)}
 .attachment-item .resource{border:0;padding-block:4px}
 .attachment-item :is(audio,video){margin-block-start:6px}

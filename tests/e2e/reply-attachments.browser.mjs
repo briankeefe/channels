@@ -94,6 +94,30 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
   assert.equal(await link.getAttribute('download'), null);
   assert.deepEqual(remoteRequests, []);
 
+  const linkStyle = locator => locator.evaluate(el => {
+    const {color, textDecorationLine} = getComputedStyle(el);
+    return {color, textDecorationLine};
+  });
+  const expectMatchingLinks = async underline => {
+    await page.mouse.move(0, 0);
+    const prose = await linkStyle(link);
+    assert.equal(prose.textDecorationLine, underline);
+    assert.deepEqual(await linkStyle(notes), prose, 'Download uses the same treatment as a prose link');
+  };
+  await expectMatchingLinks('none');
+  await notes.scrollIntoViewIfNeeded();
+  await screenshot('plain-download');
+  const topic = page.url();
+  await page.goto(`${origin}/#/topics`);
+  await button(page, 'App settings').click();
+  await page.getByRole('switch', {name: 'Underline message links'}).click();
+  await button(page.getByRole('dialog', {name: 'App settings'}), 'Back').click();
+  await page.goto(topic);
+  await link.waitFor();
+  await expectMatchingLinks('underline');
+  await notes.scrollIntoViewIfNeeded();
+  await screenshot('underlined-download');
+
   const url = new URL(await view(variants, 'peach.jpg').getAttribute('src'), origin);
   const anon = await context.browser().newContext();
   try {

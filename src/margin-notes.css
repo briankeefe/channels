@@ -98,17 +98,17 @@
 .reply-copy :is(h1,h2,h3,h4,h5,h6):not(:is(h1,h2):first-child){display:flex;align-items:center;gap:10px;margin-block:1.7em .75em;font:650 .75rem/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--link)}
 .reply-copy :is(h1,h2,h3,h4,h5,h6):not(:is(h1,h2):first-child)::after{content:'';flex:1;min-width:12px;border-block-start:1px solid var(--divider)}
 .reply-copy > :first-child{margin-block-start:0}
-.reply-copy a[href]{
+:is(.reply-copy a[href], a.attachment-link[href]){
   color:var(--link);text-decoration:none;text-decoration-thickness:.07em;
   text-underline-offset:.18em;overflow-wrap:anywhere;
 }
-:root:not([data-palette=parchment]) .reply-copy a[href]{
+:root:not([data-palette=parchment]) :is(.reply-copy a[href], a.attachment-link[href]){
   color:color-mix(in srgb,var(--link),var(--canvas) 24%);
 }
-:root[data-underline-links] .reply-copy a[href]{text-decoration-line:underline}
-.reply-copy a[href]:is(:hover,:focus-visible){text-decoration-line:underline;text-decoration-thickness:.12em}
-.reply-copy a[href]:focus-visible{border-radius:2px}
-@media(forced-colors:active){.reply-copy a[href]{text-decoration-line:underline}}
+:root[data-underline-links] :is(.reply-copy a[href], a.attachment-link[href]){text-decoration-line:underline}
+:is(.reply-copy a[href], a.attachment-link[href]):is(:hover,:focus-visible){text-decoration-line:underline;text-decoration-thickness:.12em}
+:is(.reply-copy a[href], a.attachment-link[href]):focus-visible{border-radius:2px}
+@media(forced-colors:active){:is(.reply-copy a[href], a.attachment-link[href]){text-decoration-line:underline}}
 .reply-copy hr{border:0;border-block-start:1px solid var(--divider)}
 .reply-copy code{font:400 .82em var(--mono);font-variant-ligatures:none}
 .reply-copy :not(pre)>code{padding:.08em .3em;border-radius:4px;background:var(--field);color:var(--heading)}

@@ -50,6 +50,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 - Label native Hermes cron notes **Scheduled result** in the timeline and search. They are neither user messages nor assistant replies.
 - Tapping a scheduled-result notification scrolls to the matching note without focusing or outlining the feed. If the note is unavailable, follow the latest messages as media lays out, until the user scrolls back.
 - Show Wings image attachments inline on their own user or producing assistant message, with preview and a Files → Jump target. For assistant images, place a separate **Download** link under each preview that saves the original filename and bytes. Do not render Telegram media, arbitrary file mentions or implied assistant attachments.
+- Download links use the same palette color and underline preference as links in assistant prose. Keyboard focus and hover underline both.
 - On persisted assistant messages with quotable text, **Copy** and **Reply** are on demand by default, including across **Fresh context**. Reveal the ellipsis on mouse hover or keyboard focus. Touch and hold opens the popover directly without revealing the ellipsis when the browser does not select text or scroll; neither gesture is suppressed. App settings has a browser-local **Always show Copy and Reply** switch that replaces the ellipsis with direct buttons. Copy writes eligible text to the clipboard and reports success or failure. No actions on user messages, pending messages, tool activity, scheduled results, or attachment-only rows.
 
 ## Composer
