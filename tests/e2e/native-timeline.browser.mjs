@@ -7,6 +7,8 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   let continued = false;
   const first = '**Timeline first turn**' + '\nReading position fixture.'.repeat(55);
   let omitOlder = false;
+  const scheduledEvent = '1'.repeat(32);
+  let scheduledLanding = false;
   await page.routeWebSocket('**/api/ws?*', browser => {
     const stock = browser.connectToServer();
     browser.onMessage(raw => {
@@ -18,8 +20,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     });
     stock.onMessage(raw => {
       const frame = JSON.parse(raw);
-      if (!omitOlder || !Array.isArray(frame.result?.rows)) return browser.send(raw);
-      frame.result.rows = frame.result.rows.filter(row => row.text !== first);
+      if ((!omitOlder && !scheduledLanding) || !Array.isArray(frame.result?.rows)) return browser.send(raw);
+      if (omitOlder) frame.result.rows = frame.result.rows.filter(row => row.text !== first);
+      const scheduled = scheduledLanding && frame.result.rows.find(row => row.text === first);
+      if (scheduled) {
+        scheduled.display_kind = 'internal_notification';
+        scheduled.display_metadata = {completion_note: ['["cron","timeline"]'], completion_admission: scheduledEvent};
+      }
       browser.send(JSON.stringify(frame));
     });
   });
@@ -218,9 +225,10 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const scrollTop = () => feed.evaluate(node => node.scrollTop);
   const bottomGap = () => feed.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop);
   const heldImages = new Map();
+  let holdImages = true;
   for (const name of ['fixture.png', 'fixture.jpg']) {
     await page.route(`**/media/outputs/**/${name}`, async route => {
-      await new Promise(resolve => heldImages.set(name, resolve));
+      if (holdImages) await new Promise(resolve => heldImages.set(name, resolve));
       await route.continue();
     });
   }
@@ -244,7 +252,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const releaseImage = async name => {
     const release = await eventually(() => heldImages.get(name), `${name} was requested`);
     release();
-    const image = assistant.last().getByRole('img', {name, exact: true});
+    const image = feed.getByRole('img', {name, exact: true});
     await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded`);
   };
   await releaseImage('fixture.png');
@@ -258,9 +266,10 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await releaseImage('fixture.jpg');
   await eventually(async () => await scrollTop() > beforeImage && await bottomGap() <= 1,
     'Returning to the bottom follows subsequent media layout');
+  holdImages = false;
   await feed.evaluate(el => { el.scrollTop = 80; });
   await page.emulateMedia({reducedMotion: 'reduce'});
-  await draft(page).fill('Timeline reduced-motion turn');
+  await draft(page).fill('Timeline reduced-motion turn' + '\nRetain the current reading position.'.repeat(24));
   await draft(page).press('Enter');
   await eventually(async () => await assistant.count() === 3, 'reduced motion preserves both messages');
   await status(page, 'Ready');
@@ -299,20 +308,74 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(page.url(), bookmark);
     assert.equal(await topic.getAttribute('aria-current'), 'true');
     assert.equal(await other.getAttribute('aria-current'), null);
-    assert.equal(await scrollTop(), 0, 'Switching topics restores the earlier transcript position');
+    await eventually(async () => await bottomGap() <= 1, 'Switching topics opens at the latest message');
     await screenshot('switched-topic');
+  } else {
+    await back.click();
+    await topic.click();
+    await status(page, 'Ready');
+    await eventually(async () => await bottomGap() <= 1, 'Reopening from phone Topics opens at the latest message');
   }
+  assert.equal(await feed.evaluate(node => node === document.activeElement), true, 'Topic activation keeps its existing focus');
+  const latestInView = (tab = page) => tab.locator('#thread > :last-child').evaluate(row => {
+    const viewport = row.closest('#feed').getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
+    return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+  });
+  heldImages.clear();
+  holdImages = true;
+  await page.reload();
+  await status(page, 'Ready');
+  assert.ok(await bottomGap() <= 1 && await latestInView(), 'Reload shows the latest reply before media decodes');
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'Reload does not move focus');
+  const unloadedBottom = await scrollTop();
+  await releaseImage('fixture.png');
+  await eventually(async () => await scrollTop() > unloadedBottom && await bottomGap() <= 1 && await latestInView(),
+    'Initial media growth keeps the latest reply in view');
+  await feed.evaluate(el => { el.scrollTop = 80; });
+  const beforeLateImage = await scrollTop();
+  await releaseImage('fixture.jpg');
+  assert.equal(await scrollTop(), beforeLateImage, 'Initial media no longer pulls the reader down after scrolling up');
+  for (const name of heldImages.keys()) await page.unroute(`**/media/outputs/**/${name}`);
+
+  const direct = await context.newPage();
+  try {
+    await direct.goto(bookmark);
+    await status(direct, 'Ready');
+    await eventually(() => latestInView(direct), 'A direct bookmark shows the latest reply');
+    assert.equal(await direct.evaluate(() => document.activeElement === document.body), true, 'A direct bookmark does not move focus');
+  } finally {
+    await direct.close();
+  }
+
   omitOlder = true;
   await page.reload();
   await separator.waitFor();
   await status(page, 'Ready');
   assert.equal(await user.count(), 2);
   assert.deepEqual(await arrivals(), [], 'Initial history stays still');
+  for (const name of heldImages.keys()) {
+    const image = feed.getByRole('img', {name, exact: true});
+    await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded before paging`);
+  }
+  await page.evaluate(() => document.fonts.ready);
+  await feed.evaluate(el => new Promise(resolve => {
+    el.scrollTop = 80;
+    // Let scroll and layout settle before a separate history refresh.
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  assert.equal(await feed.getAttribute('data-follow-bottom'), null);
+  assert.equal(await scrollTop(), 80, 'In-place paging is exercised from older history');
+  assert.ok(await bottomGap() > 1, 'The reader is away from the bottom before paging');
+  const firstVisible = user.first();
+  const earlierY = (await firstVisible.boundingBox()).y;
   omitOlder = false;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await eventually(async () => await user.count() === 3, 'An older stock page restores the omitted row');
   await status(page, 'Ready');
   assert.deepEqual(await arrivals(), [], 'An older page inserted into live history stays still');
+  await eventually(async () => Math.abs((await user.nth(1).boundingBox()).y - earlierY) <= 1,
+    'An older page preserves the visible reading position');
   await button(page, 'Search').click();
   const searchHeader = await page.locator('#workspace .work-head').boundingBox();
   assert.equal(searchHeader.y, 0);
@@ -425,6 +488,13 @@ await run('native-timeline', async ({context, page, screenshot}) => {
     assert.equal(await hideTopics.isVisible(), false);
     assert.equal(await showTopics.isVisible(), false);
   }
+  scheduledLanding = true;
+  await page.goto(`${bookmark}/scheduled/${scheduledEvent}`);
+  await status(page, 'Ready');
+  const scheduled = page.getByRole('article', {name: 'Scheduled result'});
+  assert.ok(Math.abs((await scheduled.boundingBox()).y - (await feed.boundingBox()).y) <= 1,
+    'A notification lands on its earlier row rather than the latest message');
+  assert.equal(await feed.evaluate(node => node !== document.activeElement), true, 'A notification does not focus the feed');
   return {bookmark: new URL(bookmark).hash, transcriptCursor: continued, rowsAfterFreshContext: rows.length,
     animated: ['user', 'assistant'], readingPosition, reducedMotion: 'no arrivals', reloadMotion: 'no arrivals'};
 });
