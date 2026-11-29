@@ -39,6 +39,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 ## Timeline
 
 - When keyboard focus is on the scrollable transcript, show a short focus line centered below the header, not an outline around the pane. Keep keyboard scrolling and focus indicators on individual messages and controls.
+- On desktop, Page Up and Page Down scroll an unfocused Chat transcript by one viewport; focused transcript content keeps native scrolling. With a Topic row focused, the keys move focus by roughly a visible page without opening a topic or marking it read. Leave controls, open menus and dialogs, and compact layouts alone. Document both uses in App settings → Keyboard help.
 
 - Leave an empty conversation blank. Do not show explanatory text in the timeline or a placeholder in the message field; keep the field's accessible name and conversation status announcements.
 - Matrix-derived topics are ordinary editable Wings conversations. Keep their names, pins and bookmarks, but show only native Wings messages. Do not display, page, or request imported Telegram history or expose its reader. This withdraws access, not data; Wings does not delete Telegram history or contact Telegram.
