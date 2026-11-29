@@ -37,6 +37,12 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
     return answer;
   };
 
+  await send('Hello from the fixture', 'Hello! How can I help?');
+  assert.equal(
+    await page.getByRole('article', {name: 'User'}).last().innerText(),
+    'Hello from the fixture'
+  );
+
   const preview = await send(
     'Try a Desktop preview',
     'Desktop preview attempt.'

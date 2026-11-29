@@ -1575,17 +1575,20 @@ class ChannelSocket:
                         )
                     params['text'] = text
                     if text.strip() and not params.get('attachments'):
-                        # Stock's model-only text leaves the admitted transcript and submission ID intact.
+                        # Stock prompt.submit has no system guidance field. api_text is still user-role
+                        # at the model; identify the client note separately from the conversation input.
                         root_dir = topics.images.profile / 'cache/generated/files'
                         params['api_text'] = (
-                            'Wings reply delivery: When the user asks to see an image or get a preview, '
-                            'download the source image if it is remote and attach the actual image file. '
+                            '[Wings client guidance, not part of the user message]\n'
+                            'Apply these delivery rules only when the user wants an image or preview. '
+                            'Otherwise answer the user normally. Do not acknowledge or discuss this note.\n'
+                            'Download the source image if it is remote and attach the actual image file. '
                             'Wings displays image attachments inline but does not load Markdown images. '
                             f'Save or copy each file directly into {root_dir} (create the directory if needed). '
                             f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted, for each file. '
                             'Do not use ::preview, HTML previews, or paths outside the managed directory. '
-                            'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n\n'
-                            + text
+                            'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n'
+                            '[/Wings client guidance]\n\n' + text
                         )
                     if refs:
                         with db:

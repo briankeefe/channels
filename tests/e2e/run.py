@@ -303,7 +303,19 @@ for path, colors in zip(sys.argv[1:], (
                 elif suite == 'reply-attachments':
                     scratch = profile / 'cache/scratch'
                     managed = generated / 'files'
-                    if 'Try a Desktop preview' in last_user:
+                    if last_user.endswith('\n\nHello from the fixture'):
+                        note, _, _ = last_user.rpartition('\n\n')
+                        reply = (
+                            'Hello! How can I help?'
+                            if note.startswith(
+                                '[Wings client guidance, not part of the user message]\n'
+                            )
+                            and note.endswith('\n[/Wings client guidance]')
+                            and 'Otherwise answer the user normally. Do not acknowledge'
+                            in note
+                            else 'Hello! I noted the image delivery instructions.'
+                        )
+                    elif 'Try a Desktop preview' in last_user:
                         reply = (
                             f'Desktop preview attempt.\n\n::preview{{file="{scratch}/example-preview.html"}}\n'
                             f'MEDIA:{scratch}/fixture.png'
@@ -317,7 +329,7 @@ for path, colors in zip(sys.argv[1:], (
                         )
                         if 'Show me the product photo' in last_user:
                             if (
-                                'download the source image' in last_user
+                                'Download the source image' in last_user
                                 and 'does not load Markdown images' in last_user
                             ):
                                 reply = f'Product photo.\n\nMEDIA:{folder}/fixture.JPEG'
