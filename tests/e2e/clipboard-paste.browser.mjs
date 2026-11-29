@@ -145,7 +145,7 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
   await status(page, 'Ready');
   assert.equal(await imageOnly.textContent(), '', 'An image-only Send needs no text to anchor');
   await eventually(() => imageOnly.evaluate(row =>
-    Math.abs(row.getBoundingClientRect().top - row.closest('#feed').getBoundingClientRect().top) <= 1),
+    Math.abs(row.getBoundingClientRect().top - row.closest('#feed').getBoundingClientRect().top - 8) <= 1),
   'Attachment acknowledgement and decoding must keep the sent image at the top');
 
   const peer = await context.newPage();

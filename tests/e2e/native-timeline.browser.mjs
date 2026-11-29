@@ -34,9 +34,11 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const topic = page.getByRole('button', {name: /^Fixture Matrix topic\b/});
   const rail = page.getByRole('navigation', {name: 'Topics'});
   const feed = page.getByRole('region', {name: 'Message history'});
-  const aligned = row => eventually(async () =>
-    Math.abs((await row.boundingBox()).y - (await feed.boundingBox()).y) <= 1,
-  'The explicitly sent message starts at the top of Chat');
+  const aligned = row => eventually(() => row.evaluate(el => {
+    const top = el.closest('#feed').getBoundingClientRect().top;
+    return Math.abs(el.getBoundingClientRect().top - top - 8) <= 1 &&
+      (!el.previousElementSibling || el.previousElementSibling.getBoundingClientRect().bottom <= top);
+  }), 'The sent message is inset 8 px with no earlier rows visible');
   await topic.waitFor();
   const initialRail = await rail.boundingBox();
   const initialTopic = await topic.boundingBox();

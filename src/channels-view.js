@@ -425,7 +425,7 @@ function updateSendAnchor() {
       if (!sendRoom && position > top && bottomGap() <= 1) followBottom();
     } else {
       // offsetTop is relative to #feed and ignores the arrival animation's translate.
-      const target = row.offsetTop;
+      const target = row.offsetTop - 8;
       setSendRoom(Math.max(0, target - end));
       feed.scrollTop = target;
       sendAnchor.top = feed.scrollTop;
