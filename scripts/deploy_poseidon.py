@@ -21,7 +21,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
-REPO = 'https://github.com/briankeefe/channels.git'
+REPO = 'https://github.com/briankeefe/wings.git'
 ROOT = Path('/opt/channels-tailnet-8451')
 UNIT = 'channels-tailnet-8451.service'
 CONTAINER = UNIT.removesuffix('.service')

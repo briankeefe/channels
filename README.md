@@ -19,7 +19,7 @@ Run steps 1 through 3 in the same shell. Leave any existing Hermes gateway alone
 ```sh
 export WINGS_ROOT="$HOME/wings-workspace"
 mkdir -m 700 "$WINGS_ROOT" &&
-git clone --depth 1 https://github.com/briankeefe/channels.git "$WINGS_ROOT/wings" &&
+git clone --depth 1 https://github.com/briankeefe/wings.git "$WINGS_ROOT/wings" &&
 git clone --branch v0.23.4 --depth 1 https://github.com/NousResearch/hermes-agent.git "$WINGS_ROOT/hermes-agent" &&
 uv sync --project "$WINGS_ROOT/hermes-agent" --locked --extra web --extra sms
 ```
