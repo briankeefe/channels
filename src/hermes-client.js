@@ -583,13 +583,15 @@ export class HermesClient {
       const user = exact?.user_row_id;
       const reply = exact?.final_assistant_row_id;
       let proof = null;
-      if (receipt.outcome === 'completed' && result?.session_id === session_id && exact?.complete === true &&
+      if (receipt.outcome === 'completed' && result?.session_id === session_id &&
           rowId(user) && rowId(reply) && user !== reply && Array.isArray(exact.row_ids) &&
           exact.row_ids.includes(user) && exact.row_ids.includes(reply) &&
           (!entry.user || entry.user === user) && (!entry.reply || entry.reply === reply)) {
-        const files = generatedFilesFromTurn(result, receipt.ref.profile_id);
+        // Signed reply files need exact row anchors, not proof of the entire turn.
+        const complete = exact.complete === true;
+        const files = complete ? generatedFilesFromTurn(result, receipt.ref.profile_id) : [];
         if (Array.isArray(result.channel_files)) files.push(...result.channel_files);
-        const calls = receiptTools(result);
+        const calls = complete ? receiptTools(result) : [];
         if (files.length || calls.length) proof = {user, reply, files, calls};
       }
       return entry.proof = proof;

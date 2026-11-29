@@ -356,11 +356,12 @@ class ImageAttachments:
                 not isinstance(result, dict) or result.get('session_id') != session):
             return
         proof, reply = result.get('persisted_turn'), result.get('final_response')
-        if not isinstance(proof, dict) or proof.get('complete') is not True or not isinstance(reply, str):
+        if not isinstance(proof, dict) or not isinstance(reply, str):
             return
         user, final, rows = proof.get('user_row_id'), proof.get('final_assistant_row_id'), proof.get('row_ids')
-        if (type(user) is not int or type(final) is not int or min(user, final) < 1 or user == final
-                or not isinstance(rows, list) or user not in rows or final not in rows):
+        # Stock's completeness flag covers the whole turn, not the exact committed reply.
+        if (type(user) is not int or type(final) is not int or not 0 < user < final
+                or not isinstance(rows, list) or not rows or rows[0] != user or rows[-1] != final):
             return
         prefix = str(self.profile / 'cache/generated/files') + '/'
         files = {}
