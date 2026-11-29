@@ -121,10 +121,11 @@ def preserve(old, new):
 
 
 def validate_candidate(directory):
-    subprocess.run((sys.executable, '-B', '-m', 'unittest', 'test_pwa_icons',
-                    'test_file_attachments', 'test_channels_push'),
-                   cwd=directory, check=True, timeout=120)
-    subprocess.run(('node', '--test', *sorted(p.name for p in directory.glob('*.test.mjs'))),
+    subprocess.run((sys.executable, '-B', '-m', 'unittest', 'test_channels_push',
+                    'test_deploy_poseidon', 'test_file_attachments', 'test_pwa_icons'),
+                   cwd=directory, env={**os.environ, 'PYTHONPATH': 'src:scripts:tests'}, check=True, timeout=120)
+    subprocess.run(('node', '--test', *sorted(str(p.relative_to(directory))
+                    for p in (directory / 'tests').glob('*.test.mjs'))),
                    cwd=directory, check=True, timeout=120)
 
 
@@ -155,12 +156,22 @@ def app_token(app):
     return f'type=bind,src={app},dst=/app,readonly'.encode()
 
 
-def swap_mount(content, old, new):
+def proxy_path(manifest):
+    paths = [path for path in ('proxy.py', 'src/proxy.py') if manifest.get(path) is not None]
+    require(len(paths) == 1, 'release must contain exactly one proxy entrypoint')
+    return paths[0]
+
+
+def switch_app(content, old, new, old_proxy, new_proxy):
     token = app_token(old)
-    require(content.count(token) == 1 and any(line.startswith(b'ExecStart=/usr/bin/docker run ') and
-            b' --mount ' + token + b' ' in line for line in content.splitlines()),
-            'cannot identify exactly one /app mount in the release drop-in')
-    return content.replace(token, app_token(new))
+    require(content.count(token) == 1, 'cannot identify exactly one /app mount')
+    for line in content.splitlines(keepends=True):
+        if line.startswith(b'ExecStart=/usr/bin/docker run ') and b' --mount ' + token + b' ' in line:
+            launch = f' -IB /app/{old_proxy} '.encode()
+            require(line.count(launch) == 1, 'unexpected proxy entrypoint in release command')
+            return content.replace(line, line.replace(token, app_token(new)).replace(
+                launch, f' -IB /app/{new_proxy} '.encode()))
+    raise RuntimeError('cannot find Docker ExecStart for the live /app mount')
 
 
 def sync_dir(directory):
@@ -211,9 +222,11 @@ def request(origin, path):
 
 
 def health(origin, manifest):
+    directory = Path(proxy_path(manifest)).parent
     for path, name in ASSETS.items():
         status, body = request(origin, path)
-        require(status == 200 and digest(body) == manifest[name][1], f'wrong status or bytes at {path}')
+        require(status == 200 and digest(body) == manifest[(directory / name).as_posix()][1],
+                f'wrong status or bytes at {path}')
     for path, expected in (('/api/auth/me', 401), ('/api/files/list', 404)):
         status, _ = request(origin, path)
         require(status == expected, f'expected HTTP {expected} at {path}, got {status}')
@@ -254,14 +267,20 @@ def deploy(root, drop_in, origin, payload, archive, *, attempts=10):
         require(app == previous, 'live release changed during preflight; rerun')
         old_manifest = payload['old_manifest']
         require(tree(previous) == old_manifest, 'live release bytes differ from Git; reconcile live-only files')
+        manifest = payload['manifest']
+        old_proxy, new_proxy = proxy_path(old_manifest), proxy_path(manifest)
         metadata = drop_in.lstat()
         require(stat.S_ISREG(metadata.st_mode), 'unexpected release drop-in type')
         original = drop_in.read_bytes()
-        replacement = swap_mount(original, previous, candidate)
+        replacement = switch_app(original, previous, candidate, old_proxy, new_proxy)
         unit_matches(drop_in, original)
         unit = systemd('cat', UNIT)
-        next_unit = swap_mount(unit, previous, candidate)
-        args = runtime[2]
+        next_unit = switch_app(unit, previous, candidate, old_proxy, new_proxy)
+        image, executable, args, host, config, mounts = runtime
+        require(args[:2] == ['-IB', f'/app/{old_proxy}'] and config.get('Cmd') == args,
+                'unexpected running proxy entrypoint')
+        next_args = ['-IB', f'/app/{new_proxy}', *args[2:]]
+        next_runtime = (image, executable, next_args, host, {**config, 'Cmd': next_args}, mounts)
         for flag, value in {'--port': '990', '--upstream-port': '991', '--profile-home': '/opt/data',
                             '--public-origin': origin, '--topic-state': '/topic-state/links.sqlite'}.items():
             require(args.count(flag) == 1 and args[args.index(flag) + 1:][:1] == [value],
@@ -274,7 +293,6 @@ def deploy(root, drop_in, origin, payload, archive, *, attempts=10):
         scope(origin)
         health(origin, old_manifest)
         require(digest(archive) == payload['archive_sha256'], 'candidate transfer checksum mismatch')
-        manifest = payload['manifest']
         with tempfile.TemporaryDirectory(dir=root, prefix=f'.stage-{sha}.') as work:
             staged = Path(work) / 'app'
             staged.mkdir(mode=0o755)
@@ -297,16 +315,17 @@ def deploy(root, drop_in, origin, payload, archive, *, attempts=10):
         sync_dir(root)
         print(f'PREVIOUS_SHA={old}\nROLLBACK_DIR={rollback}', flush=True)
 
-        def verify(path, expected, config, effective_unit, *, replaced=False):
+        def verify(path, expected, config, effective_unit, expected_runtime, *, replaced=False):
             unit_matches(drop_in, config)
             require(drop_in.read_bytes() == config and systemd('cat', UNIT) == effective_unit,
-                    'systemd configuration changed outside the /app switch')
+                    'systemd configuration changed outside the /app release switch')
             scope(origin)
             for attempt in range(attempts):
                 try:
                     systemd('is-active', '--quiet', UNIT)
                     mounted, running_id, current = inspect_app()
-                    require(mounted == path and current == runtime and (not replaced or running_id != container_id),
+                    require(mounted == path and current == expected_runtime and
+                            (not replaced or running_id != container_id),
                             'running container does not match the intended release and runtime')
                     health(origin, expected)
                     return
@@ -325,14 +344,14 @@ def deploy(root, drop_in, origin, payload, archive, *, attempts=10):
         try:
             install_drop_in(drop_in, replacement, metadata)
             restart()
-            verify(candidate, manifest, replacement, next_unit, replaced=True)
+            verify(candidate, manifest, replacement, next_unit, next_runtime, replaced=True)
         except BaseException as error:
             for sig in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM):
                 signal.signal(sig, signal.SIG_IGN)
             try:
                 install_drop_in(drop_in, saved.read_bytes(), metadata)
                 restart()
-                verify(previous, old_manifest, original, unit)
+                verify(previous, old_manifest, original, unit, runtime)
             except Exception as recovery:
                 raise RuntimeError(f'activation failed ({error}); rollback NOT verified ({recovery}); '
                                    f'LIVE_SHA_UNVERIFIED; recover from {rollback}') from recovery
@@ -391,7 +410,7 @@ if __name__ == '__main__':
             payload = json.loads(sys.stdin.buffer.readline())
             deploy(ROOT, DROP_IN, ORIGIN, payload, sys.stdin.buffer.read())
         else:
-            require(len(args) == 1, 'usage: python3 -B deploy_poseidon.py <verified-main-sha>')
+            require(len(args) == 1, 'usage: python3 -B scripts/deploy_poseidon.py <verified-main-sha>')
             sys.exit(main(args[0]))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, tarfile.TarError,
             http.client.HTTPException) as error:

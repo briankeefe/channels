@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {generatedFilesFromTurn} from './hermes-client.js';
+import {generatedFilesFromTurn} from '../src/hermes-client.js';
 
 // A reply may repeat a previous turn's image marker or mention the output of
 // an unrelated tool. Neither is a Channels attachment; video needs no marker.

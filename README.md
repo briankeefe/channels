@@ -87,7 +87,7 @@ In a second terminal:
 ```sh
 WINGS_ROOT="$HOME/wings-workspace"
 cd "$WINGS_ROOT/wings"
-"$WINGS_ROOT/hermes-agent/.venv/bin/python" -IB proxy.py \
+"$WINGS_ROOT/hermes-agent/.venv/bin/python" -IB src/proxy.py \
   --port 8500 --upstream-port 8501 \
   --profile-home "$WINGS_ROOT/profile" \
   --topic-state "$WINGS_ROOT/state/links.sqlite" \
@@ -120,8 +120,9 @@ Restrict access through your tailnet policy. Don't use Funnel or forward either 
 ## Further reading
 
 - [Operations](docs/operations.md): backups, private deployment, Web Push, and proxy boundaries.
-- [Contributing](docs/contributing.md#rendered-ui-regression): rendered browser checks against disposable stock Hermes.
-- [UI decisions](UI-DECISIONS.md): the timeline and composer contract.
+- [Contributing](docs/contributing.md): repository layout and verification.
+- [Contributor and agent guidance](src/AGENTS.md): checkout, UI, and handoff rules.
+- [UI decisions](docs/UI-DECISIONS.md): the timeline and composer contract.
 
-Wings vendors `markdown-it@15.0.3` under the [MIT license](markdown-it-LICENSE.txt).
+Wings vendors `markdown-it@15.0.3` under the [MIT license](src/markdown-it-LICENSE.txt).
 

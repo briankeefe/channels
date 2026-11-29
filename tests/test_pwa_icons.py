@@ -31,3 +31,9 @@ class PwaIconTest(IsolatedAsyncioTestCase):
                             self.assertEqual(await response.read(), versioned_bytes)
                 async with client.get('/ui.js?' + urlsplit(manifest['icons'][0]['src']).query, headers=headers) as response:
                     self.assertEqual(response.status, 404)
+                async with client.get('/push-worker.js', headers=headers) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertIn('javascript', response.content_type)
+                for url in ('/src/push-worker.js', '/src/manifest.webmanifest', '/proxy.py', '/AGENTS.md'):
+                    async with client.get(url, headers=headers) as response:
+                        self.assertEqual(response.status, 404)

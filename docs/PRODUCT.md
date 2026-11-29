@@ -22,7 +22,7 @@ Quiet, direct, and compact. Use the conversation and topic list as the primary U
 
 ## Accessibility
 
-Keep meaningful status available to screen readers, support keyboard navigation, and use static loading placeholders. The detailed interaction contract lives in `UI-DECISIONS.md`.
+Keep meaningful status available to screen readers, support keyboard navigation, and use static loading placeholders. The detailed interaction contract lives in [UI-DECISIONS.md](UI-DECISIONS.md).
 
 ## Feature backlog
 
@@ -49,7 +49,7 @@ Checked items are implemented on `main` within the scope noted below. A merge do
 ### Partial on main
 
 - [ ] Rethink the header. [#12](https://github.com/briankeefe/channels/pull/12) makes the compact chat title a heading and keeps one Topic actions trigger; [#20](https://github.com/briankeefe/channels/pull/20) handles desktop placement. Neither is a broader header redesign.
-- [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API are supported. See [provider coverage and limits](docs/operations.md#provider-coverage-and-limits) for routes and thinking levels Wings does not override.
+- [ ] Make it easy to choose a model family per topic without listing individual model versions. Codex and Claude [#8](https://github.com/briankeefe/channels/pull/8), Gemini (Google AI Studio), DeepSeek, and xAI API (Grok) are supported. See [provider coverage and limits](operations.md#provider-coverage-and-limits) for routes and thinking levels Wings does not override.
 
 ### Explore
 
