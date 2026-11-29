@@ -124,11 +124,39 @@ const toolLabels = {
   terminal: ['Running a command', 'Run command'],
   image_generate: ['Generating an image', 'Generate image'],
   video_generate: ['Generating a video', 'Generate video'],
+  vision_analyze: ['Analyzing an image', 'Analyze image'],
+  video_analyze: ['Analyzing a video', 'Analyze video'],
+  browser_navigate: ['Opening a page in the browser', 'Open page in browser'],
+  browser_click: ['Clicking in the browser', 'Click in browser'],
+  browser_type: ['Typing in the browser', 'Type in browser'],
+  patch: ['Editing a file', 'Edit file'],
+  execute_code: ['Running code', 'Run code'],
+  text_to_speech: ['Generating speech', 'Generate speech'],
+  session_search: ['Searching past conversations', 'Search past conversations'],
+  skill_view: ['Reading a skill', 'Read skill'],
+  skills_list: ['Listing skills', 'List skills'],
+  skill_manage: ['Updating a skill', 'Update skill'],
+  delegate_task: ['Delegating a task', 'Delegate task'],
+  cronjob_manage: ['Managing scheduled tasks', 'Manage scheduled tasks'],
+  clarify: ['Asking for clarification', 'Ask for clarification'],
+  memory: ['Managing memory', 'Manage memory'],
+  todo_list: ['Updating the task list', 'Update task list'],
+  tool_call: ['Using a tool', 'Use tool'],
+  tool_search: ['Finding tools', 'Find tools'],
+  tool_describe: ['Checking tool details', 'Check tool details'],
 };
-const labelsForTool = name => Object.hasOwn(toolLabels, name) ? toolLabels[name] : null;
+function labelsForTool(name) {
+  if (Object.hasOwn(toolLabels, name)) return toolLabels[name];
+  const words = /^[\w.-]{1,100}$/.test(name) ? name.replace(/^mcp[_.-]+/i, '')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_.-]+/g, ' ').trim().toLowerCase() : '';
+  if (words === 'tool' || words.length > 64 || !/[a-z]{2}/.test(words)) return ['Using a tool', 'Use tool'];
+  const title = words[0].toUpperCase() + words.slice(1);
+  return [`Using ${title}`, title];
+}
 export function liveToolLabel(message) {
   const call = message?.live && message.calls.at(-1);
-  return call ? `${labelsForTool(call.name)?.[0] ?? `Running ${call.name}`}…` : '';
+  return call ? `${labelsForTool(call.name)[0]}…` : '';
 }
 function activityRow(message) {
   const {calls, live} = message;
@@ -162,8 +190,7 @@ function activityRow(message) {
     const unrecorded = call.state === 'unrecorded';
     while (calls[i]?.name === call.name && (calls[i].state === 'unrecorded') === unrecorded) i++;
     const count = i - start;
-    const name = call.name.replaceAll('_', ' ');
-    const label = labelsForTool(call.name)?.[1] ?? name.charAt(0).toUpperCase() + name.slice(1);
+    const [, label] = labelsForTool(call.name);
     const item = node('li', '', count > 1 ? `${label} ×${count} ` : `${label} `);
     if (unrecorded) item.append(node('span', '', 'No result recorded'));
     list.append(item);

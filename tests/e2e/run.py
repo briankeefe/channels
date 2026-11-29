@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete')
+SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete', 'tool-labels')
 
 
 def ports():
@@ -214,6 +214,23 @@ for path, colors in zip(sys.argv[1:], (
                         for i, (name, arguments) in enumerate(calls)
                     ]}
                     finish_reason = 'tool_calls'
+                if suite == 'tool-labels':
+                    if request['messages'][-1]['role'] == 'user':
+                        names = ['vision_analyze'] if 'Check the image' in last_user else [
+                            'mcp__123__456', 'mcp__calendar__find_events', 'mcp__calendar__find_events',
+                            'mcp__calendar__findEvents',
+                        ]
+                        message = {'role': 'assistant', 'content': None, 'tool_calls': [
+                            {'id': f'call_labels_{name}_{i}', 'type': 'function',
+                             'function': {'name': name, 'arguments': json.dumps({'question': f'Private fixture argument {i}'})}}
+                            for i, name in enumerate(names)
+                        ]}
+                        finish_reason = 'tool_calls'
+                    else:
+                        if not release_reply.wait(25):
+                            self.send_error(504, 'Browser did not release the tool-label reply')
+                            return
+                        release_reply.clear()
                 if request.get('stream'):
                     self.send_response(200)
                     self.send_header('Content-Type', 'text/event-stream')
@@ -255,7 +272,24 @@ for path, colors in zip(sys.argv[1:], (
                         'base_url': model_origin + '/v1'}
         if suite in ('clipboard-paste', 'topic-delete'):
             model_config['supports_vision'] = True
+        mcp_config = {}
+        if suite == 'tool-labels':
+            # Register local tools that are unknown to Wings, without patching Hermes.
+            tool_server = '''from mcp.server.mcpserver import MCPServer
+import sys
+
+server = MCPServer("Tool labels fixture")
+def lookup(question: str) -> str:
+    return "Private fixture output"
+for name in sys.argv[1:]:
+    server.tool(name=name)(lookup)
+server.run()'''
+            mcp_config['mcp_servers'] = {
+                name: {'command': str(python), 'args': ['-c', tool_server, *tools]}
+                for name, tools in [('calendar', ['find_events', 'findEvents']), ('123', ['456'])]
+            }
         (profile / 'config.yaml').write_text(json.dumps({
+            **mcp_config,
             'gateway': {'multiplex_profiles': False},
             'model': model_config,
             'auxiliary': {'title_generation': {'enabled': False}},

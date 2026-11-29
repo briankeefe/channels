@@ -20,7 +20,7 @@ From the repository root:
 ```sh
 # Linux, Python 3.11+, Node 22+, npm and uv. Use a separate stock checkout.
 git clone --branch v0.23.4 --depth 1 https://github.com/NousResearch/hermes-agent.git /tmp/channels-e2e-hermes
-uv sync --project /tmp/channels-e2e-hermes --locked --extra web --extra sms  # sms supplies the proxy's aiohttp dependency
+uv sync --project /tmp/channels-e2e-hermes --locked --extra web --extra sms --extra mcp  # sms supplies aiohttp; mcp supplies the tool-label fixture
 
 export PLAYWRIGHT_BROWSERS_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/channels-e2e-playwright"
 npm --prefix tests/e2e ci
@@ -35,6 +35,8 @@ Use [`--suite reply-attachments`](../tests/e2e/reply-attachments.browser.mjs) to
 Use [`--suite reply-to-message`](../tests/e2e/reply-to-message.browser.mjs) to check the exact quoted prompt at the model after **Start fresh**, plus cancel, failed upload, topic switching, and the no-Steer guard.
 
 Use `--suite clipboard-paste` for Chromium clipboard and Ctrl+V checks, synthetic mixed and over-limit payloads, and deliberate sending through stock Hermes on both layouts.
+
+Use `--suite tool-labels` for live and expanded vision and MCP labels, matching accessible status, and separate groups for tool IDs that produce the same readable label.
 
 Use `--suite topic-delete` (Node 22.13+ for built-in SQLite) to check cancel, a real registry write failure and retry, old bookmarks, and reprojected imports on both layouts. The disposable Hermes fixture verifies that the deleted topic’s session, transcript, and uploaded image survive.
 
