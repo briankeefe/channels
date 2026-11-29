@@ -215,20 +215,56 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   assert.equal(page.url(), bookmark);
   assert.equal(await user.textContent(), first);
   assert.deepEqual(await arrivals(), ['user', 'assistant'], 'Start fresh does not replay motion');
+  const scrollTop = () => feed.evaluate(node => node.scrollTop);
+  const bottomGap = () => feed.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop);
+  const heldImages = new Map();
+  for (const name of ['fixture.png', 'fixture.jpg']) {
+    await page.route(`**/media/outputs/**/${name}`, async route => {
+      await new Promise(resolve => heldImages.set(name, resolve));
+      await route.continue();
+    });
+  }
   await feed.evaluate(el => { el.scrollTop = 80; });
-  const readingPosition = await feed.evaluate(el => el.scrollTop);
+  const readingPosition = await scrollTop();
   assert.equal(readingPosition, 80, 'The fixture has enough history to scroll back');
   await draft(page).fill('Timeline second turn');
+  assert.equal(await scrollTop(), readingPosition, 'Editing the draft leaves the reader in history');
   await draft(page).press('Enter');
+  await status(page, 'Receiving reply');
+  await eventually(async () => await bottomGap() <= 1, 'Send jumps to the bottom from older history');
+  assert.equal(await draft(page).evaluate(el => el === document.activeElement), true, 'Send leaves focus in the draft');
+  await feed.evaluate(el => { el.scrollTop -= 16; });
+  const pausedPosition = await scrollTop();
+  assert.ok(await bottomGap() > 1 && await bottomGap() < 36, 'Scroll-up exercises the near-bottom range');
+  assert.equal((await fetch(`${process.env.CHANNELS_TEST_MODEL}/release-reply`, {method: 'POST'})).status, 204);
   await eventually(async () => await assistant.count() === 2, 'new context received a separate assistant reply');
   await status(page, 'Ready');
   assert.deepEqual(await arrivals(), ['user', 'assistant', 'user', 'assistant']);
-  assert.equal(await feed.evaluate(el => el.scrollTop), readingPosition, 'Arrivals must not jump a reader to the bottom');
+  assert.equal(await scrollTop(), pausedPosition, 'A reply must not override deliberate upward scrolling, even near the bottom');
+  const releaseImage = async name => {
+    const release = await eventually(() => heldImages.get(name), `${name} was requested`);
+    release();
+    const image = assistant.last().getByRole('img', {name, exact: true});
+    await eventually(() => image.evaluate(el => el.naturalWidth > 0), `${name} decoded`);
+  };
+  await releaseImage('fixture.png');
+  assert.equal(await scrollTop(), pausedPosition, 'Delayed media must not pull a reader down');
+  await feed.evaluate(el => new Promise(resolve => {
+    el.scrollTop = el.scrollHeight;
+    // Let the browser deliver the user's scroll before unblocking the image.
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  }));
+  const beforeImage = await scrollTop();
+  await releaseImage('fixture.jpg');
+  await eventually(async () => await scrollTop() > beforeImage && await bottomGap() <= 1,
+    'Returning to the bottom follows subsequent media layout');
+  await feed.evaluate(el => { el.scrollTop = 80; });
   await page.emulateMedia({reducedMotion: 'reduce'});
   await draft(page).fill('Timeline reduced-motion turn');
   await draft(page).press('Enter');
   await eventually(async () => await assistant.count() === 3, 'reduced motion preserves both messages');
   await status(page, 'Ready');
+  await eventually(async () => await bottomGap() <= 1, 'A second Send re-anchors even in reduced motion');
   const rows = await page.getByRole('region', {name: 'Message history'}).locator('article, [role="separator"]').allTextContents();
   assert.deepEqual(rows.map(row => row.trim().split('\n')[0]),
     [first.split('\n')[0], 'Fixture reply', 'Fresh context', 'Timeline second turn', 'Fixture reply',
@@ -238,7 +274,6 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   const header = page.locator(desktop ? '.chat-head' : '#topic-header');
   const initialHeader = await header.boundingBox();
   assert.equal(initialHeader.y, 0);
-  const scrollTop = () => feed.evaluate(node => node.scrollTop);
   await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const bottom = await scrollTop();
   assert.ok(bottom > 0, 'The transcript has room to scroll');

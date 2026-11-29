@@ -38,7 +38,7 @@ def run_check(hermes, python, suite, device, artifacts):
         profile = home / 'profile'
         generated = profile / 'cache/generated'
         generated.mkdir(parents=True)
-        if suite == 'reply-attachments':
+        if suite in ('native-timeline', 'reply-attachments'):
             (generated / 'files').mkdir()
             (profile / 'cache/scratch').mkdir()
             subprocess.run([python, '-B', '-c', '''
@@ -135,6 +135,12 @@ image.save(sys.argv[2], quality=92)
                     reply = 'The original reply finished.'
                 elif 'Late steering guidance' in last_user:
                     reply = 'Stock Hermes ran a follow-up.'
+                elif suite == 'native-timeline' and 'Timeline second turn' in last_user:
+                    if not release_reply.wait(25):
+                        self.send_error(504, 'Browser did not release the second timeline reply')
+                        return
+                    reply += (f'\n\nMEDIA:{generated}/files/fixture.png'
+                              f'\nMEDIA:{generated}/files/fixture.jpg')
                 elif suite == 'reply-attachments':
                     scratch = profile / 'cache/scratch'
                     managed = generated / 'files'

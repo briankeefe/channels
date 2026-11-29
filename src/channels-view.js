@@ -15,7 +15,7 @@ reducedMotion.addEventListener('change', () => {
 });
 const positions = new Map();
 let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
-let stopBottom, newestRow = 0;
+let bottomPosition, followPaused = false, newestRow = 0;
 let pendingRow;
 
 function node(tag, className, text) {
@@ -248,6 +248,7 @@ function restorePosition() {
 function layoutWorkspace() {
   const full = page === 'search' || (page === 'files' && !wide.matches);
   if (full && !conversation.hidden) {
+    if (bottomPosition !== undefined) stopBottom();
     saveScroll();
     restoreScroll = true;
   }
@@ -284,32 +285,43 @@ function clearMatch() {
   match?.classList.remove('matched');
   match = null;
 }
-function followBottom() {
-  const listener = new AbortController();
-  let position;
-  const scroll = () => {
-    if (!feed.clientHeight) return;
-    feed.scrollTop = feed.scrollHeight;
-    position = feed.scrollTop;
-  };
-  const observer = new ResizeObserver(scroll);
-  stopBottom = () => {
-    observer.disconnect();
-    listener.abort();
-    feed.removeAttribute('data-follow-bottom');
-    stopBottom = undefined;
-  };
-  feed.setAttribute('data-follow-bottom', '');
-  observer.observe(thread);
-  observer.observe(feed);
-  scroll();
-  feed.addEventListener('scroll', () => {
-    if (feed.scrollTop < Math.min(position, feed.scrollHeight - feed.clientHeight) - 1) stopBottom();
-  }, {signal: listener.signal});
+function bottomGap() {
+  return feed.scrollHeight - feed.clientHeight - feed.scrollTop;
 }
+function movedUp() {
+  // A shrinking transcript can clamp scrollTop without the reader moving.
+  return feed.scrollTop < Math.min(bottomPosition, feed.scrollHeight - feed.clientHeight) - 1;
+}
+const bottomObserver = new ResizeObserver(() => {
+  if (bottomPosition === undefined || !feed.clientHeight) return;
+  if (movedUp()) stopBottom(true);
+  else followBottom();
+});
+function stopBottom(paused = false) {
+  bottomObserver.disconnect();
+  feed.removeAttribute('data-follow-bottom');
+  bottomPosition = undefined;
+  followPaused = paused;
+}
+function followBottom() {
+  if (!feed.clientHeight) return;
+  if (bottomPosition === undefined) {
+    feed.setAttribute('data-follow-bottom', '');
+    bottomObserver.observe(thread);
+    bottomObserver.observe(feed);
+  }
+  feed.scrollTop = feed.scrollHeight;
+  bottomPosition = feed.scrollTop;
+  followPaused = false;
+}
+feed.addEventListener('scroll', () => {
+  if (!feed.clientHeight) return;
+  if (bottomPosition !== undefined && movedUp()) stopBottom(true);
+  else if (followPaused && bottomGap() <= 1) followBottom();
+});
 
 function jump(id) {
-  stopBottom?.();
+  stopBottom();
   const row = rows.get(id)?.element;
   if (!row) return;
   if (page === 'search' || !wide.matches) setWorkspace(null);
@@ -320,7 +332,7 @@ function jump(id) {
   row.scrollIntoView({block: 'nearest'});
 }
 export function revealScheduled(messages, event) {
-  stopBottom?.();
+  stopBottom();
   setWorkspace(null);
   clearMatch();
   if (document.activeElement === feed) feed.blur();
@@ -429,7 +441,7 @@ find.onsubmit = event => {
   renderSearch();
 };
 export function setViewedTopic(id) {
-  stopBottom?.();
+  stopBottom();
   saveScroll();
   if (preview.open) preview.close();
   imageContent.replaceChildren();
@@ -457,13 +469,18 @@ function animateArrival(element, sent = false) {
   }).id = 'message-arrival';
 }
 
-export function renderMessages(messages, live, pending, animatePending = false) {
+export function renderMessages(messages, live, pending, sent = false) {
   const motion = loaded && !reducedMotion.matches && !document.hidden && !conversation.hidden;
   const animate = live && motion;
   // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
   const previousNewest = newestRow;
   const arrivals = animate ? [] : null;
-  const follow = loaded && feed.clientHeight && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 36;
+  if (bottomPosition !== undefined) {
+    if (!live && !sent) stopBottom();
+    else if (movedUp()) stopBottom(true);
+  }
+  const follow = live && loaded && !followPaused && feed.clientHeight && bottomGap() < 36;
+  const previousTail = follow ? thread.lastElementChild : null;
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(messages.map(message => [String(message.id), message]));
   const next = new Map();
@@ -515,7 +532,7 @@ export function renderMessages(messages, live, pending, animatePending = false) 
   }
   loaded = true;
   restorePosition();
-  if (follow && changed) feed.scrollTop = feed.scrollHeight;
-  if (motion && animatePending && pendingRow) animateArrival(pendingRow.element, true);
+  if (sent || (follow && changed && thread.lastElementChild !== previousTail)) followBottom();
+  if (motion && sent && pendingRow) animateArrival(pendingRow.element, true);
   if (arrivals) for (const element of arrivals) animateArrival(element);
 }
