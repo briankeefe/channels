@@ -22,7 +22,8 @@ const RELEVANT = new Set([
 ]);
 const rowId = id => Number.isSafeInteger(id) && id > 0;
 const present = value => typeof value === 'string' && value.length > 0;
-const toolName = value => typeof value === 'string' && /^[\w.-]{1,100}$/.test(value) ? value : 'tool';
+// Keep tool identity for grouping. The view decides which IDs can be displayed.
+const toolName = value => present(value) ? value : 'tool';
 function toolFailed(result) {
   if (typeof result === 'string') {
     try { result = JSON.parse(result); } catch { return false; }
@@ -39,7 +40,10 @@ function receiptTools(result) {
         calls.set(call.id, {name: toolName(call.function?.name), state: 'unrecorded'});
       }
     } else if (row?.role === 'tool' && calls.has(row.tool_call_id)) {
-      calls.get(row.tool_call_id).state = toolFailed(row.content) ? 'failed' : 'finished';
+      const call = calls.get(row.tool_call_id);
+      // Hermes records an executed deferred tool's name here, not on its bridge call.
+      if (present(row.name)) call.name = row.name;
+      call.state = toolFailed(row.content) ? 'failed' : 'finished';
     }
   }
   return [...calls.values()];
