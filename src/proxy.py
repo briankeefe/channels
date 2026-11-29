@@ -967,9 +967,11 @@ class ChannelSocket:
                         # Stock's model-only text leaves the admitted transcript and submission ID intact.
                         root_dir = topics.images.profile / 'cache/generated/files'
                         params['api_text'] = (
-                            'Wings reply delivery: To attach an exported file such as a full-resolution PNG, '
-                            f'copy the actual file directly into {root_dir} (create the directory if needed). '
-                            f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted. '
+                            'Wings reply delivery: When the user asks to see an image or get a preview, '
+                            'download the source image if it is remote and attach the actual image file. '
+                            'Wings displays image attachments inline but does not load Markdown images. '
+                            f'Save or copy each file directly into {root_dir} (create the directory if needed). '
+                            f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted, for each file. '
                             'Do not use ::preview, HTML previews, or paths outside the managed directory. '
                             'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n\n'
                             + text)
