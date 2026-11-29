@@ -965,6 +965,7 @@ class ChannelSocket:
                     text = params.get('text')
                     if not isinstance(text, str):
                         raise Refusal('invalid_params')
+                    has_caption = bool(text.strip())
                     preference = topics.model_settings(root)
                     if not preference[0]:
                         preference = topics.model_settings('')  # App default, never a topic ID.
@@ -972,10 +973,13 @@ class ChannelSocket:
                     if override:
                         params['model_override'] = override
                     if 'images' in params:
-                        params['attachments'] = topics.images.admission(params.pop('images'),
-                            params.get('submission_id'), '1' if text.strip() else '0')
-                    uploads = (topics.images.file_admission(params.pop('files'), params.get('submission_id'),
-                               IMAGE_LIMIT - len(params.get('attachments', ()))) if 'files' in params else ())
+                        params['attachments'] = topics.images.admission(
+                            params.pop('images'), params.get('submission_id'), '1' if has_caption else '0')
+                    uploads = ()
+                    if 'files' in params:
+                        remaining_slots = IMAGE_LIMIT - len(params.get('attachments', ()))
+                        uploads = topics.images.file_admission(
+                            params.pop('files'), params.get('submission_id'), remaining_slots)
                     refs = {}
                     for staged, name in uploads:
                         try:
@@ -984,12 +988,13 @@ class ChannelSocket:
                         except Refusal:
                             raise Refusal('invalid_files') from None
                         ref = attached.get('ref_text')
-                        if attached.get('attached') is not True or not isinstance(ref, str) or not ref.startswith('@file:') or '\n' in ref or '\r' in ref:
+                        if (attached.get('attached') is not True or not isinstance(ref, str)
+                                or not ref.startswith('@file:') or '\n' in ref or '\r' in ref):
                             raise Refusal('invalid_files')
                         refs[ref] = name
                     instructions = db.execute('SELECT text FROM topic_instructions WHERE topic=?', (root,)).fetchone()
-                    if instructions and (text.strip() or uploads or params.get('attachments')):
-                        message = text if text.strip() else (
+                    if instructions and (has_caption or uploads or params.get('attachments')):
+                        message = text if has_caption else (
                             'Please review the attached files.' if uploads else 'Please look at the attached image(s).')
                         text = f'Topic instructions:\n{instructions[0]}\n\nMessage:\n{message}'
                     if refs:

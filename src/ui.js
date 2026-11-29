@@ -852,7 +852,7 @@ window.addEventListener('pageshow', event => {
 
 function captureTopicAction() {
   return {view: current, owner: connection, fence: current.snapshot.fence,
-    name: current.topic.name, pinned: Boolean(current.topic.pinned), instructions: current.topic.instructions};
+    name: current.topic.name, pinned: Boolean(current.topic.pinned)};
 }
 
 function chosenFamily(field) {
@@ -1337,18 +1337,22 @@ $('#topic-form').onsubmit = async event => {
   }
 };
 
-async function changeTopic(kind, {view, owner, fence, pinned, instructions}, name, previous) {
+async function changeTopic(kind, {view, owner, fence, pinned}, value, previous) {
   const id = view.id, actor = account, key = operationKey(id);
+  const {client} = owner;
   operations.set(key, kind);
   notices.delete(key);
   controls();
   try {
-    if (kind === 'pin') await owner.client.pinTopic(id, !pinned, fence);
-    else if (kind === 'rename') await owner.client.renameTopic(id, name, fence);
-    else if (kind === 'instructions') await owner.client.setInstructions(id, name, instructions, fence);
-    else if (kind === 'emoji') await owner.client.setTopicEmoji(id, name, previous, fence);
-    else if (kind === 'model') await owner.client.setModel(id, ...JSON.parse(name), JSON.parse(previous), fence);
-    else await owner.client.freshTopic(id, fence);
+    if (kind === 'pin') await client.pinTopic(id, !pinned, fence);
+    else if (kind === 'rename') await client.renameTopic(id, value, fence);
+    else if (kind === 'instructions') await client.setInstructions(id, value, previous, fence);
+    else if (kind === 'emoji') await client.setTopicEmoji(id, value, previous, fence);
+    else if (kind === 'model') {
+      const [family, effort] = JSON.parse(value);
+      await client.setModel(id, family, effort, JSON.parse(previous), fence);
+    } else if (kind === 'fresh') await client.freshTopic(id, fence);
+    else return false;
     if (account === actor && kind === 'pin') notices.set(key, pinned ? 'Topic unpinned.' : 'Topic pinned.');
     return true;
   } catch {
