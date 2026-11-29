@@ -18,6 +18,7 @@
 .message-actions-trigger:focus-visible,.msg:focus-within .message-actions-trigger,
 .message-actions:has(:popover-open) .message-actions-trigger{opacity:1}
 @media(hover:hover) and (pointer:fine){.msg:hover .message-actions-trigger{opacity:1}}
+.message-actions[data-touch-open] .message-actions-trigger:not(:focus-visible){opacity:0}
 .message-actions-inline{display:none}
 :root[data-always-show-message-actions] .message-actions-trigger{display:none}
 :root[data-always-show-message-actions] .message-actions-inline{display:flex;flex-wrap:wrap}

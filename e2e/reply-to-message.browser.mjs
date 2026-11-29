@@ -71,6 +71,7 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
     await page.keyboard.press('Escape');
     assert.equal(await copy.count(), 0);
     assert.ok(await actions.evaluate(el => el === document.activeElement));
+    assert.equal(await opacity(), '1', 'Escape restores a visible keyboard trigger');
   } else {
     assert.equal(await opacity(), '0');
     await hold({duration: 50});
@@ -83,8 +84,11 @@ await run('reply-to-message', async ({context, page, screenshot}) => {
     assert.equal(await copy.count(), 0, 'Text selection takes precedence');
     await page.getByRole('heading', {name: 'Vocabulary fixture'}).tap();
     await openActions();
+    assert.equal(await opacity(), '0', 'Long press shows the popover without the ellipsis');
+    await screenshot('long-press-open');
     await page.getByRole('heading', {name: 'Vocabulary fixture'}).tap();
     assert.equal(await copy.count(), 0, 'Tapping outside closes actions');
+    assert.equal(await opacity(), '0', 'Dismissing a touch popover keeps the ellipsis hidden');
   }
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openActions();

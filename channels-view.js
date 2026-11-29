@@ -199,6 +199,9 @@ function addMessageActions(article, message) {
   popup.setAttribute('role', 'group');
   popup.setAttribute('aria-label', 'Message actions');
   trigger.popoverTargetElement = popup;
+  popup.addEventListener('beforetoggle', event => {
+    if (event.newState === 'closed') delete actions.dataset.touchOpen;
+  });
   const status = node('span', 'message-copy-status');
   status.setAttribute('role', 'status');
   function action(label, icon, run) {
@@ -236,8 +239,9 @@ function addMessageActions(article, message) {
     if (held < 500 || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
     // Open after the touch-generated click so it cannot light-dismiss its own popover.
     requestAnimationFrame(() => {
-      if (trigger.checkVisibility() && !document.documentElement.hasAttribute('data-always-show-message-actions') &&
-          getSelection()?.isCollapsed !== false && !popup.matches(':popover-open')) popup.showPopover({source: trigger});
+      if (!trigger.checkVisibility() || getSelection()?.isCollapsed === false || popup.matches(':popover-open')) return;
+      actions.dataset.touchOpen = '';
+      popup.showPopover({source: trigger});
     });
   });
 }
