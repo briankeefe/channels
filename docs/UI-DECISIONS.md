@@ -2,7 +2,7 @@
 
 This is the contract for the Wings chat timeline and composer. Change it only with an explicit product decision.
 
-- Keep main screen titles compact: 22px for compact chat, Search, and Files; 28px for desktop chat and Settings at the default font size. Preserve the Newsreader typeface and existing control sizes.
+- Keep main screen titles compact: 20px for compact chat, 26px for desktop chat, 22px for Search and Files, and 28px for Settings at the default font size. Use 18px for the chat header's topic emoji at both widths. Preserve the Newsreader typeface and existing control sizes.
 - Topics, Chat, and Search share `--navigation-bar-body` at each breakpoint, plus the same safe-area inset and divider.
 - Desktop shows the same Topics rail on the index and beside Chat by default. Align the rail and chat headers at the viewport top; scroll the topic list and transcript independently below them. In the pinned desktop chat header, inset the 44 × 44 CSS px panel button from the chat pane's left edge by the standard header padding, independently of the centered title and transcript. **Hide Topics** hides the identity header and entire rail without animation or a reserved column; **Show Topics** restores them. Chat keeps its existing reading-width cap, transcript position, and draft. The same button keeps focus and announces its current action and expanded state. Save explicit choices in the browser, but always show Topics without the toggle when no topic is selected. At compact sizes, ignore the preference and keep Topics and Chat separate with **Back to Topics**; restore the preference on return to desktop.
 - Topic and App settings use the same horizontal padding on the text Back button.
