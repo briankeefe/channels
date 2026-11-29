@@ -115,9 +115,11 @@ Set `webapp.public_url` in `$WINGS_ROOT/profile/config.yaml` to the HTTPS origin
 
 Restrict access through your tailnet policy. Don't use Funnel or forward either port from your router. The device name can appear in public Certificate Transparency logs. Unlike `http://wings.localhost` on the host, HTTP over the tailnet isn't a secure browser context. Use tailnet HTTPS for browser install and [Web Push](docs/operations.md#web-push). See the [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve) for persistent `--bg` mode.
 
-## Screenshot
+## Screenshots
 
-![Wings on desktop with a list of topics beside the Weekend garden conversation](docs/screenshots/wings-desktop.png)
+![Wings on desktop with full-color topic emoji beside the Weekend garden conversation](docs/screenshots/wings-desktop.png)
+
+<img src="docs/screenshots/wings-phone.png" width="280" alt="Wings on a phone showing the Topics list with full-color emoji">
 
 ## Further reading
 
