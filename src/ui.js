@@ -1,5 +1,5 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
-import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
+import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
@@ -412,7 +412,7 @@ function showRoute(id, focus = false) {
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
-  setViewedTopic(current ? id : null);
+  clearView();
   setTopicSwitch(false);
   app.dataset.page = current ? 'chat' : 'topics';
   setTitle(topic);
@@ -557,13 +557,16 @@ async function readCurrent(owner) {
         target.readFailed = false;
         if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
         if (target.fresh) reconcileDelivery(owner, target);
-        // A new connection or a replay-gap remount catches up history without motion.
-        renderMessages(snapshot.messages, target.liveHistory &&
-          (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription), pendingMessages.get(target.id));
-        target.liveHistory = true;
-        if (target.fresh && target.scheduled !== undefined) {
-          revealScheduled(snapshot.messages, target.scheduled);
-          delete target.scheduled;
+        // A notification landing needs a settled snapshot before painting its target.
+        if (target.scheduled === undefined || target.fresh) {
+          // A new connection or a replay-gap remount catches up history without motion.
+          renderMessages(snapshot.messages, target.scheduled === undefined && target.liveHistory &&
+            (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription), pendingMessages.get(target.id));
+          target.liveHistory = true;
+          if (target.scheduled !== undefined) {
+            revealScheduled(snapshot.messages, target.scheduled);
+            delete target.scheduled;
+          }
         }
         const unread = target.topic.unread;
         if (target.fresh && unread && !document.hidden && !settings.open && topicSettings.hidden &&

@@ -53,7 +53,8 @@ async function check(browser, device, options) {
     await page.getByRole('button', {name: 'Create topic'}).click();
     await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
     const bookmark = page.url();
-    await message.fill('Reply OK only. Reconnection regression.');
+    const prompt = 'Reply OK only. Reconnection regression.\n' + 'Keep the current reading position.\n'.repeat(80);
+    await message.fill(prompt);
     await submit.click();
     await page.getByRole('article', {name: 'Assistant', exact: true}).first().waitFor({timeout: 105000});
     await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
@@ -70,16 +71,23 @@ async function check(browser, device, options) {
     await hidden(status);
     await row.click();
     await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
+    const feed = page.getByRole('region', {name: 'Message history'});
+    const position = await feed.evaluate(node => {
+      node.scrollTop = 80;
+      return node.scrollTop;
+    });
+    assert.equal(position, 80, 'Reconnect is exercised from older history');
     await message.fill('Keep this unsent draft.');
     await context.setOffline(true);
     await visible(page.locator('#chat-status').filter({hasText: 'Offline'}));
-    await visible(page.getByText('Reply OK only. Reconnection regression.', {exact: true}));
+    await visible(page.getByRole('article', {name: 'User', exact: true}).filter({hasText: 'Reconnection regression.'}));
     assert.equal(await message.inputValue(), 'Keep this unsent draft.');
     assert.equal(await submit.isEnabled(), false);
     await screenshot('offline-chat');
     await context.setOffline(false);
     await page.waitForFunction(() => document.querySelector('#chat-status').textContent === 'Ready');
     assert.equal(page.url(), bookmark);
+    assert.equal(await feed.evaluate(node => node.scrollTop), position, 'Reconnect preserves the reading position');
     assert.equal(await message.inputValue(), 'Keep this unsent draft.');
     assert.equal(await submit.isEnabled(), true);
     assert.equal(prompts, 1, 'recovery must never replay a prompt');
