@@ -6,6 +6,16 @@ Keep `links.sqlite` and its private state directory paired with exactly one stoc
 
 The registry upgrade preserves Matrix topics, app-created topics, and roots explicitly rotated through the registry. Standalone stock sessions from the old picker are neither adopted nor deleted. An older single-session UI cannot reconstruct linked topics; rolling back code alone won't show new topics or metadata changes. No historical Channels chat-store import is needed. The Node release (`298cc02`) uses a different architecture.
 
+## Existing Hermes runtime and profile
+
+The [existing-install setup](../README.md#use-an-existing-hermes-install) was tested with the official Linux source installer for stock Hermes `v0.23.4` and its managed Python 3.14. An isolated profile kept its existing model config and transcript. The browser test used the Hermes password form, selected model families, sent messages to a local model fixture, and reloaded the topic URL. An earlier check with a manual Git/uv checkout also reopened the bookmark after restarting Wings without restarting Hermes. Other Hermes versions, macOS and Docker, named or multiplexed gateways, service-manager restarts, OAuth, and Tailscale Serve were not exercised here.
+
+Use the absolute profile directory the gateway actually runs with, including any `HERMES_HOME` override in its service environment. `--profile-home` tells Wings where that profile's media lives; it does not select a profile on the gateway. `--upstream-port` is the port of that same gateway's Webapp on `127.0.0.1`. Wings does not discover profiles or turn existing standalone Hermes conversations into topics. Keep each profile paired with its own Wings registry; never point a second profile at an existing `links.sqlite`.
+
+Use the installed `hermes` command for profile and gateway operations. The [stock `run-in-hermes-env` helper](https://hermes-agent.nousresearch.com/docs/reference/package-management#activate-an-existing-installation) supplies the checkout and its managed dependencies through `PYTHONPATH`. Keep `-PsB` in the Wings command; `-I` ignores that path. Hermes may sync its managed dependencies and prepare its separate test environment when the helper runs. An environment with only `aiohttp` can start the proxy but cannot load the model picker, which uses stock Hermes adapters.
+
+For general reply files, the verified gateway used `HERMES_DASHBOARD_FILES_ROOT="$HERMES_HOME/cache/generated"` in its process environment. Keep an existing compatible root. If you set one, apply it to the Hermes gateway, not Wings. This setting also restricts what the stock Webapp's file browser can open. Restrict writes under the generated directory to the operator and trusted processes.
+
 ## Deploy verified `main` to private Poseidon
 
 After merging, pull `main` in a clean checkout and run the acceptance checks for the exact candidate, including any other changes that came in with the pull. From the repository root, use a local Python environment with `aiohttp` and `pywebpush==2.2.0`, Node.js, and noninteractive SSH and sudo access to `poseidon`:
