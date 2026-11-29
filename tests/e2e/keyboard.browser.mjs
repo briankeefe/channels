@@ -34,7 +34,12 @@ await run('keyboard', async ({page}) => {
     assert.equal(await focused(message), true);
     assert.equal(page.url(), chat);
     assert.equal(await message.getAttribute('aria-keyshortcuts'), null);
-    assert.equal(await page.getByText('Esc: switch topic', {exact: true}).isVisible(), false);
+    for (const target of [page.getByRole('region', {name: 'Message history'}), button(page, 'Topic actions')]) {
+      await target.focus();
+      await press('Escape');
+      assert.equal(await focused(target), true, 'Compact Escape leaves chat focus unchanged');
+      assert.equal(page.url(), chat);
+    }
     await button(page, 'Back to Topics').tap();
     await first.tap();
     await status(page, 'Ready');
@@ -61,12 +66,20 @@ await run('keyboard', async ({page}) => {
   await gear.click();
   const settings = page.getByRole('dialog', {name: 'App settings'});
   await settings.getByRole('heading', {name: 'Keyboard help'}).waitFor();
+  assert.equal(await settings.getByText(/In desktop Chat, press Esc on its own/).isVisible(), true);
   await press('Escape');
+  assert.equal(await settings.isVisible(), false, 'Escape dismisses App settings');
   await press('Tab');
   await press('ArrowDown');
   await press('Enter');
   await status(page, 'Ready');
   assert.equal(await page.getByRole('heading', {name: 'Project notes', level: 1}).isVisible(), true);
+
+  await gear.click();
+  await settings.waitFor();
+  await press('Escape');
+  assert.equal(await settings.isVisible(), false, 'Escape dismisses App settings from Chat');
+  assert.equal(await focused(gear), true);
 
   await button(page, 'Topic actions').click();
   const menuItem = button(page, 'Topic settings');
@@ -74,6 +87,16 @@ await run('keyboard', async ({page}) => {
   await press('ArrowDown');
   assert.equal(await focused(menuItem), true, 'Topic navigation stays out of the menu');
   await press('Escape');
+  assert.equal(await menuItem.isVisible(), false, 'Escape dismisses Topic actions');
+  assert.equal(await focused(button(page, 'Topic actions')), true, 'Escape restores the menu trigger');
+
+  const search = button(page, 'Search');
+  await search.click();
+  const keyword = page.getByRole('searchbox');
+  await keyword.fill('draft');
+  await press('Escape');
+  assert.equal(await keyword.isVisible(), false, 'Search handles Escape before Chat');
+  assert.equal(await focused(search), true);
 
   const message = draft(page);
   const source = page.url();
@@ -84,13 +107,28 @@ await run('keyboard', async ({page}) => {
   const attachment = button(page, 'Remove notes.txt');
   await attachment.waitFor();
   await message.focus();
-  await page.getByText('Esc: switch topic', {exact: true}).waitFor();
+  assert.equal(await page.getByText('Esc: switch topic', {exact: true}).isVisible(), false);
+  const feed = page.getByRole('region', {name: 'Message history'});
+  for (const [label, target] of [['transcript', feed], ['header', search], ['page body', page.locator('body')]]) {
+    if (label === 'page body') await message.evaluate(el => el.blur());
+    else await target.focus();
+    assert.equal(await focused(target), true, `Expected initial focus on ${label}`);
+    await press('Escape');
+    assert.equal(await focused(middle), true, `Escape from ${label} focuses the open topic`);
+    assert.equal(page.url(), source);
+    await press('Escape');
+    assert.equal(await focused(message), true, `Cancel from ${label} returns to the composer`);
+    assert.equal(await message.inputValue(), 'Original draft');
+  }
   await press('Shift+Escape');
   await message.dispatchEvent('keydown', {key: 'Escape', isComposing: true, bubbles: true});
-  assert.equal(await focused(message), true, 'Modified and IME Escape stay in the composer');
+  await message.dispatchEvent('keydown', {key: 'Escape', repeat: true, bubbles: true});
+  assert.equal(await focused(message), true, 'Modified, repeating and IME Escape stay in the composer');
 
   await press('Escape');
   assert.equal(await focused(middle), true, 'Escape focuses the open topic');
+  await middle.dispatchEvent('keydown', {key: 'Escape', repeat: true, bubbles: true});
+  assert.equal(await focused(middle), true, 'Repeating Escape does not cancel topic switching');
   await press('ArrowUp');
   assert.equal(await focused(first), true);
   assert.equal(page.url(), source, 'Choosing a row does not switch until Enter');
@@ -119,9 +157,9 @@ await run('keyboard', async ({page}) => {
   const hideTopics = button(page, 'Hide Topics');
   const showTopics = button(page, 'Show Topics');
   await hideTopics.click();
-  await message.focus();
+  await feed.focus();
   await press('Escape');
-  assert.equal(await focused(middle), true, 'Escape reveals the hidden sidebar');
+  assert.equal(await focused(middle), true, 'Escape from the transcript reveals the hidden sidebar');
   await press('Escape');
   assert.equal(await focused(message), true);
   assert.equal(await showTopics.isVisible(), true, 'Cancel restores the hidden sidebar');
@@ -143,6 +181,6 @@ await run('keyboard', async ({page}) => {
   await page.getByRole('article', {name: 'User', exact: true}).getByText('One line Another line').waitFor();
   await page.getByRole('article', {name: 'Assistant', exact: true}).getByText('Fixture reply').waitFor();
   return ['Tab order, focus and unread state', 'Workspace help and native topic activation',
-    'Escape from composer, cancel, switch, destination focus, and retained draft and attachment',
-    'Menu isolation and composer keys'];
+    'Escape from the composer, transcript, header and body; collapsed rail, cancel and preserved drafts',
+    'Menu, dialog and search precedence; composer keys'];
 });

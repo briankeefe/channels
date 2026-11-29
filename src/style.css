@@ -104,8 +104,6 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 body:has(dialog[open]) #typing-indicator{visibility:hidden}
 @media(forced-colors:active){#typing-indicator span{background:CanvasText}}
 .compose-box{position:relative;margin-block-start:14px;display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:end;gap:2px;padding:3px;border-radius:12px;background:var(--field)}
-#topic-switch-hint{position:absolute;inset-inline-end:4px;inset-block-end:calc(100% + 1px);font:500 .6875rem/1 var(--sans);color:var(--muted);visibility:hidden}
-.compose-box:has(#draft:focus-visible) #topic-switch-hint{visibility:visible}
 #draft{display:block;width:100%;min-width:0;height:44px;min-height:44px;max-height:min(156px,25dvh);padding:8px;border:0;resize:none;background:transparent;color:var(--heading);caret-color:var(--accent)}
 @supports(field-sizing:content){#draft{field-sizing:content;height:auto}}
 #keyword::placeholder{color:var(--muted)}
