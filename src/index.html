@@ -55,7 +55,13 @@
       <div id="topic-rows"></div>
     </div>
     <template id="topic-row"><div class="topic-row">
-      <button class="channel-item" type="button"><span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span><span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span></span><span class="unread-mark" hidden><span class="unread-count" aria-hidden="true"></span><span class="sr"></span></span><span class="pin-mark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span class="sr">Pinned</span></span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button class="channel-item" type="button">
+        <span data-channel-icon aria-hidden="true"><span class="topic-glyph">#</span></span>
+        <span class="topic-copy"><span class="topic-name"></span><span class="name-source" hidden></span><span class="running-mark" hidden><span class="sr">Hermes reply in progress</span></span></span>
+        <span class="unread-mark" hidden><span class="unread-count" aria-hidden="true"></span><span class="sr"></span></span>
+        <span class="pin-mark" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l-1 7 3 3v2H6v-2l3-3zM12 15v6"/></svg><span class="sr">Pinned</span></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+      </button>
     </div></template>
     <noscript><p class="empty">Enable JavaScript to open your topics.</p></noscript>
   </nav>
