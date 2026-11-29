@@ -123,8 +123,7 @@ body:has(dialog[open]) #typing-indicator{visibility:hidden}
 .msg p:not([hidden])+.submission-image{margin-top:8px}
 #notice{color:var(--error)}
 #notice:not(:empty),#controls:not(:empty){padding:6px 0}
-#resume,#retry,#controls button,.pending button,#dismiss,dialog button:not(.primary){padding:0 10px;border-radius:4px;color:var(--link)}
-#dismiss{display:inline-flex;flex:none;align-items:center;gap:6px;border:1px solid var(--control-border);font-size:.875rem}
+#resume,#retry,#controls button,.pending button,dialog button:not(.primary){padding:0 10px;border-radius:4px;color:var(--link)}
 #controls div{padding-block:3px}
 .control-copy{display:block}
 .work{position:relative;padding:22px 0 30px} /* Contain offscreen status text in the workspace scroller. */

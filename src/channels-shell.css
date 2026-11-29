@@ -71,7 +71,6 @@
 #workspace[data-page=search] #work-title{font:500 1.375rem/1.1 var(--serif)}
 #workspace[data-page=search] #work-context{font:500 .75rem/1.35 var(--sans)}
 #workspace[data-page=search] #dismiss{display:grid;place-items:center;padding:0;border:0;color:var(--accent)}
-#workspace[data-page=search] #dismiss span{display:none}
 #workspace[data-page=search] .work{padding:12px 0 24px}
 #app-settings #app-title{font:500 1.75rem/1.1 Newsreader,var(--serif);letter-spacing:-.025em}
 #find{
