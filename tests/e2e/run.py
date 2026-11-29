@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments', 'reply-to-message')
+SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste')
 
 
 def ports():
@@ -136,6 +136,13 @@ image.save(sys.argv[2], quality=92)
                     expected = ('Replying to an earlier assistant message:\n'
                                 '> Laconic means using very few words.\n\nUse it in a sentence.')
                     reply = 'Model received the exact quote.' if last_user.endswith(expected) else 'Quote missing or changed.'
+                elif suite == 'clipboard-paste':
+                    content = next(m.get('content') for m in reversed(request['messages']) if m.get('role') == 'user')
+                    parts = content if isinstance(content, list) else []
+                    has_image = any(p.get('type') == 'image_url' and
+                                    p['image_url']['url'].startswith('data:image/') for p in parts)
+                    has_caption = any(p.get('type') == 'text' and 'Paste this caption' in p['text'] for p in parts)
+                    reply = 'Model received image and caption.' if has_image and has_caption else 'Image or caption missing.'
                 else:
                     reply = '**Fixture reply**\n\n- Verified list item'
                 if 'Change the tool turn answer' in last_user:
@@ -229,10 +236,13 @@ image.save(sys.argv[2], quality=92)
             stock_env.update(DEEPSEEK_API_KEY='sk-fixture-deepseek', DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
                              GEMINI_API_KEY='fixture-gemini', GEMINI_BASE_URL=model_origin + '/gemini/v1',
                              XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')
+        model_config = {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
+                        'base_url': model_origin + '/v1'}
+        if suite == 'clipboard-paste':
+            model_config['supports_vision'] = True
         (profile / 'config.yaml').write_text(json.dumps({
             'gateway': {'multiplex_profiles': False},
-            'model': {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
-                      'base_url': model_origin + '/v1'},
+            'model': model_config,
             'auxiliary': {'title_generation': {'enabled': False}},
             'webapp': {'enabled': True, 'port': stock_port, 'public_url': origin},
             'dashboard': {'basic_auth': {'username': 'fixture', 'password_hash': hashed,

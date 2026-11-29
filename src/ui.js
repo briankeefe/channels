@@ -1299,6 +1299,24 @@ picker.onchange = () => {
   const picked = Array.from(picker.files);
   picker.value = '';
   if (!current || pickerOwner !== current || addImage.disabled || !picked.length) return;
+  stageAttachments(picked);
+};
+draft.onpaste = event => {
+  if (event.defaultPrevented || addImage.disabled || document.activeElement !== draft || !event.clipboardData) return;
+  const {files, types} = event.clipboardData;
+  const images = Array.from(files).filter(file => file.type.startsWith('image/'));
+  if (!images.length) return;
+  // Keep the browser's text insertion and undo behavior for mixed payloads.
+  if (types.every(type => type === 'Files')) event.preventDefault();
+  if (images.some(file => !IMAGE_TYPES.includes(file.type))) {
+    notices.set(operationKey(current.id), 'Paste a PNG, JPEG, GIF, or WebP image.');
+    controls();
+    return;
+  }
+  stageAttachments(images);
+};
+
+function stageAttachments(picked) {
   const key = operationKey(current.id);
   const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
   const failure = composition.images.length + picked.length > IMAGE_LIMIT ? `Choose up to ${IMAGE_LIMIT} attachments.` :
@@ -1313,7 +1331,7 @@ picker.onchange = () => {
     renderDraftImages();
   }
   controls();
-};
+}
 draft.oninput = () => {
   if (current) {
     const composition = drafts.get(current.id) ?? {fence: current.snapshot.fence, images: []};
