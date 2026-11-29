@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import {button, createTopic, draft, eventually, origin, run, status} from './browser.mjs';
 
+async function checkRemoveAlignment(remove) {
+  const {width, height, iconOffset, rowOffset} = await remove.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const icon = el.querySelector('svg')?.getBoundingClientRect();
+    const row = el.parentElement.getBoundingClientRect();
+    return {
+      width: box.width, height: box.height,
+      iconOffset: icon?.width && Math.hypot(icon.x + icon.width / 2 - box.x - box.width / 2,
+        icon.y + icon.height / 2 - box.y - box.height / 2),
+      rowOffset: Math.abs(row.y + row.height / 2 - box.y - box.height / 2),
+    };
+  });
+  assert.ok(width >= 44 && height >= 44, 'Remove keeps a 44 × 44 CSS px target');
+  assert.ok(Number.isFinite(iconOffset) && iconOffset < 0.5, 'Close icon is centered in Remove');
+  assert.ok(rowOffset < 0.5, 'Remove is vertically centered in its preview row');
+}
+
 await run('clipboard-paste', async ({context, page, screenshot}) => {
   await createTopic(page, 'Clipboard image check');
   const chat = page.url();
@@ -41,6 +58,17 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
   assert.equal(await userMessages.count(), 0, 'Pasting must not send');
   assert.equal(await field.evaluate(el => el === document.activeElement), true);
   await screenshot('staged');
+  const pasted = button(page, 'Remove image.png');
+  const attach = button(page, 'Attach files');
+  await checkRemoveAlignment(pasted);
+  await attach.focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await pasted.evaluate(el => el.matches(':focus-visible')), true);
+  await page.keyboard.press('Enter');
+  assert.equal(await chips.count(), 0);
+  assert.equal(await attach.evaluate(el => el === document.activeElement), true);
+  await field.press(key);
+  await pasted.waitFor();
 
   // DataTransfer fixtures exercise payloads the OS clipboard may normalize or not expose together.
   const syntheticPaste = (options = {}) => field.evaluate((el, {blob, count = 1, size, text}) => {
@@ -66,9 +94,17 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
   assert.equal(await thumbs.count(), 1);
 
   const pickerEvent = page.waitForEvent('filechooser');
-  await button(page, 'Attach files').click();
-  await (await pickerEvent).setFiles({name: 'picker.txt', mimeType: 'text/plain', buffer: Buffer.from('file picker')});
-  await button(page, 'Remove picker.txt').click();
+  await attach.click();
+  const bytes = await png.evaluate(async blob => [...new Uint8Array(await blob.arrayBuffer())]);
+  await (await pickerEvent).setFiles({name: 'picker.png', mimeType: 'image/png', buffer: Buffer.from(bytes)});
+  const picked = button(page, 'Remove picker.png');
+  await eventually(() => thumbs.evaluateAll(images => images.length === 2 && images[1].naturalWidth === 96),
+    'File picker should stage a decoded image preview');
+  await checkRemoveAlignment(picked);
+  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) await picked.tap();
+  else await picked.click();
+  assert.equal(await picked.count(), 0);
+  assert.equal(await pasted.evaluate(el => el === document.activeElement), true);
   assert.equal(await thumbs.count(), 1);
 
   await createTopic(page, 'Other clipboard topic');
@@ -98,5 +134,6 @@ await run('clipboard-paste', async ({context, page, screenshot}) => {
   assert.equal(await chips.count(), 0);
   assert.equal(await field.inputValue(), '');
   return {clipboard: 'Trusted Chromium Ctrl+V for PNG and text', synthetic: 'mixed, focus and limits',
+    remove: 'Centered 44 px targets for clipboard and picker images; keyboard and pointer removal restore focus',
     send: 'Rejected upload preserved draft; explicit retry delivered an image and caption to the local model'};
 });

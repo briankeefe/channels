@@ -6,7 +6,7 @@
   @keyframes send-spin{to{transform:rotate(1turn)}}
 }
 #add-image,#draft-images button{min-width:44px;min-height:44px;color:var(--link)}
-#add-image{display:grid;place-items:center}
+#add-image,#draft-images button{display:grid;place-items:center}
 #draft-images{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}
 .draft-image{display:flex;align-items:center;gap:6px;min-width:0;border:1px solid var(--divider);border-radius:6px;padding-inline-start:4px}
 .draft-image img{display:block;width:44px;height:44px;object-fit:contain}
