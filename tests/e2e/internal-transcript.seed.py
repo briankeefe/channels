@@ -1,0 +1,62 @@
+"""Seed persisted Hermes row shapes without running a background command."""
+
+import sys
+
+from persistence.conversation.messages import NewMessage
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
+
+session = sys.argv[1]
+with open_persistence(profile_scope()) as db:
+    db.sessions.create(NewSession(session_id=session, source='api'))
+    for role, text, kind, metadata in [
+        ('user', 'Field notes for the lighthouse visit.', None, None),
+        ('assistant', 'The observation deck opens at noon.', None, None),
+        (
+            'user',
+            'Synthetic process packet: command «example-task»; output «private-beacon».',
+            'process_complete',
+            {'display_text': 'Background process completed'},
+        ),
+        ('assistant', '[SILENT]', None, None),
+        (
+            'user',
+            'Synthetic process packet: raw follow-up output.',
+            'internal_notification',
+            None,
+        ),
+        (
+            'assistant',
+            'The lighthouse checklist is ready. The literal [SILENT] is documented below.',
+            None,
+            None,
+        ),
+        (
+            'user',
+            'Synthetic process packet: a human quoting the notification format.',
+            None,
+            None,
+        ),
+        ('assistant', '[SILENT]', None, None),
+    ]:
+        db.messages.append(
+            session,
+            NewMessage(role, text, display_kind=kind, display_metadata=metadata),
+        )
+    db.messages.append_completion_note(
+        session,
+        '1' * 32,
+        'Synthetic process packet: unattended completion.',
+        'process_complete',
+        {
+            'display_text': 'Background process completed',
+            'completion_note': ['["completion","fixture-process",1]'],
+        },
+    )
+    db.messages.append_completion_note(
+        session,
+        '2' * 32,
+        'Scheduled lighthouse weather: clear skies.',
+        'internal_notification',
+        {'completion_note': ['["cron","fixture-weather"]']},
+    )

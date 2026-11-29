@@ -39,6 +39,7 @@ SUITES += (
     'topic-delete',
     'tool-labels',
     'topic-running',
+    'internal-transcript',
 )
 
 
@@ -545,6 +546,14 @@ server.run()'''
                 }
             )
         )
+        if suite == 'internal-transcript':
+            session_id = 'local-' + '7' * 64
+            subprocess.run(
+                [python, '-B', str(HERE / 'internal-transcript.seed.py'), session_id],
+                cwd=hermes,
+                env={**stock_env, 'PYTHONPATH': str(hermes)},
+                check=True,
+            )
         index = home / 'matrix.json'
         index.write_text(
             json.dumps(
@@ -630,6 +639,12 @@ server.run()'''
                 ):
                     raise RuntimeError('Disposable stock Webapp did not start')
                 time.sleep(0.1)
+            if suite == 'internal-transcript':
+                with sqlite3.connect(home / 'topics.sqlite') as registry:
+                    registry.execute(
+                        'INSERT INTO segments SELECT id,?,? FROM topics WHERE thread=8',
+                        (session_id, time.time()),
+                    )
             if suite in ('keyboard', 'topic-running'):
                 with sqlite3.connect(home / 'topics.sqlite') as registry:
                     registry.execute(
@@ -660,7 +675,7 @@ server.run()'''
                 'CHANNELS_TEST_MODEL': model_origin,
                 'CHANNELS_TEST_ARTIFACTS': str(artifacts),
             }
-            if suite == 'topic-delete':
+            if suite in ('topic-delete', 'internal-transcript'):
                 browser_env['CHANNELS_TEST_FIXTURE'] = directory
             subprocess.run(
                 ['node', str(HERE / f'{suite}.browser.mjs'), device],

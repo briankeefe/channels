@@ -97,6 +97,13 @@ function isCronNote(row) {
     }
   });
 }
+function isInternalInput(row) {
+  return (
+    row.display_kind === 'internal_notification' ||
+    row.display_kind === 'process_complete' ||
+    row.display_kind === 'async_delegation_complete'
+  );
+}
 // getRandomValues also works on a named HTTP fixture origin. These are
 // idempotency keys, not credentials; stock accepts uuid4().hex-shaped IDs.
 export const requestId = () =>
@@ -782,6 +789,7 @@ export class HermesClient {
     const traces = new Map();
     let tools = new Map(),
       turn,
+      internalTurn = false,
       answer;
     const flushTools = () => {
       if (tools.size) {
@@ -824,10 +832,28 @@ export class HermesClient {
           role === 'assistant'
             ? row.text.replace(/^MEDIA:[^\r\n]*(?:\r?\n|$)/gm, '').trimEnd()
             : row.text;
-        if (role === 'user') {
-          flushTools();
-          turn = row.row_id;
+        if (row.role === 'user') {
+          // Stock Hermes stores automation inputs as user rows. A completion
+          // note is inserted between turns; it has no assistant reply.
+          const internal = role === 'user' && isInternalInput(row);
+          const note =
+            role === 'cron' ||
+            Array.isArray(row.display_metadata?.completion_note) ||
+            (row.display_kind === 'async_delegation_complete' &&
+              present(row.display_metadata?.delegation_id));
+          internalTurn = internal && !note;
+          if (role === 'user' && !note) {
+            flushTools();
+            turn = row.row_id;
+          }
+          if (internal) {
+            // Keep the row anchor for receipts on substantive replies.
+            rows.set(row.row_id, {row});
+            continue;
+          }
         } else if (role === 'assistant') {
+          if (internalTurn && !row.truncated && row.text.trim() === '[SILENT]')
+            continue;
           answer = messages.length;
         }
         const message = {id: row.row_id, role, text, files: []};
