@@ -407,12 +407,11 @@ function fileRow(id, file, url) {
   const name = file.name || 'Attachment';
   if (file.type.startsWith('image/')) {
     const resource = button('resource', '', () => showImage(file, url));
-    const icon = node('span', 'file-icon');
-    icon.append(image(file, url, 'lazy'));
-    icon.setAttribute('aria-hidden', 'true');
+    const thumbnail = image(file, url, 'lazy');
+    thumbnail.setAttribute('aria-hidden', 'true');
     const label = node('span', 'item-copy');
     label.append(node('span', 'item-title', name), node('span', 'meta', 'Preview image'));
-    resource.append(icon, label);
+    resource.append(thumbnail, label);
     item.append(resource);
   } else if (file.type.startsWith('video/')) {
     item.append(node('div', 'item-title', name), video(file, url));
