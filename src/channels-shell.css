@@ -106,10 +106,11 @@
 #thread .thumb img{border-radius:6px}
 #thread video{display:block;width:min(100%,24rem);max-height:55vh;margin-block:8px}
 .attachment-link{display:block;width:fit-content;max-width:100%;padding-block:8px;color:var(--link);overflow-wrap:anywhere}
+#workspace[data-page=files]>.work-head{border-block-end:0}
 #workspace[data-page=files] .work-inner{--files-gutter:calc((100% - var(--measure))/2);width:100%}
 #workspace[data-page=files] #results>.empty,.attachment-item:not(:has(.resource)){margin-inline:var(--files-gutter)}
 .attachment-item{padding:10px 0}
-.attachment-item+.attachment-item{border-block-start:1px solid var(--divider)}
+#workspace[data-page=files] #results,.attachment-item+.attachment-item{border-block-start:1px solid var(--divider)}
 .attachment-item .resource{display:block;border:0;padding-block:4px}
 .attachment-item .resource:focus-visible{outline-offset:-2px}
 #workspace[data-page=files] .resource img{

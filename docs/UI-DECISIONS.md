@@ -34,7 +34,7 @@ This is the contract for the Wings chat timeline and composer. Change it only wi
 
 - Topic Files shows uncropped image previews edge to edge on compact screens and across the scrollable pane on desktop. Images taller than 52% of the viewport or 26rem, whichever is smaller, are scaled to fit. Filenames and actions sit below each image; long filenames use up to two visible lines and remain available in full to assistive technology and in the image preview.
 - On compact screens, the top-left arrow returns from Files to Chat, then from Chat to Topics. The desktop Files pane has an icon-only Close Files button and leaves the Topics toggle unchanged.
-- Draw one divider below the Files heading and separate adjacent attachment rows.
+- Use the same separator at the top of the Files list and between attachment rows.
 
 ## Timeline
 
