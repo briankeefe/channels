@@ -371,7 +371,7 @@ topicRows.addEventListener('keydown', event => {
   if (switchingTopic && isPlainEscape(event)) {
     event.preventDefault();
     setTopicSwitch(false);
-    draft.focus({preventScroll: true});
+    (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
     return;
   }
   const row = event.target.parentElement;
@@ -452,16 +452,16 @@ function applyLocation(focus = false) {
 }
 function visit(id) {
   if (backPending || !topics.has(id)) return;
-  const fromComposer = switchingTopic;
+  const fromTopicSwitch = switchingTopic;
   setTopicSwitch(false);
   if (current?.id === id) {
-    if (fromComposer) draft.focus({preventScroll: true});
+    if (fromTopicSwitch) (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
     return;
   }
   const fromTopics = location.hash === topicsHash;
   history[fromTopics ? 'pushState' : 'replaceState']({channelsTopicsParent: fromTopics || history.state?.channelsTopicsParent === true}, '', chatHash + encodeURIComponent(id));
   showRoute(id, true);
-  if (fromComposer) current.focusDraft = true;
+  if (fromTopicSwitch) current.focusDraft = true;
 }
 window.addEventListener('popstate', () => {
   backPending = false;
@@ -1342,15 +1342,17 @@ draft.oninput = () => {
   }
   controls();
 };
+// Let local controls and document-level dismissal handlers process Escape first.
+window.addEventListener('keydown', event => {
+  if (!current || compact.matches || app.inert || !isPlainEscape(event) ||
+      document.querySelector(':popover-open, dialog[open]')) return;
+  const row = topicButtons.get(current.id);
+  if (!row) return;
+  event.preventDefault();
+  setTopicSwitch(true);
+  row.focus();
+});
 draft.onkeydown = event => {
-  if (!compact.matches && isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
-    const row = topicButtons.get(current?.id);
-    if (!row) return;
-    event.preventDefault();
-    setTopicSwitch(true);
-    row.focus();
-    return;
-  }
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     if (!send.disabled) $('#composer').requestSubmit();
@@ -1393,16 +1395,13 @@ topicsToggle.onclick = () => {
 function placeActions() {
   const narrow = compact.matches;
   $('#keyboard-help').hidden = narrow;
-  $('#topic-switch-hint').hidden = narrow;
   if (narrow) {
-    draft.removeAttribute('aria-describedby');
     draft.removeAttribute('aria-keyshortcuts');
     if (switchingTopic) {
       setTopicSwitch(false);
       draft.focus({preventScroll: true});
     }
   } else {
-    draft.setAttribute('aria-describedby', 'topic-switch-hint');
     draft.setAttribute('aria-keyshortcuts', 'Escape');
   }
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');
