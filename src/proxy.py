@@ -686,16 +686,18 @@ class Topics:
             self.imported_stamp = index.stamp
         return True
 
-    def rows(self):
+    def rows(self, running=frozenset()):
         return [dict(session_id=root, title=title, name_source=source, pinned=bool(pin),
                      last_active_at=recent, unread=event, unread_count=count, instructions=instructions,
-                     model_family=family, reasoning_effort=effort, emoji=emoji)
-                for root, title, source, pin, recent, event, count, instructions, family, effort, emoji in self.db.execute('''
+                     model_family=family, reasoning_effort=effort, emoji=emoji, running=target in running)
+                for root, title, source, pin, recent, event, count, instructions, family, effort, emoji, target in self.db.execute('''
                     SELECT id,title,name_source,pinned,MAX(recent,COALESCE(
                         (SELECT MAX(s.recent) FROM segments s WHERE s.topic=t.id),0)),
                         CASE WHEN u.seen=0 THEN u.event END,
                         CASE WHEN u.seen=0 THEN u.unread_count ELSE 0 END, COALESCE(i.text,''),
-                        COALESCE(m.family,''), COALESCE(m.effort,''), COALESCE(e.emoji,'')
+                        COALESCE(m.family,''), COALESCE(m.effort,''), COALESCE(e.emoji,''),
+                        COALESCE((SELECT s.segment FROM segments s WHERE s.topic=t.id ORDER BY s.rowid DESC LIMIT 1),
+                                 t.empty_target)
                     FROM topics t LEFT JOIN scheduled_unread u ON u.topic=t.id
                     LEFT JOIN topic_instructions i ON i.topic=t.id
                     LEFT JOIN topic_models m ON m.topic=t.id
@@ -1043,7 +1045,10 @@ class ChannelSocket:
         if method == 'topic.list':
             self.topics.refresh()
             await self.import_web_topics()
-            rows = self.topics.rows()
+            active = await self.call('session.active_list', {})
+            # Stock distinguishes started executions (including waits for input) from queued admissions.
+            running = {row['id'] for row in active['sessions'] if row['status'] in ('working', 'waiting')}
+            rows = self.topics.rows(running)
             self.listed = {row['session_id'] for row in rows}
             return {'topics': rows}
         if method == 'topic.create':

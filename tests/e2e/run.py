@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete', 'tool-labels')
+SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete', 'tool-labels', 'topic-running')
 
 
 def ports():
@@ -119,6 +119,9 @@ for path, colors in zip(sys.argv[1:], (
                         self.wfile.write(f'event: {kind}\ndata: {json.dumps(event)}\n\n'.encode())
                     return
                 last_user = next((str(m.get('content')) for m in reversed(request['messages']) if m.get('role') == 'user'), '')
+                if suite == 'topic-running' and 'Hold the second reply' in last_user and not release_tool.wait(25):
+                    self.send_error(504, 'Browser did not release the second topic reply')
+                    return
                 tool_turn = (('Steering tool turn' in last_user or
                               (suite == 'reply-attachments' and 'Show the color variants' in last_user))
                              and not any(m.get('role') == 'tool' for m in request['messages']))
@@ -131,7 +134,7 @@ for path, colors in zip(sys.argv[1:], (
                     if not release.wait(25):
                         self.send_error(504, 'Browser did not release the timeline reply')
                         return
-                    if suite == 'active-steering':
+                    if suite in ('active-steering', 'topic-running'):
                         late_started.clear()
                         release.clear()
                 if suite == 'reply-to-message' and 'Show the vocabulary card' in last_user:
@@ -339,14 +342,16 @@ server.run()'''
                 if stock.poll() is not None or proxy.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError('Disposable stock Webapp did not start')
                 time.sleep(.1)
-            if suite == 'keyboard':
+            if suite in ('keyboard', 'topic-running'):
                 with sqlite3.connect(home / 'topics.sqlite') as registry:
                     registry.execute("INSERT INTO scheduled_unread(topic,event,stamp,seen) "
-                                     "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
-                    registry.executemany(
-                        "INSERT INTO topics(id,title,name_source,recent,empty_target) VALUES (?,?,'custom',?,?)",
-                        [(f'topic-{i:032x}', f'Research notes {i:02}', 1700001000 - i, f'empty-{i:032x}')
-                         for i in range(1, 34)])
+                                     "SELECT id,?,?,0 FROM topics WHERE thread=8",
+                                     ('reply:0' if suite == 'topic-running' else 'reply:1', time.time()))
+                    if suite == 'keyboard':
+                        registry.executemany(
+                            "INSERT INTO topics(id,title,name_source,recent,empty_target) VALUES (?,?,'custom',?,?)",
+                            [(f'topic-{i:032x}', f'Research notes {i:02}', 1700001000 - i, f'empty-{i:032x}')
+                             for i in range(1, 34)])
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
             if suite == 'topic-delete':

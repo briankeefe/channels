@@ -4,6 +4,15 @@
 .topic-row,.deleted-topic{display:flex;align-items:center;gap:4px}
 #new-topic{width:44px;margin-inline-start:auto;color:var(--link)}
 .channel-item{display:flex;flex:1;min-width:44px;align-items:center;gap:9px;min-height:53px;padding:5px max(16px,env(safe-area-inset-right)) 5px max(16px,env(safe-area-inset-left));color:var(--heading)}
+#topic-rows .channel-item{
+  --status-inset:max(8px,env(safe-area-inset-right));
+  position:relative;padding-inline-end:calc(var(--status-inset) + 20px);
+}
+.running-mark{
+  position:absolute;inset-inline-end:var(--status-inset);inset-block-start:50%;translate:0 -50%;
+}
+.running-mark .typing-dots{--typing-dot-size:3px;gap:2px}
+#topics-rows-state[aria-busy=true] .running-mark{display:none}
 .unread-mark{display:flex;flex:none;align-items:center}
 .unread-count{
   display:grid;place-items:center;inline-size:1.125rem;block-size:1.125rem;border-radius:50%;

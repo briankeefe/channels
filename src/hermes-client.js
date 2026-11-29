@@ -301,9 +301,10 @@ export class HermesClient {
   }
 
   #topicSummary({session_id: id, title, pinned, name_source: nameSource, last_active_at: recent, unread,
-    unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = '', emoji = ''}) {
+    unread_count: unreadCount = 0, instructions = '', model_family: family = '', reasoning_effort: effort = '', emoji = '', running}) {
     if (!listedId(id)) throw new Error('Invalid topic bookmark.');
-    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, emoji, model: JSON.stringify([family, effort])};
+    return {id, name: title, pinned, nameSource, recent, unread, unreadCount, instructions, emoji,
+      running: running === true, model: JSON.stringify([family, effort])};
   }
 
   async readTopic(id, event) {

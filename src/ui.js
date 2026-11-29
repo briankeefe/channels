@@ -12,6 +12,15 @@ const topicsPane = $('#topics'), feed = $('#feed'), workspace = $('#workspace');
 const topicsToggle = $('#topics-toggle');
 const topicsStatus = $('#topics-status'), topicsSkeleton = $('#topics-skeleton');
 const skeletonRow = topicsSkeleton.firstElementChild;
+app.addEventListener('animationstart', event => {
+  if (event.animationName !== 'typing-bounce') return;
+  // Every indicator joins the document timeline without restarting the visible ones.
+  for (const dot of event.target.parentElement.children) {
+    for (const animation of dot.getAnimations()) {
+      if (animation.animationName === event.animationName && animation.startTime !== 0) animation.startTime = 0;
+    }
+  }
+});
 new ResizeObserver(([{contentRect: {height}}]) => {
   if (!height) return;
   // Include the separator after the first row, and clip any partial last row.
@@ -345,6 +354,7 @@ function renderTopics() {
     const label = topic.nameSource === 'fallback' ? 'Suggested name' : topic.nameSource === 'directory' ? 'Directory name' : '';
     text(source, label);
     source.hidden = !label;
+    button.querySelector('.running-mark').hidden = !topic.running || Boolean(topicsNote);
     button.querySelector('.pin-mark').hidden = !topic.pinned;
     const badge = button.querySelector('.unread-mark');
     const count = topic.unreadCount;
@@ -554,6 +564,7 @@ async function refreshTopics() {
   } catch {
     if (connection === owner) {
       topicsNote = 'Could not refresh Topics. The list may be out of date.';
+      for (const button of topicButtons.values()) button.querySelector('.running-mark').hidden = true;
       controls();
     }
   } finally {
@@ -798,6 +809,13 @@ async function connect() {
 }
 resume.onclick = refreshCurrent;
 $('#topics-resume').onclick = refreshTopics;
+// Stock streams events for mounted sessions only. Refresh untouched topics and
+// reconcile any missed events without mounting or reading their transcripts.
+// ponytail: one profile-wide snapshot every 5s in the foreground; use a stock
+// activity subscription instead if Hermes exposes one.
+setInterval(() => {
+  if (!document.hidden && topics.size && !connection?.listing) refreshTopics();
+}, 5000);
 $('#account').addEventListener('submit', () => setUnreadBadge(0));
 window.addEventListener('focus', () => {
   if (phase === 'disconnected') void connect();
