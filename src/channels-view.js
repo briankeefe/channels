@@ -13,8 +13,7 @@ reducedMotion.addEventListener('change', () => {
     if (animation.id === 'message-arrival') animation.cancel();
   }
 });
-const positions = new Map();
-let topic, page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
+let page, opener, match, query, loaded, restoreScroll, rows = new Map(), attachments = new Map();
 let bottomPosition, followPaused = false, newestRow = 0;
 let pendingRow;
 
@@ -301,21 +300,17 @@ function placeChildren(parent, children) {
     cursor = next;
   }
 }
-function saveScroll() {
-  if (topic && loaded && feed.clientHeight) positions.set(topic, feed.scrollTop);
-}
 function restorePosition() {
-  if (restoreScroll && loaded && feed.clientHeight) {
-    feed.scrollTop = positions.get(topic) ?? feed.scrollHeight;
-    restoreScroll = false;
-  }
+  if (restoreScroll === undefined || !loaded || !feed.clientHeight) return;
+  if (restoreScroll === null) followBottom();
+  else feed.scrollTop = restoreScroll;
+  restoreScroll = undefined;
 }
 function layoutWorkspace() {
   const full = page === 'search' || (page === 'files' && !wide.matches);
   if (full && !conversation.hidden) {
     if (bottomPosition !== undefined) stopBottom();
-    saveScroll();
-    restoreScroll = true;
+    if (loaded && feed.clientHeight) restoreScroll = feed.scrollTop;
   }
   conversation.hidden = full;
   screen.toggleAttribute('data-split', Boolean(page) && !full);
@@ -386,10 +381,10 @@ feed.addEventListener('scroll', () => {
 });
 
 function jump(id) {
-  stopBottom();
   const row = rows.get(id)?.element;
   if (!row) return;
   if (page === 'search' || !wide.matches) setWorkspace(null);
+  stopBottom();
   clearMatch();
   match = row;
   row.classList.add('matched');
@@ -397,8 +392,8 @@ function jump(id) {
   row.scrollIntoView({block: 'nearest'});
 }
 export function revealScheduled(messages, event) {
-  stopBottom();
   setWorkspace(null);
+  stopBottom();
   clearMatch();
   if (document.activeElement === feed) feed.blur();
   const message = event && messages.find(item => item.role === 'cron' && item.event === event);
@@ -505,26 +500,20 @@ find.onsubmit = event => {
   query = keyword.value.trim();
   renderSearch();
 };
-export function setViewedTopic(id) {
+export function clearView() {
   stopBottom();
-  saveScroll();
   if (preview.open) preview.close();
   imageContent.replaceChildren();
   clearMatch();
   setWorkspace(null);
-  topic = id;
   loaded = false;
   newestRow = 0;
   pendingRow = undefined;
-  restoreScroll = true;
+  restoreScroll = null; // Anchor the first visible snapshot, not the previous visit.
   query = '';
   keyword.value = '';
   rows.clear();
   thread.replaceChildren();
-}
-export function clearView() {
-  setViewedTopic(null);
-  positions.clear();
 }
 
 function animateArrival(element, sent = false) {
@@ -540,6 +529,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   // Stock's persisted message IDs increase; an older page may insert rows but cannot advance this watermark.
   const previousNewest = newestRow;
   const arrivals = animate ? [] : null;
+  let steerArrived = false;
   if (bottomPosition !== undefined) {
     if (!live && !sent) stopBottom();
     else if (movedUp()) stopBottom(true);
@@ -554,6 +544,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   for (const [id, message] of unique) {
     if (former.next().value !== id) changed = true;
     const old = rows.get(id);
+    if (!old && message.steerPreview) steerArrived = true;
     if (pending && message.role === 'user' && message.submissionId === pending.submissionId) pending = undefined;
     const echo = pendingRow && message.role === 'user' && message.submissionId === pendingRow.message.submissionId;
     if (typeof message.id === 'number') newestRow = Math.max(newestRow, message.id);
@@ -588,16 +579,28 @@ export function renderMessages(messages, live, pending, sent = false) {
     }
   }
   if (changed) {
+    // A prepended page must keep the mounted rows in place even if the browser anchors the whole thread.
+    const first = live && !sent && bottomPosition === undefined && feed.clientHeight && thread.firstElementChild;
+    const anchor = first && next.get(first.dataset.id)?.element === first &&
+      next.values().next().value.element !== first ? first : null;
+    const before = anchor?.getBoundingClientRect().top;
     for (const [id, {element}] of rows) if (!next.has(id)) element.remove();
     rows = next;
     const children = [...rows.values()].map(row => row.element);
-    if (pendingRow) children.splice(messages.at(-1)?.live ? children.length - 1 : children.length, 0, pendingRow.element);
+    if (pendingRow) {
+      const tail = messages.findIndex(message => message.steerPreview || message.live);
+      children.splice(tail === -1 ? children.length : tail, 0, pendingRow.element);
+    }
     placeChildren(thread, children);
+    if (anchor) {
+      const shift = anchor.getBoundingClientRect().top - before;
+      if (shift) feed.scrollTop += shift;
+    }
     if (page === 'files') renderFiles();
   }
   loaded = true;
   restorePosition();
-  if (sent || (follow && changed && thread.lastElementChild !== previousTail)) followBottom();
+  if (sent || (follow && changed && (steerArrived || thread.lastElementChild !== previousTail))) followBottom();
   if (motion && sent && pendingRow) animateArrival(pendingRow.element, true);
   if (arrivals) for (const element of arrivals) animateArrival(element);
 }

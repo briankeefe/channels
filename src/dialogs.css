@@ -72,8 +72,13 @@ body:has(>#topic-settings:not([hidden]))>#settings-toast{
 #topic-emoji{width:48px;height:48px;padding:0 3px;text-align:center;font:1.375rem/1.25 var(--sans)}
 #topic-emoji-error{grid-column:1/-1;margin:0;color:var(--error);font-size:.875rem}
 #topic-emoji-error:empty{position:absolute}
-#topic-settings .dialog-actions{margin-top:12px}
-#fresh-note{color:var(--muted);font-size:.9rem;line-height:1.5}
+#fresh-form .dialog-actions{margin-top:12px}
+:is(#fresh-note,#delete-topic-note){color:var(--muted);font-size:.9rem;line-height:1.5;overflow-wrap:anywhere}
+#delete-topic-note{margin-top:12px}
+#topic-settings .settings-row #topic-delete{border-color:var(--destructive);color:var(--destructive)}
+#topic-settings .settings-row #topic-delete[aria-expanded=true]{background:var(--destructive);color:var(--canvas)}
+#delete-topic-error{color:var(--destructive)}
+#delete-topic-error:empty{margin:0}
 #options label{margin:0 0 6px;font-weight:650;color:var(--text)}
 #options :is(#agent-name,select,textarea){font:1rem/1.45 var(--sans);border-radius:6px;min-height:46px;padding-inline:12px}
 #app-model-fields h3 label,.model-settings h2 label{margin:0;font:inherit;color:inherit}

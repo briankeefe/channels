@@ -1,5 +1,5 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
-import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setViewedTopic, setWorkspaceTopicName} from './channels-view.js';
+import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
@@ -92,18 +92,22 @@ const topicEditors = [
   topicModel,
 ];
 const freshButton = $('#topic-fresh'), freshForm = $('#fresh-form');
+const deleteButton = $('#topic-delete'), deleteDetails = $('#delete-topic-details'), cancelDelete = $('#cancel-delete-topic');
+const deleteError = $('#delete-topic-error');
 const settingsBack = $('#topic-settings-back');
 const compact = matchMedia('(max-width:740px), (orientation:landscape) and (max-height:600px)');
 const topicsHash = '#/topics', chatHash = '#/chat/';
 const drafts = new Map(), topicButtons = new Map(), operations = new Map();
 const deliveryMarkers = new Map(), stopRequested = new Set(), notices = new Map();
 const pendingMessages = new Map();
+const acknowledgedSteers = new Map();
 const historyChecks = [250, 750, 1500];
 let topics = new Map(), registryKnown = false, routeReady = false, current, connection, account, client;
 let phase = 'disconnected', topicsNote = '', creation, suspended = false, backPending = false;
 let retryTimer, retryDelay = 1000;
 let topicsSkeletonTimer;
 let freshIntent, settingsSave, settingsChanged, settingsBackPending = false;
+let deleteIntent;
 let appModelView;
 let pickerOwner;
 
@@ -244,10 +248,16 @@ function controls() {
       !ready || topic?.readFailed ? 'Reconnect before changing this topic.' : '');
     text($('#topic-emoji-error'), emojiEditor.edit?.error || '');
     freshButton.disabled = !confirmed || blockedFresh || settingsBackPending;
+    const deleting = op === 'delete';
+    const staleDelete = deleteIntent && (topic !== deleteIntent.view ||
+      topic.snapshot?.fence !== deleteIntent.fence || topic.topic.name !== deleteIntent.name);
+    deleteButton.disabled = !confirmed || settingsBackPending || Boolean(staleDelete);
+    cancelDelete.disabled = settingsBack.disabled = deleting;
+    if (staleDelete) text(deleteError, 'This topic changed. Cancel and try again.');
     freshForm.querySelector('[type=submit]').disabled = freshButton.disabled || Boolean(staleFresh) ||
       topicEditors.some(editor => editor.edit);
     for (const editor of topicEditors) {
-      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending;
+      const locked = !ready || !topic?.snapshot || topic.readFailed || settingsBackPending || Boolean(deleteIntent);
       const saving = Boolean(editor.edit?.saving);
       if (editor === topicModel) controlModel(editor, locked, saving);
       else editor.field.readOnly = locked || saving;
@@ -371,7 +381,7 @@ topicRows.addEventListener('keydown', event => {
   if (switchingTopic && isPlainEscape(event)) {
     event.preventDefault();
     setTopicSwitch(false);
-    draft.focus({preventScroll: true});
+    (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
     return;
   }
   const row = event.target.parentElement;
@@ -412,7 +422,7 @@ function showRoute(id, focus = false) {
   const previous = current?.id;
   clearTimeout(current?.historyCheck);
   current = topic ? {id, topic, snapshot: null, fresh: false, dirty: false, readFailed: false} : null;
-  setViewedTopic(current ? id : null);
+  clearView();
   setTopicSwitch(false);
   app.dataset.page = current ? 'chat' : 'topics';
   setTitle(topic);
@@ -422,7 +432,7 @@ function showRoute(id, focus = false) {
   if (current) refreshCurrent();
   controls();
   if (focus) {
-    const destination = current ? $('#feed') : topicButtons.get(previous) ?? $('#topics-title');
+    const destination = current ? $('#feed') : (topics.has(previous) && topicButtons.get(previous)) || $('#topics-title');
     destination.focus({preventScroll: true});
   }
 }
@@ -452,16 +462,16 @@ function applyLocation(focus = false) {
 }
 function visit(id) {
   if (backPending || !topics.has(id)) return;
-  const fromComposer = switchingTopic;
+  const fromTopicSwitch = switchingTopic;
   setTopicSwitch(false);
   if (current?.id === id) {
-    if (fromComposer) draft.focus({preventScroll: true});
+    if (fromTopicSwitch) (draft.disabled ? $('#feed') : draft).focus({preventScroll: true});
     return;
   }
   const fromTopics = location.hash === topicsHash;
   history[fromTopics ? 'pushState' : 'replaceState']({channelsTopicsParent: fromTopics || history.state?.channelsTopicsParent === true}, '', chatHash + encodeURIComponent(id));
   showRoute(id, true);
-  if (fromComposer) current.focusDraft = true;
+  if (fromTopicSwitch) current.focusDraft = true;
 }
 window.addEventListener('popstate', () => {
   backPending = false;
@@ -516,7 +526,7 @@ async function refreshTopics() {
       topics = new Map(listing.map(topic => [String(topic.id), topic]));
       syncUnreadBadge(listing);
       topicsNote = '';
-      if (!backPending) applyLocation();
+      if (!backPending) applyLocation(Boolean(current && !topics.has(current.id)));
       renderTopics();
       if (current?.topic.unread && current.topic.unread !== previousUnread) refreshCurrent();
     }
@@ -557,13 +567,16 @@ async function readCurrent(owner) {
         target.readFailed = false;
         if (target.fresh && !snapshot.busy) stopRequested.delete(operationKey(target.id));
         if (target.fresh) reconcileDelivery(owner, target);
-        // A new connection or a replay-gap remount catches up history without motion.
-        renderMessages(snapshot.messages, target.liveHistory &&
-          (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription), pendingMessages.get(target.id));
-        target.liveHistory = true;
-        if (target.fresh && target.scheduled !== undefined) {
-          revealScheduled(snapshot.messages, target.scheduled);
-          delete target.scheduled;
+        // A notification landing needs a settled snapshot before painting its target.
+        if (target.scheduled === undefined || target.fresh) {
+          // A new connection or a replay-gap remount catches up history without motion.
+          renderTopicMessages(target, target.scheduled === undefined && target.liveHistory &&
+            (previous.fence !== snapshot.fence || previous.subscription === snapshot.subscription));
+          target.liveHistory = true;
+          if (target.scheduled !== undefined) {
+            revealScheduled(snapshot.messages, target.scheduled);
+            delete target.scheduled;
+          }
         }
         const unread = target.topic.unread;
         if (target.fresh && unread && !document.hidden && !settings.open && topicSettings.hidden &&
@@ -585,6 +598,41 @@ async function readCurrent(owner) {
     owner.reading = false;
   }
 }
+function renderTopicMessages(target, live) {
+  const {snapshot, id} = target;
+  let messages = snapshot.messages;
+  const group = acknowledgedSteers.get(id);
+  if (group?.fence === snapshot.fence && group.generation === snapshot.runningGeneration) {
+    // Stock can join several steers with newlines. Its persisted row has no request ID.
+    // Match in order, once per occurrence, against newer rows in this binding only.
+    let remaining = group.entries;
+    let assistant = 0;
+    for (let i = messages.findLastIndex(row => row.role === 'separator') + 1; i < messages.length; i++) {
+      const row = messages[i];
+      if (row.role === 'assistant') assistant = Math.max(assistant, row.id);
+      if (row.role !== 'user' || row.submissionId || row.files.length || row.fileNames?.length) continue;
+      const body = `\n${row.text}\n`;
+      let next = 0;
+      remaining = remaining.filter(entry => {
+        if (row.id <= entry.after || (!row.steer && assistant <= entry.after)) return true;
+        const part = `\n${entry.text}\n`;
+        const start = body.indexOf(part, next);
+        if (start === -1) return true;
+        next = start + part.length - 1;
+        return false;
+      });
+      if (!remaining.length) break;
+    }
+    if (remaining.length) {
+      const end = messages.length - Number(messages.at(-1)?.live === true);
+      messages = [...messages.slice(0, end), ...remaining, ...messages.slice(end)];
+    }
+  } else if (group && target.fresh) {
+    acknowledgedSteers.delete(id);
+  }
+  renderMessages(messages, live, pendingMessages.get(id));
+}
+
 function reconcileDelivery(owner, target) {
   const {id, snapshot} = target;
   const delivery = marker(id);
@@ -644,6 +692,7 @@ function clearAccount() {
   client = null;
   deliveryMarkers.clear();
   pendingMessages.clear();
+  acknowledgedSteers.clear();
   current = null;
   account = null;
   registryKnown = false;
@@ -907,6 +956,7 @@ function closeTopicSettings(restoreFocus) {
   topicModel.request = null;
   topicModel.field.hidePopover();
   closeFreshConfirmation();
+  closeDeleteConfirmation();
   topicSettings.hidden = true;
   app.inert = false;
   if (restoreFocus) {
@@ -921,7 +971,7 @@ openTopicSettings.onclick = () => {
   showTopicSettings();
 };
 async function backFromTopicSettings() {
-  if (settingsBackPending) return;
+  if (settingsBackPending || settingsBack.disabled) return;
   const saved = await saveTopicEdits();
   if (topicSettings.hidden) return;
   if (!saved || topicEditors.some(editor => editor.edit)) {
@@ -939,7 +989,9 @@ topicSettings.onkeydown = event => {
   if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
     event.preventDefault();
     if (topicModel.field.matches(':popover-open')) topicModel.field.hidePopover();
-    else if (freshIntent) closeFreshConfirmation(true);
+    else if (deleteIntent) {
+      if (!cancelDelete.disabled) closeDeleteConfirmation(true);
+    } else if (freshIntent) closeFreshConfirmation(true);
     else void backFromTopicSettings();
   }
 };
@@ -1119,6 +1171,7 @@ const cancelFresh = freshForm.querySelector('[data-cancel-edit]');
 freshButton.onclick = async () => {
   if (freshIntent) return closeFreshConfirmation(true);
   if (!await saveTopicEdits() || freshButton.disabled || topicSettings.hidden) return;
+  closeDeleteConfirmation();
   freshIntent = captureTopicAction();
   freshForm.hidden = false;
   freshButton.setAttribute('aria-expanded', 'true');
@@ -1134,6 +1187,68 @@ freshForm.onsubmit = event => {
   void backFromTopicSettings();
   void changeTopic('fresh', intent);
 };
+function closeDeleteConfirmation(restoreFocus = false) {
+  deleteIntent = null;
+  deleteDetails.hidden = cancelDelete.hidden = true;
+  deleteButton.setAttribute('aria-expanded', 'false');
+  deleteButton.removeAttribute('aria-describedby');
+  text(deleteButton, 'Delete topic');
+  text(deleteError, '');
+  if (restoreFocus) (deleteButton.disabled ? settingsTitle : deleteButton).focus({preventScroll: true});
+  controls();
+}
+deleteButton.onclick = async event => {
+  if (!deleteIntent) {
+    const view = current;
+    if (!await saveTopicEdits() || current !== view || deleteButton.disabled || topicSettings.hidden || deleteIntent) return;
+    closeFreshConfirmation();
+    deleteIntent = captureTopicAction();
+    text($('#delete-topic-name'), deleteIntent.name);
+    deleteDetails.hidden = cancelDelete.hidden = false;
+    deleteButton.setAttribute('aria-expanded', 'true');
+    deleteButton.setAttribute('aria-describedby', 'delete-topic-note delete-topic-error');
+    text(deleteButton, 'Confirm');
+    cancelDelete.focus({preventScroll: true});
+    deleteButton.closest('section').scrollIntoView({block: 'nearest'});
+    controls();
+    return;
+  }
+  // A double-click on Delete is not a separate confirmation.
+  if (event.detail > 1 || deleteButton.disabled) return;
+  const intent = deleteIntent, {view, fence} = intent;
+  const {id} = view, key = operationKey(id), actor = account;
+  operations.set(key, 'delete');
+  text(deleteError, 'Deleting topic…');
+  controls();
+  try {
+    await connection.client.deleteTopic(id, fence);
+    if (account !== actor) return;
+    clearDraft(id);
+    markDelivery(id);
+    deliveryMarkers.delete(id);
+    notices.delete(key);
+    stopRequested.delete(key);
+    topics.delete(id);
+    topicsNote = '';
+    syncUnreadBadge([...topics.values()]);
+    renderTopics();
+    if (current === view) {
+      history.replaceState(null, '', topicsHash);
+      showRoute(null, true);
+    }
+    refreshTopics();
+  } catch (error) {
+    if (deleteIntent === intent) {
+      text(deleteError, error.reason === 'topic_delete_failed' ? 'Couldn’t delete this topic. Try again.' :
+        'Deletion wasn’t confirmed. Check Topics before trying again.');
+    }
+    refreshTopics();
+  } finally {
+    operations.delete(key);
+    controls();
+  }
+};
+cancelDelete.onclick = () => closeDeleteConfirmation(true);
 newTopic.onclick = () => {
   if (newTopic.disabled || taskDialog.open) return;
   nameField.value = '';
@@ -1241,10 +1356,21 @@ async function chatAction(action) {
         else if (drafts.get(id) === composition) clearDraft(id);
       }
     } else if (action === 'steer') {
-      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, composition.value.trim());
+      const text = composition.value.trim();
+      const accepted = await owner.client.steer(id, snapshot.fence, snapshot.runningGeneration, text);
       if (account === actor) {
         if (!accepted) notices.set(key, 'Hermes didn’t accept the steering request. Your draft is intact.');
-        else if (drafts.get(id) === composition) clearDraft(id);
+        else {
+          let group = acknowledgedSteers.get(id);
+          if (group?.fence !== snapshot.fence || group.generation !== snapshot.runningGeneration) {
+            group = {fence: snapshot.fence, generation: snapshot.runningGeneration, entries: []};
+            acknowledgedSteers.set(id, group);
+          }
+          const after = snapshot.messages.reduce((max, row) => Number.isSafeInteger(row.id) ? Math.max(max, row.id) : max, 0);
+          group.entries.push({id: `steer:${requestId()}`, role: 'user', text, files: [], steerPreview: true, after});
+          if (current?.id === id && current.snapshot) renderTopicMessages(current, true);
+          if (drafts.get(id) === composition) clearDraft(id);
+        }
       }
     } else {
       await owner.client.stop(id, snapshot.fence);
@@ -1299,6 +1425,24 @@ picker.onchange = () => {
   const picked = Array.from(picker.files);
   picker.value = '';
   if (!current || pickerOwner !== current || addImage.disabled || !picked.length) return;
+  stageAttachments(picked);
+};
+draft.onpaste = event => {
+  if (event.defaultPrevented || addImage.disabled || document.activeElement !== draft || !event.clipboardData) return;
+  const {files, types} = event.clipboardData;
+  const images = Array.from(files).filter(file => file.type.startsWith('image/'));
+  if (!images.length) return;
+  // Keep the browser's text insertion and undo behavior for mixed payloads.
+  if (types.every(type => type === 'Files')) event.preventDefault();
+  if (images.some(file => !IMAGE_TYPES.includes(file.type))) {
+    notices.set(operationKey(current.id), 'Paste a PNG, JPEG, GIF, or WebP image.');
+    controls();
+    return;
+  }
+  stageAttachments(images);
+};
+
+function stageAttachments(picked) {
   const key = operationKey(current.id);
   const composition = drafts.get(current.id) ?? {value: draft.value, fence: current.snapshot.fence, images: []};
   const failure = composition.images.length + picked.length > IMAGE_LIMIT ? `Choose up to ${IMAGE_LIMIT} attachments.` :
@@ -1313,7 +1457,7 @@ picker.onchange = () => {
     renderDraftImages();
   }
   controls();
-};
+}
 draft.oninput = () => {
   if (current) {
     const composition = drafts.get(current.id) ?? {fence: current.snapshot.fence, images: []};
@@ -1324,15 +1468,17 @@ draft.oninput = () => {
   }
   controls();
 };
+// Let local controls and document-level dismissal handlers process Escape first.
+window.addEventListener('keydown', event => {
+  if (!current || compact.matches || app.inert || !isPlainEscape(event) ||
+      document.querySelector(':popover-open, dialog[open]')) return;
+  const row = topicButtons.get(current.id);
+  if (!row) return;
+  event.preventDefault();
+  setTopicSwitch(true);
+  row.focus();
+});
 draft.onkeydown = event => {
-  if (!compact.matches && isPlainEscape(event) && !document.querySelector(':popover-open, dialog[open]')) {
-    const row = topicButtons.get(current?.id);
-    if (!row) return;
-    event.preventDefault();
-    setTopicSwitch(true);
-    row.focus();
-    return;
-  }
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     if (!send.disabled) $('#composer').requestSubmit();
@@ -1375,16 +1521,13 @@ topicsToggle.onclick = () => {
 function placeActions() {
   const narrow = compact.matches;
   $('#keyboard-help').hidden = narrow;
-  $('#topic-switch-hint').hidden = narrow;
   if (narrow) {
-    draft.removeAttribute('aria-describedby');
     draft.removeAttribute('aria-keyshortcuts');
     if (switchingTopic) {
       setTopicSwitch(false);
       draft.focus({preventScroll: true});
     }
   } else {
-    draft.setAttribute('aria-describedby', 'topic-switch-hint');
     draft.setAttribute('aria-keyshortcuts', 'Escape');
   }
   const focused = document.activeElement, wasOpen = menu.matches(':popover-open');

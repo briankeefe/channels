@@ -22,7 +22,7 @@ SUITES = ('native-timeline', 'accepted-history', 'active-steering', 'topic-emoji
           'model-families', 'settings-toasts', 'keyboard')
 
 
-SUITES += ('reply-attachments', 'reply-to-message')
+SUITES += ('reply-attachments', 'reply-to-message', 'clipboard-paste', 'topic-delete')
 
 
 def ports():
@@ -142,6 +142,13 @@ for path, colors in zip(sys.argv[1:], (
                     expected = ('Replying to an earlier assistant message:\n'
                                 '> Laconic means using very few words.\n\nUse it in a sentence.')
                     reply = 'Model received the exact quote.' if last_user.endswith(expected) else 'Quote missing or changed.'
+                elif suite == 'clipboard-paste':
+                    content = next(m.get('content') for m in reversed(request['messages']) if m.get('role') == 'user')
+                    parts = content if isinstance(content, list) else []
+                    has_image = any(p.get('type') == 'image_url' and
+                                    p['image_url']['url'].startswith('data:image/') for p in parts)
+                    has_caption = any(p.get('type') == 'text' and 'Paste this caption' in p['text'] for p in parts)
+                    reply = 'Model received image and caption.' if has_image and has_caption else 'Image or caption missing.'
                 else:
                     reply = '**Fixture reply**\n\n- Verified list item'
                 if 'Change the tool turn answer' in last_user:
@@ -244,10 +251,13 @@ for path, colors in zip(sys.argv[1:], (
             stock_env.update(DEEPSEEK_API_KEY='sk-fixture-deepseek', DEEPSEEK_BASE_URL=model_origin + '/deepseek/v1',
                              GEMINI_API_KEY='fixture-gemini', GEMINI_BASE_URL=model_origin + '/gemini/v1',
                              XAI_API_KEY='xai-fixture', XAI_BASE_URL=model_origin + '/xai/v1')
+        model_config = {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
+                        'base_url': model_origin + '/v1'}
+        if suite in ('clipboard-paste', 'topic-delete'):
+            model_config['supports_vision'] = True
         (profile / 'config.yaml').write_text(json.dumps({
             'gateway': {'multiplex_profiles': False},
-            'model': {'provider': 'custom', 'default': 'fixture-model', 'context_length': 131072,
-                      'base_url': model_origin + '/v1'},
+            'model': model_config,
             'auxiliary': {'title_generation': {'enabled': False}},
             'webapp': {'enabled': True, 'port': stock_port, 'public_url': origin},
             'dashboard': {'basic_auth': {'username': 'fixture', 'password_hash': hashed,
@@ -301,6 +311,8 @@ for path, colors in zip(sys.argv[1:], (
                                      "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
+            if suite == 'topic-delete':
+                browser_env['CHANNELS_TEST_FIXTURE'] = directory
             subprocess.run(['node', str(HERE / f'{suite}.browser.mjs'), device], cwd=ROOT,
                            env=browser_env, timeout=150, check=True)
         except BaseException:

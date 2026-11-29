@@ -10,7 +10,11 @@ Stock Hermes handles sign-in, runs the model, and stores transcripts and media. 
 
 ## Run locally
 
-Already running Hermes? [Use your existing profile](#use-an-existing-hermes-install).
+Already running Hermes on Linux? [Use your existing profile](#use-an-existing-hermes-install).
+
+Already running native Hermes on a Mac? See [Host Wings on macOS with an existing Hermes install](docs/macos.md) for the setup and verification status.
+
+For a fresh Linux install:
 
 You need Linux, Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), a current browser, and a model Hermes can access. The setup uses Hermes `v0.23.4`. Ports 8500 and 8501 must be free. The `sms` extra supplies `aiohttp` for the Wings proxy.
 
@@ -98,6 +102,10 @@ cd "$WINGS_ROOT/wings"
 
 Open [http://wings.localhost:8500/](http://wings.localhost:8500/) and sign in as `owner` on Hermes's `/login` page. Choose **New topic** and send a message. Reload to check that the same URL opens the conversation. Use Ctrl+C to stop the foreground processes and keep the same profile and registry paths when restarting.
 
+To remove a topic, open **Topic settings** → **Delete topic** and confirm. Wings removes the topic, its settings and unread state, and its links to Hermes sessions. Its bookmark stops working, and imported topics do not come back on refresh. This cannot be undone in Wings. Hermes keeps its sessions, transcripts, and files; any running reply continues there.
+
+To attach a copied PNG, JPEG, GIF, or WebP image, paste it into the message field. Review or remove the preview before choosing **Send**. If your browser or paste menu doesn't provide the image, use **Attach files**.
+
 - `403`: Open the exact `--public-origin`. Wings checks `Host` and requires a matching `Origin` on POSTs and WebSocket upgrades.
 - `502`: Check that Hermes is listening on `127.0.0.1:8501`.
 - No sign-in form: Check `webapp.public_url` and `dashboard.basic_auth` in the Hermes profile.
@@ -162,9 +170,11 @@ Set both `webapp.public_url` in the active Hermes profile and Wings's `--public-
 
 Restrict access through your tailnet policy. Don't use Funnel or forward either port from your router. The device name can appear in public Certificate Transparency logs. Unlike `http://wings.localhost` on the host, HTTP over the tailnet isn't a secure browser context. Use tailnet HTTPS for browser install and [Web Push](docs/operations.md#web-push). See the [Serve CLI reference](https://tailscale.com/docs/reference/tailscale-cli/serve) for persistent `--bg` mode.
 
-## Screenshot
+## Screenshots
 
-![Wings on desktop with a list of topics beside the Weekend garden conversation](docs/screenshots/wings-desktop.png)
+![Wings on desktop with full-color topic emoji beside the Weekend garden conversation](docs/screenshots/wings-desktop.png)
+
+<img src="docs/screenshots/wings-phone.png" width="280" alt="Wings on a phone showing the Topics list with full-color emoji">
 
 ## Further reading
 
