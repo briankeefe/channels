@@ -69,7 +69,7 @@ h1,h2,p,button,small,#results,#attachment,#controls,#notice{overflow-wrap:anywhe
 .screen[data-split] #workspace{grid-area:2/2;--measure:calc(100% - 32px);border-inline-start:1px solid var(--divider)}
 .screen[data-split] .work{display:flex;overflow:hidden;padding:14px 0 6px}
 .screen[data-split] .work-inner{display:flex;flex-direction:column;min-height:0}
-.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block:8px}
+.screen[data-split] #workspace[data-page=files] #work-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable;margin-block-end:8px}
 .screen[data-split] #work-content button:focus-visible{outline-offset:-2px}
 #feed:focus-visible{outline:none}
 .conversation:has(>#feed:focus-visible){position:relative}
@@ -121,8 +121,7 @@ body:has(dialog[open]) #typing-indicator{visibility:hidden}
 .msg p:not([hidden])+.submission-image{margin-top:8px}
 #notice{color:var(--error)}
 #notice:not(:empty),#controls:not(:empty){padding:6px 0}
-#resume,#retry,#controls button,.pending button,#dismiss,dialog button:not(.primary){padding:0 10px;border-radius:4px;color:var(--link)}
-#dismiss{display:inline-flex;flex:none;align-items:center;gap:6px;border:1px solid var(--control-border);font-size:.875rem}
+#resume,#retry,#controls button,.pending button,dialog button:not(.primary){padding:0 10px;border-radius:4px;color:var(--link)}
 #controls div{padding-block:3px}
 .control-copy{display:block}
 .work{position:relative;padding:22px 0 30px} /* Contain offscreen status text in the workspace scroller. */
@@ -136,8 +135,6 @@ select{max-width:100%}
 #find[hidden]+#work-content #results,#find[hidden]+#work-content #results>.section-label:first-child{margin-top:0}
 .resource,.result{width:100%;display:block;padding:14px 0;border-block-start:1px solid var(--divider);text-align:left}
 .resource{display:flex;align-items:center;gap:12px}
-.file-icon{align-self:flex-start;display:grid;place-items:center;flex:none;width:34px;height:34px;overflow:hidden;border:1px solid var(--border);border-radius:4px;color:var(--accent)}
-.file-icon img{width:100%;height:100%;object-fit:cover}
 .item-copy{flex:1;min-width:0}
 .item-title{display:block;font:23px/1.25 var(--serif);letter-spacing:-.4px;color:var(--heading)}
 .meta{display:block;margin-bottom:4px}

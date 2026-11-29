@@ -4,6 +4,7 @@ const $ = selector => document.querySelector(selector);
 const screen = $('.screen'), conversation = $('.conversation'), feed = $('#feed'), thread = $('#thread');
 const workspace = $('#workspace'), find = $('#find'), keyword = $('#keyword'), results = $('#results');
 const search = $('#search'), files = $('#files'), preview = $('#image-preview'), imageContent = $('#image-content');
+const topicsBack = $('#topics-back'), dismiss = $('#dismiss');
 // Allow a desktop rail and two readable columns before splitting the workspace.
 const wide = matchMedia('(min-width: 65rem) and (min-height: 38rem)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -313,7 +314,10 @@ function layoutWorkspace() {
     if (loaded && feed.clientHeight) restoreScroll = feed.scrollTop;
   }
   conversation.hidden = full;
-  screen.toggleAttribute('data-split', Boolean(page) && !full);
+  const split = Boolean(page) && !full;
+  screen.toggleAttribute('data-split', split);
+  dismiss.ariaLabel = dismiss.title = split ? 'Close Files' : 'Back to chat';
+  dismiss.querySelector('use').setAttribute('href', split ? '#i-close' : '#i-back');
   restorePosition();
 }
 wide.addEventListener('change', () => {
@@ -329,17 +333,19 @@ function setWorkspace(next) {
   find.hidden = page !== 'search';
   search.setAttribute('aria-expanded', String(page === 'search'));
   files.setAttribute('aria-expanded', String(page === 'files'));
+  topicsBack.ariaLabel = topicsBack.title = page === 'files' ? 'Back to chat' : 'Back to Topics';
   for (const player of results.querySelectorAll('audio,video')) player.pause();
   attachments = new Map();
   results.replaceChildren();
   say('');
   layoutWorkspace();
 }
-function dismissWorkspace() {
-  if (!page) return;
+export function dismissWorkspace() {
+  if (!page) return false;
   setWorkspace(null);
   if (opener?.getClientRects().length) opener.focus({preventScroll: true});
   else (files.getClientRects().length ? files : $('#topic-overflow')).focus({preventScroll: true});
+  return true;
 }
 function clearMatch() {
   match?.classList.remove('matched');
@@ -407,12 +413,11 @@ function fileRow(id, file, url) {
   const name = file.name || 'Attachment';
   if (file.type.startsWith('image/')) {
     const resource = button('resource', '', () => showImage(file, url));
-    const icon = node('span', 'file-icon');
-    icon.append(image(file, url, 'lazy'));
-    icon.setAttribute('aria-hidden', 'true');
+    const thumbnail = image(file, url, 'lazy');
+    thumbnail.setAttribute('aria-hidden', 'true');
     const label = node('span', 'item-copy');
     label.append(node('span', 'item-title', name), node('span', 'meta', 'Preview image'));
-    resource.append(icon, label);
+    resource.append(thumbnail, label);
     item.append(resource);
   } else if (file.type.startsWith('video/')) {
     item.append(node('div', 'item-title', name), video(file, url));
@@ -481,7 +486,7 @@ export function openWorkspace(next, topicName, trigger) {
   else renderSearch();
   (page === 'search' ? keyword : $('#work-title')).focus({preventScroll: true});
 }
-$('#dismiss').onclick = dismissWorkspace;
+dismiss.onclick = dismissWorkspace;
 document.addEventListener('keydown', event => {
   if (page && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && !document.querySelector('dialog[open], :popover-open')) {
     event.preventDefault();

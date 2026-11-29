@@ -1,5 +1,5 @@
 import {HermesClient, requestId, IMAGE_TYPES, IMAGE_LIMIT, IMAGE_BYTES, FILE_BYTES} from './hermes-client.js';
-import {clearView, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setWorkspaceTopicName} from './channels-view.js';
+import {clearView, dismissWorkspace, liveToolLabel, openWorkspace, renderMessages, revealScheduled, setWorkspaceTopicName} from './channels-view.js';
 import {loadPushSettings} from './push-settings.js';
 
 const $ = selector => document.querySelector(selector);
@@ -488,7 +488,7 @@ window.addEventListener('popstate', () => {
   controls();
 });
 topicsBack.onclick = () => {
-  if (!current) return;
+  if (!current || dismissWorkspace()) return;
   // Render synchronously to make a second click harmless while Back is queued.
   if (history.state?.channelsTopicsParent === true) {
     backPending = true;
@@ -1537,7 +1537,9 @@ function placeActions() {
     $('#topic-header').append(title, search, overflow);
     $('.topic-action-list').append(files);
     if (focused === files) overflow.focus({preventScroll: true});
-    if (focused === topicsToggle) topicsBack.focus({preventScroll: true});
+    if (focused === topicsToggle || (focused?.id === 'dismiss' && files.ariaExpanded === 'true')) {
+      topicsBack.focus({preventScroll: true});
+    }
   } else {
     $('.chat-head > div').append(title);
     $('.chat-head').append(search, files, overflow);

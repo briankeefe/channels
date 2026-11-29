@@ -90,7 +90,7 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await eventually(() => actions.evaluate(node => node === document.activeElement), 'Leaving Topic settings returns focus to Topic actions');
   if (!filesInHeader) await page.keyboard.press('Enter');
   await files.click();
-  await button(page, 'Back to chat').click();
+  await button(page, filesInHeader ? 'Close Files' : 'Back to chat').click();
   await eventually(() => (filesInHeader ? files : actions).evaluate(node => node === document.activeElement), 'Leaving Files returns focus to its trigger');
   assert.equal(await page.getByRole('article').count(), 0, 'Matrix topic opens with only its native history');
   assert.equal(await dots.isVisible(), false);
