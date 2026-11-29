@@ -38,6 +38,20 @@ with open_persistence(profile_scope()) as db:
             None,
         ),
         ('assistant', '[SILENT]', None, None),
+        (
+            'user',
+            '[System note: Your previous turn was interrupted mid-run. Synthetic recovery input.]',
+            'auto_continue',
+            None,
+        ),
+        ('assistant', 'The lighthouse survey has resumed.', None, None),
+        (
+            'user',
+            '[System note: Your previous turn was interrupted mid-run. Human quotation.]',
+            None,
+            None,
+        ),
+        ('assistant', 'That is the recovery wording.', None, None),
     ]:
         db.messages.append(
             session,
