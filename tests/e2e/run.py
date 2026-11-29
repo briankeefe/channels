@@ -343,6 +343,10 @@ server.run()'''
                 with sqlite3.connect(home / 'topics.sqlite') as registry:
                     registry.execute("INSERT INTO scheduled_unread(topic,event,stamp,seen) "
                                      "SELECT id,'reply:1',?,0 FROM topics WHERE thread=8", (time.time(),))
+                    registry.executemany(
+                        "INSERT INTO topics(id,title,name_source,recent,empty_target) VALUES (?,?,'custom',?,?)",
+                        [(f'topic-{i:032x}', f'Research notes {i:02}', 1700001000 - i, f'empty-{i:032x}')
+                         for i in range(1, 34)])
             browser_env = {**os.environ, 'CHANNELS_ORIGIN': origin, 'CHANNELS_TEST_PASSWORD': password,
                            'CHANNELS_TEST_MODEL': model_origin, 'CHANNELS_TEST_ARTIFACTS': str(artifacts)}
             if suite == 'topic-delete':

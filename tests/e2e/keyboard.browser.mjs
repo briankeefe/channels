@@ -21,7 +21,7 @@ await run('keyboard', async ({page}) => {
     assert.equal(await page.getByRole('heading', {name: 'Keyboard help'}).isVisible(), false);
     await button(page, 'Back').tap();
     await middle.focus();
-    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End']) {
+    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
       await press(key);
       assert.equal(await focused(middle), true, `Compact ${key} must not move Topic focus`);
     }
@@ -84,10 +84,39 @@ await run('keyboard', async ({page}) => {
   }
   assert.equal(await middle.evaluate(el => el.matches(':focus-visible')), true);
 
+  const topicsPage = `${origin}/#/topics`;
+  const list = page.getByRole('navigation', {name: 'Topics'});
+  await first.focus();
+  assert.equal(await page.locator('body').evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'PageDown', bubbles: true, cancelable: true,
+  }))), true, 'Wings leaves browser paging alone outside a Topic row');
+  const pageHeight = await list.evaluate(el => el.clientHeight);
+  for (const key of ['Control+PageDown', 'Shift+PageDown']) {
+    await press(key);
+    assert.equal(await focused(first), true, `${key} leaves Topic focus alone`);
+  }
+  await press('PageDown');
+  const distance = await first.evaluate(el =>
+    document.activeElement.getBoundingClientRect().top - el.getBoundingClientRect().top);
+  assert.ok(distance >= pageHeight - 65 && distance <= pageHeight, `PageDown moved focus ${distance}px of ${pageHeight}px`);
+  assert.equal(page.url(), topicsPage);
+  await press('PageUp');
+  assert.equal(await focused(first), true, 'PageUp returns focus to the start of the page');
+  await press('End');
+  await press('PageDown');
+  assert.equal(await focused(last), true, 'PageDown clamps to the last Topic');
+  await press('PageUp');
+  assert.equal(await focused(last), false);
+  await press('PageDown');
+  assert.equal(await focused(last), true, 'PageDown focuses the unread Topic');
+  assert.equal(await unread.isVisible(), true, 'Focusing the Topic must not clear unread');
+  assert.equal(page.url(), topicsPage, 'Paging must not open the unread Topic');
+
   await gear.click();
   const settings = page.getByRole('dialog', {name: 'App settings'});
   await settings.getByRole('heading', {name: 'Keyboard help'}).waitFor();
   assert.equal(await settings.getByText(/In desktop Chat, press Esc on its own/).isVisible(), true);
+  assert.equal(await settings.getByText(/Page Up and Page Down move focus about one visible page/).isVisible(), true);
   await press('Escape');
   assert.equal(await settings.isVisible(), false, 'Escape dismisses App settings');
   await press('Tab');
@@ -202,7 +231,7 @@ await run('keyboard', async ({page}) => {
   await press('Enter');
   await page.getByRole('article', {name: 'User', exact: true}).getByText('One line Another line').waitFor();
   await page.getByRole('article', {name: 'Assistant', exact: true}).getByText('Fixture reply').waitFor();
-  return ['Tab order, focus and unread state', 'Workspace help and native topic activation',
+  return ['Tab order, page-sized focus movement, route and unread state', 'Workspace help and native topic activation',
     'Escape from the composer, transcript, header and body; collapsed rail, cancel and preserved drafts',
     'Menu, dialog and search precedence; composer keys'];
 });

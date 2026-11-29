@@ -286,6 +286,26 @@ await run('native-timeline', async ({context, page, screenshot}) => {
   await feed.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const bottom = await scrollTop();
   assert.ok(bottom > 0, 'The transcript has room to scroll');
+  const viewport = await feed.evaluate(el => el.clientHeight);
+  await page.evaluate(() => document.activeElement.blur());
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+  const chatKeyReserved = (target, init = {}) => target.evaluate((el, options) => !el.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'PageUp', bubbles: true, cancelable: true, ...options,
+  })), init);
+  const body = page.locator('body');
+  assert.equal(await chatKeyReserved(body, {shiftKey: true}), false, 'Modified paging stays with the browser');
+  if (desktop) {
+    assert.ok(bottom > viewport, 'The transcript can scroll one full viewport');
+    await page.keyboard.press('PageUp');
+    assert.ok(Math.abs(await scrollTop() - (bottom - viewport)) <= 1, 'Unfocused Chat scrolls one viewport up');
+    await page.keyboard.press('PageDown');
+    assert.ok(Math.abs(await scrollTop() - bottom) <= 1, 'Unfocused Chat returns to the bottom');
+  } else {
+    assert.equal(await chatKeyReserved(body), false, 'Compact Chat does not override native paging');
+  }
+  for (const target of [draft(page), button(page, 'Topic actions'), feed]) {
+    assert.equal(await chatKeyReserved(target), false, 'Wings leaves controls and the focused feed to the browser');
+  }
   await feed.focus();
   await page.keyboard.press('PageUp');
   await eventually(async () => await scrollTop() < bottom, 'PageUp scrolls the transcript');
