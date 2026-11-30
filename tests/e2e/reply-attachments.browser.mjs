@@ -13,14 +13,21 @@ import {
 
 await run('reply-attachments', async ({context, page, screenshot}) => {
   const remoteRequests = [];
-  let variantProof;
-  page.on('websocket', ws =>
+  let variantProof, firstSubmit, firstReceipt;
+  page.on('websocket', ws => {
+    ws.on('framesent', ({payload}) => {
+      const frame = JSON.parse(payload);
+      if (frame.method === 'prompt.submit') firstSubmit ??= frame;
+    });
     ws.on('framereceived', ({payload}) => {
-      const result = JSON.parse(payload).result?.result;
+      const frame = JSON.parse(payload);
+      if (frame.id === firstSubmit?.id && frame.result?.admission_id)
+        firstReceipt ??= frame.result;
+      const result = frame.result?.result;
       if (result?.final_response?.startsWith('Color variants:'))
         variantProof = result;
-    })
-  );
+    });
+  });
   page.on('request', request => {
     if (new URL(request.url()).hostname === 'example.invalid')
       remoteRequests.push(request.url());
@@ -36,6 +43,62 @@ await run('reply-attachments', async ({context, page, screenshot}) => {
     await status(page, 'Ready');
     return answer;
   };
+
+  await send('Hello from the fixture', 'Hello! How can I help?');
+  assert.equal(
+    await page.getByRole('article', {name: 'User'}).last().innerText(),
+    'Hello from the fixture'
+  );
+  assert.ok(firstSubmit && firstReceipt, 'Missing the original admission');
+  // A lost response can be retried on a newly authenticated socket after the
+  // first turn has already written its note to replay.
+  const replay = await page.evaluate(async submit => {
+    const {ticket} = await (
+      await fetch('/api/auth/ws-ticket', {method: 'POST'})
+    ).json();
+    const socket = new WebSocket('/api/ws?native_dial=browser', [
+      'hermes-gateway-v1',
+      `hermes-gateway-ticket.${ticket}`
+    ]);
+    let id = 0;
+    const call = (method, params = {}) =>
+      new Promise((resolve, reject) => {
+        const request = `retry-${++id}`;
+        socket.addEventListener(
+          'close',
+          () => reject(new Error(`Socket closed during ${method}`)),
+          {once: true}
+        );
+        const receive = ({data}) => {
+          const frame = JSON.parse(data);
+          if (frame.id !== request) return;
+          socket.removeEventListener('message', receive);
+          if (frame.error) reject(new Error(JSON.stringify(frame.error)));
+          else resolve(frame.result);
+        };
+        socket.addEventListener('message', receive);
+        socket.send(
+          JSON.stringify({jsonrpc: '2.0', id: request, method, params})
+        );
+      });
+    try {
+      await new Promise((resolve, reject) => {
+        socket.onopen = resolve;
+        socket.onerror = reject;
+      });
+      await call('runtime.describe');
+      await call('topic.list');
+      await call('topic.history', {session_id: submit.topic_id});
+      await call('session.resume', {
+        session_id: submit.session_id,
+        omit_messages: true
+      });
+      return await call('prompt.submit', submit);
+    } finally {
+      socket.close();
+    }
+  }, firstSubmit.params);
+  assert.equal(replay.admission_id, firstReceipt.admission_id);
 
   const preview = await send(
     'Try a Desktop preview',
