@@ -445,6 +445,7 @@ function messageRow(message, id) {
   );
   article.dataset.id = id;
   article.dataset.role = message.role;
+  article.toggleAttribute('data-provisional', Boolean(message.provisional));
   article.setAttribute('aria-label', author);
   article.tabIndex = -1;
   if (scheduled) article.append(node('span', 'meta', author));
@@ -604,7 +605,8 @@ function updateSendAnchor() {
   const target = row.offsetTop - 8;
   setSendRoom(Math.max(0, target - (thread.offsetHeight - height)));
   if (!sendAnchor.manual) {
-    feed.scrollTop = target;
+    const bottom = feed.scrollHeight - height;
+    feed.scrollTop = sendAnchor.streaming ? Math.max(target, bottom) : target;
     sendAnchor.top = feed.scrollTop;
   }
 }
@@ -624,6 +626,11 @@ feed.addEventListener('scroll', () => {
   if (!feed.clientHeight) return;
   if (sendAnchor) {
     if (!sendAnchor.manual) updateSendAnchor();
+    else if (sendAnchor.streaming && bottomGap() <= 1) {
+      sendAnchor.manual = false;
+      sendAnchor.top = feed.scrollTop;
+      feed.setAttribute('data-anchor-send', '');
+    }
     return;
   }
   if (bottomPosition !== undefined && movedUp()) stopBottom(true);
@@ -723,7 +730,12 @@ function renderSearch() {
   );
   const found = [];
   for (const [id, {message}] of rows) {
-    if (message.role === 'separator' || message.role === 'activity') continue;
+    if (
+      message.provisional ||
+      message.role === 'separator' ||
+      message.role === 'activity'
+    )
+      continue;
     const hit = pattern.exec(message.text);
     if (!hit) continue;
     const end = hit.index + hit[0].length;
@@ -853,6 +865,7 @@ export function renderMessages(messages, live, pending, sent = false) {
   const atTail = live && loaded && feed.clientHeight && bottomGap() < 36;
   let follow = atTail && !sendAnchor && !sendRoom && !followPaused;
   const previousTail = follow ? thread.lastElementChild : null;
+  const hadPreview = thread.lastElementChild?.hasAttribute('data-provisional');
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(
     messages.map(message => [String(message.id), message])
@@ -893,7 +906,7 @@ export function renderMessages(messages, live, pending, sent = false) {
         arrivals &&
         !old &&
         message.role === 'assistant' &&
-        message.id > previousNewest
+        (message.provisional || (!hadPreview && message.id > previousNewest))
       )
         arrivals.push(element);
       if (old && match === old.element) {
@@ -949,7 +962,7 @@ export function renderMessages(messages, live, pending, sent = false) {
     const children = [...rows.values()].map(row => row.element);
     if (pendingRow) {
       const tail = messages.findIndex(
-        message => message.steerPreview || message.live
+        message => message.steerPreview || message.live || message.provisional
       );
       children.splice(
         tail === -1 ? children.length : tail,
@@ -970,7 +983,15 @@ export function renderMessages(messages, live, pending, sent = false) {
     const {before, manual} = sendAnchor;
     stopSendAnchor();
     if (!manual) feed.scrollTop = before;
-  } else if (sendAnchor) updateSendAnchor();
+  } else if (sendAnchor) {
+    if (
+      messages.at(-1)?.provisional &&
+      sendAnchor.row.offsetHeight < feed.clientHeight &&
+      thread.offsetHeight - feed.clientHeight > sendAnchor.row.offsetTop - 8
+    )
+      sendAnchor.streaming = true;
+    updateSendAnchor();
+  }
   if (
     follow &&
     changed &&

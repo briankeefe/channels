@@ -40,6 +40,7 @@ SUITES += (
     'tool-labels',
     'topic-running',
     'internal-transcript',
+    'live-reply',
 )
 
 
@@ -108,6 +109,7 @@ for path, colors in zip(sys.argv[1:], (
         release_tool = Event()
         release_reply = Event()
         late_started = Event()
+        stream_gates = {f'/chunk/{i}': Event() for i in range(4)}
         model_requests = []
 
         class Model(BaseHTTPRequestHandler):
@@ -127,6 +129,7 @@ for path, colors in zip(sys.argv[1:], (
                     '/release': release,
                     '/release-tool': release_tool,
                     '/release-reply': release_reply,
+                    **stream_gates,
                 }.get(self.path):
                     gate.set()
                     self.send_response(204)
@@ -352,6 +355,26 @@ for path, colors in zip(sys.argv[1:], (
                                 '[Ordinary link](https://example.invalid/example.jpg)\n\n'
                                 '![Remote image](https://example.invalid/image.jpg)'
                             )
+                live = suite == 'live-reply' and 'field notes' in last_user
+                if live:
+                    chunks = [
+                        '**Field notes**\n\nThe first survey team checked in. 🧭',
+                        '\n\nThe second team confirmed the ridge is clear.',
+                        '\n\nBoth teams are heading back to camp.',
+                    ]
+                    if 'safety' in last_user:
+                        chunks[0] += '\n\nME'
+                        chunks[1] = (
+                            'DIA:/private/fixture.png\n\nThe safety check passed.\n::pre'
+                        )
+                        chunks[2] = (
+                            'view{file="/private/fixture.html"}\n\n'
+                            '<img src=x onerror=alert(1)> ![Remote](https://example.invalid/fixture.png)\n\n'
+                            + 'A longer reading-position fixture. ' * 250
+                        )
+                    reply = ''.join(chunks)
+                if suite == 'live-reply' and 'Seed reading history' in last_user:
+                    reply = 'Reading history.\n\n' + 'An older note.\n' * 75
                 base = {'id': 'fixture-reply', 'created': 1, 'model': 'fixture-model'}
                 message = {'role': 'assistant', 'content': reply}
                 finish_reason = 'stop'
@@ -426,7 +449,17 @@ for path, colors in zip(sys.argv[1:], (
                     self.end_headers()
                     for i, call in enumerate(message.get('tool_calls', [])):
                         call['index'] = i
-                    for delta, finish in [(message, None), ({}, finish_reason)]:
+                    deltas = (
+                        [({'content': text}, None) for text in chunks]
+                        if live and not tool_turn
+                        else [(message, None)]
+                    )
+                    for i, (delta, finish) in enumerate([*deltas, ({}, finish_reason)]):
+                        if live and not tool_turn:
+                            gate = stream_gates[f'/chunk/{i}']
+                            if not gate.wait(40):
+                                return
+                            gate.clear()
                         chunk = {
                             **base,
                             'object': 'chat.completion.chunk',
@@ -437,6 +470,7 @@ for path, colors in zip(sys.argv[1:], (
                         self.wfile.write(
                             b'data: ' + json.dumps(chunk).encode() + b'\n\n'
                         )
+                        self.wfile.flush()
                     self.wfile.write(b'data: [DONE]\n\n')
                 else:
                     body = json.dumps(
