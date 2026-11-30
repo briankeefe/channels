@@ -866,6 +866,10 @@ export function renderMessages(messages, live, pending, sent = false) {
   let follow = atTail && !sendAnchor && !sendRoom && !followPaused;
   const previousTail = follow ? thread.lastElementChild : null;
   const hadPreview = thread.lastElementChild?.hasAttribute('data-provisional');
+  const growsPreview =
+    hadPreview &&
+    messages.at(-1)?.provisional &&
+    rows.get(String(messages.at(-1).id))?.message.text !== messages.at(-1).text;
   // Each openTopic result is a full snapshot, never an append-only event.
   const unique = new Map(
     messages.map(message => [String(message.id), message])
@@ -985,8 +989,7 @@ export function renderMessages(messages, live, pending, sent = false) {
     if (!manual) feed.scrollTop = before;
   } else if (sendAnchor) {
     if (
-      messages.at(-1)?.provisional &&
-      sendAnchor.row.offsetHeight < feed.clientHeight &&
+      growsPreview &&
       thread.offsetHeight - feed.clientHeight > sendAnchor.row.offsetTop - 8
     )
       sendAnchor.streaming = true;
