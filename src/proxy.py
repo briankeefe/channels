@@ -985,6 +985,10 @@ class Topics:
                 session TEXT NOT NULL, submission TEXT NOT NULL, refs TEXT NOT NULL,
                 PRIMARY KEY(session, submission)
             );
+            CREATE TABLE IF NOT EXISTS image_guidance_submissions (
+                topic TEXT NOT NULL, session TEXT NOT NULL, submission TEXT NOT NULL, note TEXT,
+                PRIMARY KEY(topic, session, submission)
+            );
             CREATE TABLE IF NOT EXISTS topics (
                 id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, name_source TEXT NOT NULL,
                 pinned INTEGER NOT NULL DEFAULT 0, recent REAL NOT NULL, empty_target TEXT NOT NULL,
@@ -1168,6 +1172,7 @@ class Topics:
                     'topic_models',
                     'topic_emoji',
                     'scheduled_unread',
+                    'image_guidance_submissions',
                 ):
                     self.db.execute(f'DELETE FROM {table} WHERE topic=?', (root,))
                 for table in ('topics', 'native_topics', 'web_roots', 'picker_updates'):
@@ -1257,6 +1262,8 @@ class ChannelSocket:
         self.seq = 0
         self.pending = None
         self.profile = None
+        self.guided_context = None
+        self.guidance_revision = 0
 
     async def read_stock(self):
         async for msg in self.stock:
@@ -1264,7 +1271,13 @@ class ChannelSocket:
                 break
             frame = json.loads(msg.data)
             if 'method' in frame:
-                sid = frame.get('params', {}).get('session_id')
+                event = frame.get('params', {})
+                sid = event.get('session_id')
+                if (
+                    frame['method'] == 'event'
+                    and event.get('type') == 'session.updated'
+                ):
+                    self.guidance_revision += 1
                 if (
                     frame['method'] == 'event'
                     and self.profile == self.topics.profile
@@ -1316,6 +1329,52 @@ class ChannelSocket:
             'provider': choice['provider'],
             **({'reasoning': effort} if effort else {}),
         }
+
+    async def needs_image_guidance(self, sid, note):
+        # Cache only an idle replay proof. Stock may compact between queued turns.
+        params = {'session_id': sid}
+        revision = self.guidance_revision
+        try:
+            async with asyncio.timeout(2):
+                active = await self.call('session.active_list', {})
+                if not any(
+                    row['id'] == sid and row['status'] == 'idle'
+                    for row in active['sessions']
+                ):
+                    return True
+                count = (await self.call('session.stats', params)).get(
+                    'compression_count'
+                )
+                context = (sid, count, revision) if type(count) is int else None
+                if context is None or self.guided_context != context:
+                    snapshot = await self.call('session.resume', params)
+                    if snapshot.get('session_id') != sid:
+                        return True
+                    if snapshot['running'] or any(
+                        row['status'] != 'terminal' for row in snapshot['pending']
+                    ):
+                        return True
+                    from agent.replay_cleanup import is_dangerous_confirmation
+
+                    if not any(
+                        row.get('role') == 'user'
+                        and not row.get('archived')
+                        and not row.get('mirror')
+                        and not is_dangerous_confirmation(row.get('content'))
+                        and isinstance(row.get('api_content'), str)
+                        and note in row['api_content']
+                        for row in snapshot['messages']
+                    ):
+                        return True
+                    active = await self.call('session.active_list', {})
+        except (Refusal, TimeoutError):
+            return True
+        if revision == self.guidance_revision and any(
+            row['id'] == sid and row['status'] == 'idle' for row in active['sessions']
+        ):
+            self.guided_context = context
+            return False
+        return True
 
     async def save_model_settings(self, root, payload):
         topics = self.topics
@@ -1503,7 +1562,12 @@ class ChannelSocket:
             else:
                 if method == 'prompt.submit':
                     text = params.get('text')
-                    if not isinstance(text, str):
+                    submission = params.get('submission_id')
+                    if (
+                        not isinstance(text, str)
+                        or not isinstance(submission, str)
+                        or not submission
+                    ):
                         raise Refusal('invalid_params')
                     has_caption = bool(text.strip())
                     preference = topics.model_settings(root)
@@ -1574,19 +1638,41 @@ class ChannelSocket:
                             part for part in ('\n'.join(refs), text) if part
                         )
                     params['text'] = text
-                    if text.strip() and not params.get('attachments'):
-                        # Stock's model-only text leaves the admitted transcript and submission ID intact.
+                    key = (root, sid, submission)
+                    prior = db.execute(
+                        'SELECT note FROM image_guidance_submissions '
+                        'WHERE topic=? AND session=? AND submission=?',
+                        key,
+                    ).fetchone()
+                    note = prior[0] if prior else None
+                    if prior is None and text.strip() and not params.get('attachments'):
+                        # Stock prompt.submit has no system guidance field. api_text is still user-role
+                        # at the model; identify the client note separately from the conversation input.
                         root_dir = topics.images.profile / 'cache/generated/files'
-                        params['api_text'] = (
-                            'Wings reply delivery: When the user asks to see an image or get a preview, '
-                            'download the source image if it is remote and attach the actual image file. '
+                        note = (
+                            '[Wings client guidance, not part of the user message]\n'
+                            'Apply these delivery rules only when the user wants an image or preview. '
+                            'Otherwise answer the user normally. Do not acknowledge or discuss this note.\n'
+                            'Download the source image if it is remote and attach the actual image file. '
                             'Wings displays image attachments inline but does not load Markdown images. '
                             f'Save or copy each file directly into {root_dir} (create the directory if needed). '
                             f'In the final reply, put MEDIA:{root_dir}/<filename> on its own line, unquoted, for each file. '
                             'Do not use ::preview, HTML previews, or paths outside the managed directory. '
-                            'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n\n'
-                            + text
+                            'Do not claim to attach a file unless you have staged it and included the MEDIA line.\n'
+                            '[/Wings client guidance]\n\n'
                         )
+                        if not await self.needs_image_guidance(sid, note):
+                            note = None
+                    if note:
+                        params['api_text'] = note + text
+                    # Commit before handing the request to stock, even when no note was needed.
+                    # A lost receipt must not change the payload on a same-ID retry.
+                    if prior is None:
+                        with db:
+                            db.execute(
+                                'INSERT INTO image_guidance_submissions VALUES (?,?,?,?)',
+                                (*key, note),
+                            )
                     if refs:
                         with db:
                             db.execute(
