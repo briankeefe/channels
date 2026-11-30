@@ -28,6 +28,8 @@ export const IMAGE_BYTES = 5 * 1024 * 1024;
 export const FILE_BYTES = 16 * 1024 * 1024;
 const RELEVANT = new Set([
   'message.start',
+  'message.delta',
+  'message.interim',
   'message.complete',
   'session.info',
   'session.title',
@@ -103,6 +105,51 @@ function isInternalInput(row) {
     row.display_kind === 'process_complete' ||
     row.display_kind === 'async_delegation_complete'
   );
+}
+
+const previewDirectives = [
+  'MEDIA:',
+  '::preview',
+  '@file:',
+  '@image:',
+  '[[as_document]]',
+  '[[audio_as_voice]]',
+  '[SILENT]'
+];
+const directive = new RegExp(
+  previewDirectives
+    .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|'),
+  'i'
+);
+const directivePrefixes = new Set(
+  previewDirectives.flatMap(word =>
+    Array.from({length: word.length - 1}, (_, i) =>
+      word.slice(0, i + 1).toLowerCase()
+    )
+  )
+);
+const maxDirectivePrefix = Math.max(
+  ...previewDirectives.map(word => word.length - 1)
+);
+function previewText(raw) {
+  // Hold a possible directive prefix at the wire boundary, not the whole line.
+  const lines = raw.split('\n');
+  const tail = lines.at(-1).toLowerCase();
+  for (
+    let length = Math.min(maxDirectivePrefix, tail.length);
+    length > 0;
+    length--
+  ) {
+    if (directivePrefixes.has(tail.slice(-length))) {
+      lines[lines.length - 1] = lines.at(-1).slice(0, -length);
+      break;
+    }
+  }
+  return lines
+    .map(line => line.split(directive, 1)[0])
+    .join('\n')
+    .trimEnd();
 }
 // getRandomValues also works on a named HTTP fixture origin. These are
 // idempotency keys, not credentials; stock accepts uuid4().hex-shaped IDs.
@@ -231,10 +278,12 @@ export class HermesClient {
   #profile;
   #topics = new Map();
   #onChange;
+  #onReply;
   #onDisconnect;
 
-  constructor({onChange, onDisconnect}) {
+  constructor({onChange, onReply, onDisconnect}) {
     this.#onChange = onChange;
+    this.#onReply = onReply;
     this.#onDisconnect = onDisconnect;
   }
 
@@ -394,7 +443,11 @@ export class HermesClient {
         const mount = topic.mount;
         if (mount?.link !== link || event.session_id !== topic.target) continue;
         if (mount.events) mount.events.push(event);
-        else if (this.#observe(topic, event)) this.#change(link, id);
+        else {
+          const change = this.#observe(topic, event);
+          if (change === 'reply') this.#onReply?.(topic.root);
+          else if (change) this.#change(link, id);
+        }
       }
       return;
     }
@@ -580,12 +633,10 @@ export class HermesClient {
         );
         if (!replay.snapshot_required) {
           for (const event of replay.events)
-            if (event.session_id === previous) {
-              this.#discover(topic, event);
-              this.#toolEvent(topic, event);
-            }
+            if (event.session_id === previous) this.#observe(topic, event);
         } else {
           topic.tools.clear();
+          if (topic.reply) topic.reply.frozen = true;
         }
       } catch (error) {
         if (error.reason !== 'not_found') throw error;
@@ -597,19 +648,33 @@ export class HermesClient {
     if (snapshot.session_id !== previous || !present(snapshot.replay_epoch)) {
       throw new Error('Hermes did not resume the requested binding.');
     }
+    const cursor = topic.epoch === snapshot.replay_epoch ? topic.sequence : 0;
+    // Recover frames between the first replay and the resume watermark, as
+    // well as an in-flight turn on the very first visit to this session.
+    if (snapshot.running && cursor !== snapshot.last_sequence) {
+      const replay = await this.#replay(
+        link,
+        previous,
+        snapshot.replay_epoch,
+        cursor
+      );
+      if (!replay.snapshot_required) {
+        for (const event of replay.events)
+          if (
+            event.session_id === previous &&
+            event.seq <= snapshot.last_sequence
+          )
+            this.#observe(topic, event);
+      } else if (topic.reply) {
+        topic.reply.frozen = true;
+      }
+    }
     topic.epoch = snapshot.replay_epoch;
     topic.sequence = snapshot.last_sequence;
     topic.title = snapshot.info?.title;
     this.#state(topic, snapshot);
-    if (topic.running && !topic.tools.size) {
-      const replay = await this.#replay(link, previous, topic.epoch, 0);
-      if (!replay.snapshot_required) {
-        for (const event of replay.events) {
-          if (event.session_id === previous && event.seq <= topic.sequence)
-            this.#toolEvent(topic, event);
-        }
-      }
-    }
+    if (topic.reply?.authority !== snapshot.authority_epoch)
+      topic.reply = undefined;
     // Canonical typed admissions persist their admission_id as the raw user message_id.
     // It is only a lookup key: no raw history tool data is used to grant a file.
     for (const row of snapshot.messages) {
@@ -655,6 +720,74 @@ export class HermesClient {
     }
   }
 
+  #replyEvent(topic, event) {
+    const {
+      admission_id: admission,
+      execution_generation: generation,
+      authority_epoch: authority,
+      payload
+    } = event;
+    if (!Number.isSafeInteger(generation) || !present(admission)) return false;
+    const reply = topic.reply;
+    if (event.type === 'message.start') {
+      if (
+        reply?.admission !== admission ||
+        reply.authority !== authority ||
+        reply.generation !== generation
+      ) {
+        topic.reply = {
+          admission,
+          authority,
+          generation,
+          id: `stream:${topic.target}:${admission}:${generation}`,
+          parts: [],
+          muted: Boolean(
+            payload?.display_kind || payload?.notification_category
+          )
+        };
+      }
+      return false;
+    }
+    if (
+      !reply ||
+      reply.admission !== admission ||
+      reply.authority !== authority ||
+      reply.generation !== generation ||
+      reply.closed
+    )
+      return false;
+    if (event.type === 'message.complete') {
+      reply.closed = true;
+      return false;
+    }
+    if (event.type !== 'message.delta' && event.type !== 'message.interim')
+      return false;
+    if (reply.muted || reply.frozen || reply.stopped || !present(payload?.text))
+      return false;
+    const {text, turn_id: turn, segment, offset} = payload;
+    if (
+      !present(turn) ||
+      (reply.turn && reply.turn !== turn) ||
+      !Number.isSafeInteger(segment) ||
+      segment < 0 ||
+      segment > reply.parts.length
+    )
+      return false;
+    reply.turn = turn;
+    const previous = reply.parts[segment] ?? '';
+    if (event.type === 'message.interim') {
+      // A seal can carry commentary with no deltas. Never replace visible text
+      // with a shorter or different interim rendering.
+      if (!text.startsWith(previous) || text === previous) return false;
+      reply.parts[segment] = text;
+    } else {
+      // Stock offsets and JS string indices both count UTF-16 code units.
+      if (offset !== previous.length) return false;
+      reply.parts[segment] = previous + text;
+    }
+    return true;
+  }
+
   #toolEvent(topic, event) {
     if (event.type === 'message.start') {
       topic.tools.clear();
@@ -679,21 +812,31 @@ export class HermesClient {
   #observe(topic, event) {
     this.#discover(topic, event);
     if (event.type === 'session.replay_gap') {
+      topic.historyRevision = (topic.historyRevision ?? 0) + 1;
       topic.mount = undefined;
       return true;
     }
     if (event.replay_epoch && Number.isSafeInteger(event.seq)) {
       if (event.replay_epoch === topic.epoch && event.seq <= topic.sequence)
         return false;
+      if (topic.epoch && event.replay_epoch !== topic.epoch && topic.reply)
+        topic.reply.frozen = true;
       topic.epoch = event.replay_epoch;
       topic.sequence = event.seq;
     }
+    const streamed = this.#replyEvent(topic, event);
+    if (event.type === 'message.delta' || event.type === 'message.interim')
+      return streamed ? 'reply' : false;
     if (this.#toolEvent(topic, event)) return true;
     switch (event.type) {
       case 'message.start':
+        topic.historyRevision = (topic.historyRevision ?? 0) + 1;
         topic.busy = topic.running = true;
         if (Number.isSafeInteger(event.execution_generation))
           topic.generation = event.execution_generation;
+        return true;
+      case 'message.complete':
+        topic.historyRevision = (topic.historyRevision ?? 0) + 1;
         return true;
       case 'session.info': {
         const wasBusy = topic.busy;
@@ -705,6 +848,8 @@ export class HermesClient {
           Array.isArray(payload.pending)
         )
           this.#state(topic, payload);
+        if (wasRunning !== topic.running || generation !== topic.generation)
+          topic.historyRevision = (topic.historyRevision ?? 0) + 1;
         const renamed =
           typeof payload?.title === 'string' && payload.title !== topic.title;
         if (renamed) topic.title = payload.title;
@@ -737,6 +882,7 @@ export class HermesClient {
       throw new Error('Invalid topic target.');
     const messages = [];
     let active;
+    let reply;
     for (const segment of segments) {
       active = await this.#mount(link, segment, id);
       if (segment !== segments[0])
@@ -745,19 +891,26 @@ export class HermesClient {
           id: `fresh:${segment}`,
           content: 'Fresh context'
         });
-      for (const message of await this.#messages(
+      const revision = active.historyRevision;
+      const result = await this.#messages(
         link,
         active,
         segment,
         segment === target
-      ))
-        messages.push(message);
+      );
+      if (segment === target) {
+        // A saved-row read racing completion is not a settlement snapshot.
+        if (active.historyRevision !== revision) return null;
+        reply = result.reply;
+      }
+      messages.push(...result.messages);
     }
     return {
       messages,
       busy: active.busy,
       fence: target,
       subscription: active.mount?.subscription,
+      reply,
       runningGeneration:
         active.running && Number.isSafeInteger(active.generation)
           ? active.generation
@@ -931,7 +1084,49 @@ export class HermesClient {
           });
       }
     }
-    return messages;
+    const reply = topic.reply;
+    let preview;
+    if (
+      current &&
+      topic.running &&
+      reply &&
+      !reply.closed &&
+      !reply.muted &&
+      reply.generation === topic.generation
+    ) {
+      // Receipts and saved rows remain the only source of files and final text.
+      const admission = topic.admissions.get(reply.admission);
+      const user = messages.findIndex(
+        row =>
+          row.role === 'user' &&
+          (row.id === admission?.user ||
+            row.submissionId === (admission?.submissionId ?? reply.admission))
+      );
+      const saved = new Set(
+        user < 0
+          ? []
+          : messages
+              .slice(user + 1)
+              .filter(row => row.role === 'assistant')
+              .map(row => row.text)
+      );
+      preview = () => {
+        const text = reply.parts
+          .map(previewText)
+          .filter(part => part.trim() && !saved.has(part))
+          .join('\n\n');
+        return text
+          ? {
+              id: reply.id,
+              role: 'assistant',
+              text,
+              files: [],
+              provisional: true
+            }
+          : null;
+      };
+    }
+    return {messages, reply: preview};
   }
 
   #proof(link, session_id, admission_id, entry) {
@@ -1103,12 +1298,14 @@ export class HermesClient {
     const link = await this.#connected();
     const topic = await this.#mount(link, fence, id);
     if (!topic.running) return;
+    const generation = topic.generation;
     await this.#call(link, 'session.interrupt', {
       session_id: topic.target,
-      execution_generation: topic.generation,
+      execution_generation: generation,
       topic_id: id,
       expected_target: fence
     });
+    if (topic.reply?.generation === generation) topic.reply.stopped = true;
     // An interrupt is a request, not settlement. The session events drive busy back to idle.
   }
 }

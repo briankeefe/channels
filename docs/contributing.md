@@ -47,6 +47,8 @@ Use the stock revision pinned in `tests/e2e/run.py`. If Chromium can't start bec
 
 Use `--suite internal-transcript` to check persisted Hermes automation and recovery inputs, turn-scoped silence, scheduled results, in-topic search, and reconnect on both layouts. The fixture seeds synthetic transcript rows through stock Hermes persistence without running a background command. It also verifies that a real message quoting recovery wording stays visible even when Hermes infers a recovery display kind from the quote.
 
+Use `--suite live-reply` to gate three real model chunks and completion independently on stock Hermes. It checks Markdown safety, reconnect replay, topic isolation, Stop, sent-message anchoring, and manual scrolling on both layouts.
+
 Use [`--suite reply-attachments`](../tests/e2e/reply-attachments.browser.mjs) to check JPEG and PNG previews, original download names and bytes, reload, and Files Jump through authenticated stock receipts. A steered turn exercises two attachments on a receipt that identifies the committed reply without proving the whole turn. The suite also checks ordinary links and file downloads, and that Markdown images, scratch paths, and Desktop preview directives don't become attachments.
 
 Use [`--suite reply-to-message`](../tests/e2e/reply-to-message.browser.mjs) to check the exact quoted prompt at the model after **Start fresh**, plus cancel, failed upload, topic switching, and the no-Steer guard.

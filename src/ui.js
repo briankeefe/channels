@@ -537,6 +537,7 @@ function controls() {
     op === 'send' ||
     op === 'stop' ||
     pendingStop ||
+    topic.previewVisible ||
     topic.snapshot.messages.at(-1)?.live === true;
   $('#feed').setAttribute(
     'aria-busy',
@@ -911,6 +912,10 @@ async function readCurrent(owner) {
       try {
         const snapshot = await owner.client.openTopic(target.topic.id);
         if (connection !== owner || current !== target) continue;
+        if (!snapshot) {
+          target.dirty = true;
+          continue;
+        }
         const previous = target.snapshot;
         target.snapshot = snapshot;
         // A change during a read requires another read before enabling Send.
@@ -1016,6 +1021,9 @@ function renderTopicMessages(target, live) {
   } else if (group && target.fresh) {
     acknowledgedSteers.delete(id);
   }
+  const preview = snapshot.reply?.();
+  target.previewVisible = Boolean(preview);
+  if (preview) messages = [...messages, preview];
   renderMessages(messages, live, pendingMessages.get(id));
 }
 
@@ -1165,6 +1173,25 @@ async function connect() {
           if (connection?.client !== active) return;
           if (current?.id === id) refreshCurrent();
           refreshTopics();
+        },
+        onReply(id) {
+          const owner = connection;
+          if (
+            phase !== 'ready' ||
+            owner?.client !== active ||
+            current?.id !== id ||
+            !current.snapshot?.reply ||
+            owner.replyFrame
+          )
+            return;
+          const target = current;
+          owner.replyFrame = requestAnimationFrame(() => {
+            owner.replyFrame = undefined;
+            if (connection !== owner || current !== target) return;
+            const wasVisible = target.previewVisible;
+            renderTopicMessages(target, true);
+            if (target.previewVisible !== wasVisible) controls();
+          });
         },
         onDisconnect() {
           if (connection?.client === active) disconnected();
